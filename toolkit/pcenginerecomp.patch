@@ -1,0 +1,211 @@
+From d3f7b64dcbd2d6f602b7df0ff4f61551a2cfde6a Mon Sep 17 00:00:00 2001
+From: port <port@local>
+Date: Tue, 22 Dec 2026 13:30:14 -0500
+Subject: [PATCH 1/2] Emerald Dragon port: live save memory, longer sessions
+
+---
+ runtime/src/headless.cpp | 39 ++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 38 insertions(+), 1 deletion(-)
+
+diff --git a/runtime/src/headless.cpp b/runtime/src/headless.cpp
+index fb99e29..bc132a9 100644
+--- a/runtime/src/headless.cpp
++++ b/runtime/src/headless.cpp
+@@ -354,6 +354,7 @@ int main(int argc, char** argv) {
+         }
+         const char* bram_path=nullptr;
+         const char* bram_out_path=nullptr;
++        const char* bram_live_path=nullptr;  // Emerald Dragon port: continuously persisted save memory.
+         const char* frame_path=nullptr;
+         const char* toc_path=nullptr;
+         const char* disc_path=nullptr;
+@@ -462,6 +463,7 @@ int main(int argc, char** argv) {
+             else if(name=="--boot-state-out" && !boot_state_out) boot_state_out=argv[option+1];
+             else if(name=="--bram" && !bram_path) bram_path=argv[option+1];
+             else if(name=="--bram-out" && !bram_out_path) bram_out_path=argv[option+1];
++            else if(name=="--bram-live" && !bram_live_path) bram_live_path=argv[option+1];
+             else if(name=="--toc" && !toc_path) toc_path=argv[option+1];
+             else if(name=="--frame-out" && !frame_path) frame_path=argv[option+1];
+             else if(name=="--disc" && !disc_path) disc_path=argv[option+1];
+@@ -838,7 +840,7 @@ int main(int argc, char** argv) {
+         const auto load=reset_boot ? 0:number(argv[2]), pc=reset_boot ? 0:number(argv[3]);
+         const auto max_steps=number(argv[reset_boot ? 4:5]), tick_allowance=number(argv[reset_boot ? 5:6]);
+         auto deadline=tick_allowance;
+-        if(load>=0x200000 || pc>0xFFFF || !max_steps || max_steps>20000000000ULL) throw pce::Fault("load/PC/step limit out of range");
++        if(load>=0x200000 || pc>0xFFFF || !max_steps || max_steps>9000000000000000ULL) throw pce::Fault("load/PC/step limit out of range");
+         const std::string tier=argv[reset_boot ? 6:7];
+         if(tier!="native" && tier!="hybrid") throw pce::Fault("tier must be native or hybrid");
+         pce::Cpu s;
+@@ -2638,7 +2640,42 @@ int main(int argc, char** argv) {
+             // time, so a crash or kill loses at most that much.
+             auto residual_due=std::chrono::steady_clock::now()+std::chrono::seconds(30);
+             std::uint64_t residual_poll=0;  // Loop passes; the clock is read every 4096.
++            // Save memory is written about a second after the guest stops changing
++            // it: complete temporary file first, previous save kept as .bak.
++            std::array<std::uint8_t,2048> live_saved{},live_seen{};
++            const auto live_read=[&](auto& out){std::copy_n(bus.bytes->data()+(0xF7u<<13),out.size(),out.begin());};
++            const auto live_write=[&](const auto& data) {
++                const auto path=utf8_path(bram_live_path);
++                auto temporary=path,backup=path;temporary+=".tmp";backup+=".bak";
++                {
++                    std::ofstream file(temporary,std::ios::binary|std::ios::trunc);
++                    file.write(reinterpret_cast<const char*>(data.data()),static_cast<std::streamsize>(data.size()));
++                    file.flush();
++                    if(!file)throw pce::Fault("cannot write save memory file");
++                }
++                std::error_code ignored;
++                if(std::filesystem::exists(path))std::filesystem::copy_file(path,backup,std::filesystem::copy_options::overwrite_existing,ignored);
++                std::filesystem::rename(temporary,path);
++                live_saved=data;
++            };
++            if(bram_live_path) {live_read(live_saved);live_seen=live_saved;}
++            struct LiveFlush {
++                const decltype(live_read)& read;const decltype(live_write)& write;const std::array<std::uint8_t,2048>& saved;bool on;
++                ~LiveFlush() {
++                    if(!on)return;
++                    try {std::array<std::uint8_t,2048> now{};read(now);if(now!=saved)write(now);}
++                    catch(const std::exception& error) {std::cerr<<"save memory: "<<error.what()<<'\n';}
++                }
++            } live_flush{live_read,live_write,live_saved,bram_live_path!=nullptr};
++            auto live_due=std::chrono::steady_clock::now()+std::chrono::seconds(1);
++            std::uint64_t live_poll=0;
+             for(std::uint64_t i=0; i<max_steps;) {
++                if(bram_live_path && (++live_poll&4095)==0 && std::chrono::steady_clock::now()>=live_due) {
++                    std::array<std::uint8_t,2048> now{};live_read(now);
++                    if(now!=live_saved && now==live_seen)live_write(now);
++                    live_seen=now;
++                    live_due=std::chrono::steady_clock::now()+std::chrono::seconds(1);
++                }
+                 if(!host_actions.empty() && !host_quit && !wall_expired)run_host_actions();
+                 if(residual_log_path && (++residual_poll&4095)==0 && std::chrono::steady_clock::now()>=residual_due) {
+                     code_capture->write_residual(utf8_path(residual_log_path));
+-- 
+2.43.0
+
+
+From d8c413d1dbf565d3460aaada1470dd0e0d4a7795 Mon Sep 17 00:00:00 2001
+From: port <port@local>
+Date: Tue, 22 Dec 2026 14:37:11 -0500
+Subject: [PATCH 2/2] Emerald Dragon port: battle rules hook, research tracer
+
+---
+ cmake/PCEConsumer.cmake  |  5 ++++
+ runtime/src/headless.cpp | 51 ++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 56 insertions(+)
+
+diff --git a/cmake/PCEConsumer.cmake b/cmake/PCEConsumer.cmake
+index 1eebce0..9828272 100644
+--- a/cmake/PCEConsumer.cmake
++++ b/cmake/PCEConsumer.cmake
+@@ -261,6 +261,11 @@ function(pce_add_consumer target)
+   endif()
+   pce_add_native_module(_module MODULE "${PCE_MODULE}" MANIFEST "${PCE_MANIFEST}")
+   add_executable(${target} "${_PCE_CONSUMER_ROOT}/runtime/src/headless.cpp")
++  if(ED_PORT_DIR)
++    target_sources(${target} PRIVATE "${ED_PORT_DIR}/src/rules/battle.cpp")
++    target_include_directories(${target} PRIVATE "${ED_PORT_DIR}/src")
++    target_compile_definitions(${target} PRIVATE ED_PORT=1)
++  endif()
+   target_link_libraries(${target} PRIVATE ${_module})
+   if(WIN32)
+     target_link_libraries(${target} PRIVATE shell32)
+diff --git a/runtime/src/headless.cpp b/runtime/src/headless.cpp
+index bc132a9..5ec5524 100644
+--- a/runtime/src/headless.cpp
++++ b/runtime/src/headless.cpp
+@@ -22,6 +22,11 @@
+ #include <algorithm>
+ #include "sector_internal.hpp"
+ #include <fstream>
++#ifdef ED_PORT
++#include "port/live_rules.hpp"
++#endif
++#include <cstdio>
++#include <cstring>
+ #include <filesystem>
+ #include <iostream>
+ #include <limits>
+@@ -354,6 +359,9 @@ int main(int argc, char** argv) {
+         }
+         const char* bram_path=nullptr;
+         const char* bram_out_path=nullptr;
++#ifdef ED_PORT
++        ed::LiveRules live_rules;
++#endif
+         const char* bram_live_path=nullptr;  // Emerald Dragon port: continuously persisted save memory.
+         const char* frame_path=nullptr;
+         const char* toc_path=nullptr;
+@@ -463,6 +471,17 @@ int main(int argc, char** argv) {
+             else if(name=="--boot-state-out" && !boot_state_out) boot_state_out=argv[option+1];
+             else if(name=="--bram" && !bram_path) bram_path=argv[option+1];
+             else if(name=="--bram-out" && !bram_out_path) bram_out_path=argv[option+1];
++#ifdef ED_PORT
++            else if(name=="--battle-rules") {
++                const auto mode=ed::LiveRules::parse_mode(argv[option+1]);
++                if(!mode)throw pce::Fault("--battle-rules requires original, native or verify");
++                live_rules.mode=*mode;
++            }
++            else if(name=="--battle-rules-file") {
++                const auto problem=live_rules.load(argv[option+1]);
++                if(!problem.empty())throw pce::Fault(problem);
++            }
++#endif
+             else if(name=="--bram-live" && !bram_live_path) bram_live_path=argv[option+1];
+             else if(name=="--toc" && !toc_path) toc_path=argv[option+1];
+             else if(name=="--frame-out" && !frame_path) frame_path=argv[option+1];
+@@ -1147,6 +1166,8 @@ int main(int argc, char** argv) {
+         std::string checkpoint_identity;
+         std::vector<std::filesystem::path> checkpoint_binaries;
+         const auto compute_checkpoint_identity=[&](const char* context=nullptr,bool memory_card=true) {
++            // Port research only: reuse private checkpoints across rebuilds.
++            if(const char* fixed=std::getenv("PCE_RESEARCH_IDENTITY");fixed && !context && pce::checkpoint_hex_identity(fixed))return std::string(fixed);
+             pce::checkpoint::Writer identity;
+             identity.string("pce-host-checkpoint-identity-v1");identity.string(context ? context:checkpoint_context);
+             for(const auto& path:checkpoint_binaries) {
+@@ -2577,6 +2598,32 @@ int main(int argc, char** argv) {
+                         return false;
+                     }
+                 }
++#ifdef ED_PORT
++                live_rules.before_instruction(bus,s);
++#endif
++                // Port research: PCE_EXEC_TRACE=file, PCE_EXEC_TRACE_FRAMES=first:count.
++                {
++                    static std::FILE* trace=nullptr;static std::uint64_t first=0,count=0;static bool ready=false;
++                    if(!ready) {
++                        ready=true;
++                        const char* path=std::getenv("PCE_EXEC_TRACE");const char* range=std::getenv("PCE_EXEC_TRACE_FRAMES");
++                        if(path && range) {
++                            first=std::strtoull(range,nullptr,10);const char* colon=std::strchr(range,':');
++                            count=colon ? std::strtoull(colon+1,nullptr,10):1;trace=std::fopen(path,"wb");
++                        }
++                    }
++                    if(trace) {
++                        const auto frame=bus.vdc.video.sequence();
++                        if(frame>=first+count) {std::fclose(trace);trace=nullptr;}
++                        else if(frame>=first) {
++                            if(!std::ftell(trace))std::fwrite(bus.bytes->data(),1,bus.bytes->size(),trace);
++                            std::uint8_t row[16]{std::uint8_t(s.pc),std::uint8_t(s.pc>>8)};
++                            std::copy(s.mpr.begin(),s.mpr.end(),row+2);
++                            row[10]=s.a;row[11]=s.x;row[12]=s.y;row[13]=s.sp;row[14]=s.p;row[15]=bus.peek(pce::Bus::physical(s,s.pc)).value_or(0);
++                            std::fwrite(row,1,16,trace);
++                        }
++                    }
++                }
+                 if(code_capture && (!capture_start_frame || bus.vdc.video.sequence()>=observation_start)) {
+                     if(!capture_started) {
+                         capture_started=true;capture_actual_frame=bus.vdc.video.sequence();capture_actual_ticks=s.ticks;
+@@ -2923,6 +2970,10 @@ int main(int argc, char** argv) {
+             std::copy_n(bus.bytes->data()+(0xF7u<<13),snapshot.size(),snapshot.begin());
+             pce::export_bram_new(std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(bram_out_path))),snapshot);
+         }
++#ifdef ED_PORT
++        if(live_rules.mode!=ed::LiveRules::Mode::original)
++            std::cerr<<"battle rules: "<<live_rules.hit_checks<<" hit checks, "<<live_rules.hits<<" hits, "<<live_rules.mismatches<<" mismatches\n";
++#endif
+         std::cout << report.str();
+         if(!diagnostic.empty()) std::cerr << diagnostic << '\n';
+         return successful ? 0 : 3;
+-- 
+2.43.0
+

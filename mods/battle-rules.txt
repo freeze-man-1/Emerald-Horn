@@ -1,0 +1,7 @@
+# Battle rules used when the game runs with --battle-rules native.
+# These are the original game's values. Change them and restart.
+party_damage_percent = 100
+enemy_damage_percent = 100
+critical_start = 50      # lower means criticals start sooner
+hit_bonus = 160          # higher means everyone hits more often
+hit_roll = 200

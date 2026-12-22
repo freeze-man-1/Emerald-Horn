@@ -1,0 +1,7 @@
+# Display options passed to the game. Lines starting with # are ignored.
+--window-scale 3
+--display-mode 4:3
+--display-shader sharp
+# Battle rules: "native" runs the rewritten C++ rules and reads mods/battle-rules.txt.
+# "original" uses the game's own code. "verify" runs both and logs any difference.
+--battle-rules native

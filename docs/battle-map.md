@@ -1,0 +1,302 @@
+# Emerald Dragon (PC Engine): battle code map
+
+Static read of the RAM snapshot in atk.trc plus execution traces atk/b1/b2. Addresses are `bank:logical`.
+
+Confidence: **T** = seen executing in a trace with registers matching the description. **R** = read from code, not (or not fully) exercised in a trace. **G** = guess.
+
+The traces hold one party member (Atrushan, slot 0) against two enemies (types $70, $71). So **no spell, item, status, level-up, victory or multi-member path was executed**; those are R at best.
+
+Conventions
+- Slot 0-4 = party, 5-12 = enemies. `$ae` = actor, `$af` = target. rnd(n) = 68:4a84 = floor(random byte * n / 256), so 0..n-1. rnd8 = 68:4a94 = 0..255.
+- Many handlers return carry clear = "done" and carry set = "could not do it".
+- 68:54c4 yields to the scheduler (cooperative tasks); 68:4b16 starts a task whose address is in the inline `BIT $addr` after the call. `JSR $500a / $7e73 / $7e8f / $7ea8 / $7ec5` also take an inline `BIT $addr` argument. That is data, not an instruction to translate.
+- Operands are patched as variables all over (noted "self-mod"). A readable port must turn these into named variables.
+
+## 1. Routines
+
+### Battle life cycle and turn loop
+| Address | Name | What it does | Called from | Conf |
+|---|---|---|---|---|
+| 6f:603b-6130 | battle_setup | Transition, enemy count, party placement, stat backup, enemy spawn, then initiative | task | R |
+| 6f:6246 | roll_enemy_count | n = party members present (6f:6274). count = rnd(T[n]) + 1, max 8, T[1..5] = 2,4,8,8,8 (6f:6269/626e). Written to $35aa. Whether scripted fights bypass it: not checked | 6f:60a3 | R |
+| 6f:628d | place_party | Copies ids $e80a to $eb57. An id with bit 7 is zeroed (sits out). Position from $e8f4, $e901 + 11 | 6f:60bf | R |
+| 6f:62d2 | spawn_enemies | Clears EXP/gold totals, fills slots 5-12 while the count lasts, runs script $28 per enemy | 6f:60d1 | R |
+| 6f:6317 | random_enemy_pos | x = rnd(19), y = rnd(8), re-rolled until a 2x2 box overlaps nobody | 6f:62fb | R |
+| 70:6ba4 | init_combatant | Fills a slot from script variables $347a-$348c; clears statuses, sticky target = $ff. Falls into 70:6cb0, which adds the enemy's EXP and gold to the totals (cap 65535) **at spawn, not on kill** | script opcode $80 (6e:7a40) | R |
+| 6e:7a49, 6e:7a7d | script opcodes $81, $82 | Read int, agi, AP, attack, defense, HP; read 4 action ids. Matches slots 5 and 6 in the snapshot (data at 73:7f9f on) | script VM 6e:688a | R |
+| 70:6864 / 70:68ac | backup_stats / restore_stats | Save / restore int, attack, defense, agility, AP, max HP for slots 0-4. Restore clamps HP to max. So in-battle boosts are temporary | 6f:60c2 / 6f:6198, 6223 | R |
+| 70:6912 | start_round | Initiative for all 13 slots (section 3); resets party cursor $35b0 | 6f:612a, 70:6974 | T |
+| 70:6976 | pick_next_actor | Section 3. Sets $ae, $35b1 = AP, $35b4 = type id, $35b5 = weapon range. Starts a new round when nobody has initiative left | 6f:6130 | T |
+| 6f:6130-6141 | battle_main_loop | pick_next_actor, run turn task, wait, repeat until $35b6 != 0 | | T |
+| 6f:63a5 | turn_start | Status upkeep, then dispatch: party 6f:64cb, enemy 6f:6694 | task from 6f:639c | T |
+| 6f:640b | turn_end | Ends the turn task. Unspent AP is lost (AP is reloaded at the next pick) | several | T |
+| 70:67d4 | check_battle_over | Run after each defeat. Leader = slot 0, or slot 1 if slot 0 is empty. Leader HP 0 -> $35b6 = 2 (loss). No enemy left that is present, not defeated and not type $7f -> $35b6 = 1 (win) | 6f:7dbd | T (called); outcomes R |
+| 6f:6146 | battle_exit | $35b6: 1 win -> 6f:61e1; 3 escaped -> restore stats; 2 loss -> 6b:79cf (reloads encoded party state) | main loop | R |
+| 6f:61e1 | victory | Adds gold and EXP, shows totals, restores stats, runs the level-up task | | R |
+| 70:69bb | post_battle_cleanup | Slots 0-4: statuses cleared; HP 0 becomes HP 1 | 6f:61a6 | R |
+
+### AP and movement
+| Address | Name | What it does | Callers | Conf |
+|---|---|---|---|---|
+| 6f:7d76 | spend_ap(A) | AP -= A; if that would go negative, AP = 0 and carry set | 6f:648a, 7160, 7d6c, 66e9, 6a93 | T |
+| 6f:7d74 / 6f:7d6c | spend_1 / spend_action_cost | A = 1 / A = $35b2, then $35b2 = 0 | many / 6f:72fd, 782b | T |
+| 6b:70a6 | (duplicate AP subtract) | Same maths; wrapper 6f:6ccb has no caller found | none found | R |
+| 6f:6439 | player_input_turn | Polls 8-way pad. Free square: step, 1 AP. Enemy in the way: attack, cost $eafc. Button bit 1: menu | 6f:650b | T |
+| 6f:6c3b | step_blocked(dir, slot) | Field is 20 x 18 cells (x + w <= 20, y + h <= 18). Returns carry + blocking slot, or $ff for the edge | 6f:6476, 7926 | T |
+| 68:533f | box_overlap | Rectangle ($5340,$5356 size $5350,$5366, self-mod) against a combatant's box | 6f:6908, 6c96, 6967, 633b | T |
+| 70:7726 | flood_fill | 8-way breadth-first distance map from the actor in page $c000 on, honouring actor size; depth limit $35b2 | 70:74f4, 7721 | T |
+| 70:74e2 | plan_retreat | Reachable cell with the **largest** opponent-distance score. Ties: party prefers larger y, enemies smaller y | 6f:65c7, 6736 | T |
+| 70:7543 | plan_approach | Same with the **smallest** score | 6f:6807 | T |
+| 70:78f3 | distance_score | Section 3 | 70:7866, 787c | T |
+| 70:75f4 | plan_path_to_target | Nearest reachable cell around `$af`, widening rings; coin flip on some ties | 6f:65a8, 66fa, 67e2 | T |
+| 70:75a1 / 70:75a4 | plan_wander | Random x = rnd(19); y = rnd(5) + 12 (party) / rnd(5) (enemy) | 6f:64f1 / 6708 | R |
+| 70:7885 | extract_path | Walks the map back; directions to $35be, length $35bd | the planners | T |
+| 6f:6852 / 6f:6841 | walk_path / walk_until_range(A) | One step per AP until path or AP runs out / stop A-1 steps short | AI code | T / R |
+| 70:6d9c | apply_step | Adds the direction to $e817/$e824 | 70:7f90 | T |
+
+### Player menu (6f:6a03, table 6f:6a44)
+| Address | Name | What it does | Conf |
+|---|---|---|---|
+| 6f:6aa7 | menu_item | Pick member and item, dispatch through 14-entry table 6f:6bd4, remove item (6e:6d28). **No AP is charged** (6f:72f8 skips the charge when $6e2d is set) | R |
+| 6f:6a4e | menu_order | Swap marching order $3226; needs and costs 2 AP | R |
+| 6f:6b5b | menu_escape | AP = 0, then escape roll (section 3). If zero-page flag $86 bit 7 is set, a menu offers the outcome directly (1 win / 2 lose / 3 flee): looks like a leftover debug menu (G) | R |
+| 6f:6b55 | menu_pass | AP = 0 | R |
+
+### AI
+| Address | Name | What it does | Conf |
+|---|---|---|---|
+| 6f:64ff | manual-or-AI test | **Only type id 1 (Atrushan) with $35b7 = 0 is player-controlled. Everyone else in the party is AI.** | T (manual side) |
+| 6f:650e-65cf | party_ai | See below | R |
+| 6f:669d-6828 | enemy_ai | See below | T for flags 01/04/08, R for the rest |
+| 6f:697d | find_target_in_range(A, test) | Grows the actor's box one cell per ring up to A rings; first ring with a hit wins, lowest slot first. So: nearest target, square (Chebyshev) range | T |
+| 6f:68e7 / 6f:6940 | target tests: party / enemies | Use the sticky target $e942 if valid, else scan. Skip defeated and invisible. Invisibility is ignored by actors with type id >= $80 (party test) or at range >= 10 (enemy test) | T / R |
+| 6f:68a2 | random_party_slot | One try: rnd(5); carry set if empty, defeated or invisible | T |
+| 6f:663b | random_enemy_slot | One try over slots 5-12 | R |
+| 6f:667b | validate_sticky_target | Resets $e942 to $ff if that member is absent, defeated or invisible | T |
+| 6f:6e2e | try_random_action | One of the actor's 4 action ids at random (25% each) | T |
+| 6f:6e5b | run_action(id) | 6-byte record at 6f:6fea + 6*id. Cost 0 means "all remaining AP". Too dear: spend 1 AP, fail | T |
+| 6f:6ed9 | try_heal | Healing ids 2-4 from the caster's slots, aimed by neediest_member | R |
+| 6f:6f57 | neediest_member | First member with HP <= 1/4 max, else <= 1/2, else <= 3/4 | R |
+
+**Enemy AI, per pass** (6f:669d, repeats until AP = 0; 32 passes without AP change ends the turn):
+1. Defeated: end. Confused: attack another enemy at range 1 for 2 AP, else walk to one, else wander.
+2. `$e928` bit $10: re-pick a random sticky target, kept only if within 4.
+3. Bit $02 (caster): party member within 3 -> retreat. Else 102/256 chance of a random action. Then someone within 6 -> back off up to 3 cells; otherwise spend 1 AP.
+4. Others: try a random action; then 120/256 chance to go straight to the next pass.
+5. Bit $08 (one-shot): choose a random party member as sticky target, then clear the bit. A failed pick costs 1 AP.
+6. Bit $01 with `$e94f` bit $40 set by a previous attack: clear it and retreat (hit and run).
+7. Bit $04 (one-shot): clear the bit, plan_approach.
+8. Otherwise walk to the nearest or sticky target within 20 rings. Bit $20: stop about 3 cells short.
+
+The two traced enemies have flags $0c (type $70) and $09 (type $71), set by their scripts (73:7f9f on). b2 shows exactly steps 5, 7, 8 and 5, 6, 8.
+
+**Party AI, per pass** (6f:64cb): confused -> wander. Try healing. *Casters* (first action id >= 2): enemy within 3 -> chance to retreat by distance 1..5 = 250,125,63,32,16 /256 (6f:65e7); 6/256 chance to idle with a quip and lose all AP (6f:65ed); 192/256 chance of a random action; HP <= 1/4 -> retreat; else reposition. *Fighters*: retreat after a miss if weapon range >= AP; random action; HP <= 1/4 -> retreat; enemy already in range -> spend 1 AP; else walk to within weapon range.
+
+### Physical attack, start to finish
+| Address | Name | What it does | Conf |
+|---|---|---|---|
+| 6f:71bb | player_melee | Message ($47 with no weapon, $11 otherwise), then resolve_attack | T |
+| 6f:7145 | party_ai_attack (action 1) | At HP <= 1/4, 160/256 chance to decline. Target within weapon range, spend $eafc. Range >= 10 or weapon $24: projectile branch that sets $35b3 = 0, so **no hit check**. Weapon $24 with flag `$ecff` bit 1 set hits every enemy its beam touched (`$e94f` bit 0, 6f:71d1) | R |
+| 6f:7807 | enemy_attack (actions $1f-$22) | Costs 6, 3, 4, 5 AP. If flag $04 is still set, 64/256 chance to refuse. Range 1, or 3 with flag $20. With flag $01: 92/256 plain attack, else mark hit-and-run and continue. Without it, or after marking: type >= $5b tries the area attack, lower types attack normally (784c) | T |
+| 6f:7863 | resolve_attack | $35b3 = 0 skips the hit check; else 6f:6cb0 -> 6b:6f65. Miss: 6f:78b7. Hit: 6b:6f95 damage, message, sound, 6f:7cd5 | T |
+| 6f:78b7 | attack_missed | Sets `$e94f` bit $02 on the **attacker** | T |
+| 6f:78d0 | area_attack | Each visible living member within 1: own hit check and damage, then knocked back one cell if free (direction from 6b:713e) | T for misses, R for hits |
+| 6f:7cd5 | apply_damage_and_react | 6b:7087, HP panel, hit animation, defeat test | T |
+| 6f:7cfa | auto_revive | Party member at 0 HP and item $63 in **any** present member's bag: item consumed, HP = max, initiative = 0 | R |
+| 6f:7d89 | defeat | `$e95c` = $80 (all other statuses dropped), message $18 or $19, sprite freed (70:6cea), check_battle_over | T |
+
+### Hit checks and everything using 6b:6f35
+| Address | Name | Conf |
+|---|---|---|
+| 6b:6f65 | physical_hit_check (agility $e899). Only caller: 6f:6cb0 | T |
+| 6b:6f35 | magic_hit_check (intelligence $e831). Only caller: 6f:6ca9 | R |
+| 6f:7cc3 | magic_damage: hit check (skipped for items), then fixed $35b8/9 damage via 7cd5. A failed check does nothing further: no miss message in this routine | R |
+
+6f:6ca9 is called at: 6f:74ae confuse one, 74ec sleep all, 7532 slow all, 79c4 freeze one, 79ff sleep all, 7a3a confuse all, 7b2c seal magic, 7cc8 magic damage. Healing, buffs, cures and self-applied states never roll.
+
+### Actions (6f:6fea, ids $00-$38)
+Cost in AP. Names of $02-$16 come from the name list in 71:7090 on, aligned by id + $6c; the fit matches the effects (Dia heals, Strupp raises strength, Liqueur cures). The font merges letter pairs, so spellings marked ~ are uncertain.
+
+| Id | Cost | Handler | Effect |
+|---|---|---|---|
+| 00, 17-1e, 32, 36 | 0 | 7140 | Spend 1 AP, nothing else |
+| 01 | 1* | 7145 | Party attack. *Record cost only gates it; the real spend is $eafc |
+| 02 / 03 / 04 | 7 / 12 / 20 | 72d4 | Dia, ~Radia, ~Bradia: heal neediest member 50 / 120 / full |
+| 05 / 07 | 5 / 8 | 7307 | ~Volt line: 100 / 350 magic damage to one enemy |
+| 06 | 10 | 7324 | 120 magic damage to all enemies |
+| 08 | 20 | 774a | 300 magic damage to all visible enemies |
+| 09 | 16 | 75d5 | ~Rayverse, 2000 magic damage: only enemies touched by the beam (763f); if none can be lined up it repositions first (75e1) |
+| 0a / 0b | 8 / 20 | 733d / 736d | AP +4 one / +5 all (cap 128) |
+| 0c / 0d | 4 / 25 | 7391 / 73db | Strupp: attack + 1/4 of base, one (never slot 1) / all |
+| 0e / 0f | 6 / 30 | 73fd / 744c | Defense + 1/4 of base one / **+ 1/2** all |
+| 10 | 8 | 746e | Invisible (bit $04), one member |
+| 11 | 20 | 764e | Summon: creature in a free enemy slot with status $08, so it fights the enemies |
+| 12 | all | 749d | Confuse one enemy, no timer |
+| 13 | 20 | 74d8 | Zil: sleep all enemies, timer 2 |
+| 14 | 10 | 751e | Aztec: agility -5 all enemies (floor 0) |
+| 15 / 16 | 8 / 18 | 7572 / 75b0 | Liqueur / ~Valiqueur: clear bits $78, one / all |
+| 1f-22 | 6,3,4,5 | 7807 | Enemy physical attacks |
+| 23 / 25 / 2b | 5 / 10 / 10 | 7950 | 25 / 100 / 120 magic damage, random member |
+| 24 | 7 | 796d | 50 magic damage, random member (lightning) |
+| 26 / 27 | 10 / 20 | 7c99 / 7997 | 25 (visible members) / 40 (all members) |
+| 28 | all | 79b6 | Freeze random member, timer 3 |
+| 29 | all | 79e8 | Hypnosis: sleep all members, timer 2 |
+| 2a | all | 7a20 | Terrifying aura: confuse all members, timer 3 |
+| 2c / 30 | 10 / all | 7c42 / 7c5d | Clone self / revive a defeated enemy, in a free slot |
+| 2d | all | 7af8 | Random ally enemy: defense x2, no flag set, so permanent and stackable |
+| 2e / 2f | 8 / all | 7a5e / 7a89 | When some enemy is at <= 1/2 HP: heal it by 1/2 max / all enemies to full |
+| 31 | 8 | 7ab9 | Needles: physical damage to random member, no hit check |
+| 33 | all | 7ad6 | Guard: own defense x2 until its next turn (bit $02) |
+| 34 | all | 7bbb | Self-destruct when 2+ members are within 2: own attack x2, physical damage without hit check |
+| 35 | all | 7b17 | Seal magic of a random member who has magic, timer 4 |
+| 37 | all | 7b56 | Random ally enemy invisible, timer 3 |
+| 38 | 20 | 7b84 | 200 magic damage to members touched by the beam; only when own y is odd |
+
+Sealed (bit $10) blocks ids $02-$1e and $23 up (6f:6e3e-6e53); $1f-$22 still work.
+
+### Battle items (6f:6bd4). No AP, no hit check
+| Item | Effect |
+|---|---|
+| 43 / 44 | Heal 50 / 120 (71fe picks the target itself: HP <= 1/4, 1/2, 3/4, then 7/8) |
+| 46, 4f | Heal 6500 |
+| 47 | 500 damage to all visible enemies |
+| 4b | Cure, same as Liqueur |
+| 4e | Sleep (timer 2) on one adjacent enemy of type < $5a |
+| 57 / 58 / 59 | int +80 / attack +100 / defense +500, to the holder |
+| 5a / 5b / 5c | max HP and HP +200 / agility +80 / AP +15, to the holder |
+| 64 | Full HP for all living members |
+| 63 | Automatic revive, see 7cfa (not in this table) |
+
+57-5c use 6b:70b9-7122 and are undone by restore_stats.
+
+### Status bits: `$e95c`
+| Bit | Meaning | Set at | Effect |
+|---|---|---|---|
+| 80 | Defeated | 6f:7d9a, 7bf4 | Skipped everywhere |
+| 40 | Frozen | 6f:79ce | Loses turn (6f:63ff) |
+| 20 | Asleep | 6f:7a0b, 7510 | Loses turn (6f:6406). No code found that wakes on damage |
+| 10 | Magic sealed | 6f:7b36 | Blocks most actions |
+| 08 | Confused | 6f:74b8, 7a46, 7678 | Party wanders; enemy attacks enemies |
+| 04 | Invisible | 6f:747c, 7b64 | Not targetable |
+| 02 | Guard (enemies) | 6f:7ae6 | Defense halved again at next own turn (63cb) |
+| 01 | Not seen used | | |
+
+Upkeep at the actor's own turn start (6f:63a5-6406): invisible party member loses it when rnd8 >= $20 (87.5%); enemy guard removed; timer `$e969` decremented; at 0, party clears bits $78, **enemies clear only $24**. Then sleep and freeze are tested. A timer of N therefore costs N-1 turns. Confusion on an enemy lasts until defeat.
+
+`$e94f`: $40 = attacked, retreat next (R/T). $02 = last attack missed (T). $01 = touched by the current projectile or beam: the animation task clears it for everyone (70:7ca0), then sets it on each living combatant whose box overlaps the effect (70:7c80-7c99, R); tested at 6f:71ec, 763f, 7bac.
+
+`$e928`: enemy behaviour flags, listed under the enemy AI. One-shot bits $08 and $04 are cleared once used (T).
+
+### EXP, gold, levels
+| Address | Name | What it does | Conf |
+|---|---|---|---|
+| 70:6806 | add_gold | 24-bit $e7ae-b0 += $35de/f, cap $ffffff | R |
+| 70:682d | add_exp | **Slots 0 and 1 only.** Each gets the full total (not split) unless empty or defeated; 24-bit, cap $ffffff | R |
+| 70:6030 | level_from_exp | Section 3 | R |
+| 70:6a09 | level_up_task | Slots 0 and 1, one level at a time, after stats are restored | R |
+| 70:6383 | load_party | Rebuilds slots from ids $e7fd. Type 1-2: level from EXP, AP = floor(level/4) + base. Others: fixed 18-byte records at 70:64cc, then equipment (6b:68d0, 6924) | R |
+| 70:668e | learn_actions | Slot 1's four action ids by level, table 70:66b3, 4 bytes per 4 levels | R |
+
+Slots 2-4 never gain EXP or levels; their strength comes from the fixed record.
+
+## 2. Stat arrays (bank 87, 13 bytes each)
+
+lo/hi pairs are written together.
+
+| Address | Name | Evidence | Conf |
+|---|---|---|---|
+| e80a | type id (0 = empty) | 70:69ae, every loop. 1 = Atrushan. $7f ignored for victory (70:67f0) | T |
+| e817, e824 | x, y (cells) | 70:6d9c, 68:533f | T |
+| e831/e83e | **intelligence** | Magic hit check 6b:6f35; level-up shows message 9 "Intelligence increased" (70:6a5c) | R |
+| e84b/e858 | attack (strength) | 6b:6ffd; message $0a | T |
+| e865/e872 | defense | 6b:701b; message $0b | T |
+| e87f/e88c | HP | 6b:7087 | T |
+| e899/e8a6 | **agility: both accuracy and evasion**, and turn order | 6b:6f65 uses it for attacker and target; 70:691e; message $0d. It is one 16-bit value, not two stats | T |
+| e8b3 | action points per turn | Copied to $35b1 at 70:69a8; message $0e | T |
+| e8c0, e8cd, e8da, e8e7 | four action ids | 6f:6e3b, loaded 70:64a0, 6c98 | T (all $1f) |
+| e8f4, e901 | party formation x, y | 6f:62a3 | R |
+| e90e/e91b | **backup of max HP**, not a live stat | Written 70:689f, read 70:68e4 only | R |
+| e928 | enemy AI flags | 6f:6716-6811 | T/R |
+| e935 | initiative this round | 70:6939, 6964 | T |
+| e942 | sticky target ($ff = none) | 6f:678f, 68ea | T |
+| e94f | attack state flags | above | T/R |
+| e95c | status bits | above | T for $80, rest R |
+| e969 | status timer | 6f:63db | R |
+| e976 | bit $04 set when slowed; no reader found | 6f:7554 | R |
+| e983, e990 | width, height (cells) | 68:5347, 535d; 70:6bdd | T |
+| e99d | level | 70:63cb, 6a1d | R |
+| e9aa/e9b7/e9c4 | EXP, 24-bit | 70:6030, 6832 | R |
+| e9d1 | party: weapon id; enemies: name index | 6f:716a, 70:6410; 70:6c4a, 71:64f9 | R |
+| e9de, e9eb, e9f8 | other equipment slots | 70:63f6-6405 | R |
+| ea05 | bags, 8 item ids per member (not 13-wide) | 6f:6b03, 6a:68d8 | R |
+| ea6d/7a, ea87/94, eaa1/ae, ead5/e2, eaef | backups: int, attack, defense, agility, AP. Attack and defense also serve as "base" for buffs | 70:6864 | R |
+| eabb/eac8 | max HP | 6f:6fcf | R |
+| eafc | AP cost of a weapon attack (default 3) | 6f:6487 (3 AP spent in atk.trc) | T |
+| eb09 | weapon range (default 1) | 70:69b4, 6f:7154 | T value, R use |
+| eb3d | permanent bonus bits (0 int+50, 1 attack+50, 2 defense+200, 3 max HP+100, 4 agility+50, 5 AP+5) | 6c:7d88, table 6c:7dc4 | R |
+| eb4a | combatant -> animation task index | 6f:6452 | T |
+| eb57 | backup of type ids | 6f:6294, 62c6 | R |
+
+Not 13-wide: $35b0 party turn cursor, $35b1 AP left, $35b2 action cost / search depth, $35b3 action message id (0 = no hit check in resolve_attack), $35b4 actor type, $35b5 weapon range, $35a8 area rank, $35b6 battle result, $35b7 non-zero = AI plays Atrushan too, $35b8/9 amount, $35bc action id, $35bd path length, $35be path, $35de/f gold total, $35e0/1 EXP total, $3226-322a marching order, $e7ae-b0 gold, $e7fd party ids.
+
+## 3. Formulas (integers; >> and floor truncate)
+
+**Initiative** (70:6912, T). No randomness:
+```
+if agi >= 256: init = 255
+else:          init = min(255, agi + (25*agi >> 8) + 1)
+empty or defeated: 0
+```
+Checked in atk and b2: agi 45 -> 50, 41 -> 46, 250 -> 255.
+
+**Turn order** (70:6976, T for this party of one). The party candidate is the *next member in marching order* with initiative left, not the fastest. Enemies then replace it only if their initiative is strictly greater; among enemies, highest wins and ties go to the lower slot. The chosen actor's initiative becomes 0. All zero -> new round.
+
+**Physical hit** (6b:6f65, T): `t = agi[att] + 160 - agi[tgt]`. t < 0: miss. t >= 256: hit. Otherwise hit if `rnd(200) < t`. Equal agility = 80%.
+
+**Magic hit** (6b:6f35, R): same with intelligence and 100. Equal intelligence = 50%.
+
+**Magic and item damage** (6f:7cc3, R): exactly the table amount. No variance, critical, defense or caster stat. HP floors at 0.
+
+**Healing** (6f:6fb8, R): HP = min(max HP, HP + amount), also clamped on 16-bit overflow.
+
+**Buffs** (R)
+- Attack: `+= base >> 2` (6f:73b5). Defense, one member: `+= base >> 2` (6f:7429). Defense, all: `+= base >> 1` (6f:741d enters past one shift). They stack; on overflow 65535.
+- AP: `+= 4` or `5`; if the result has bit 7 set, 128 (6f:735f). Takes effect from the target's next turn.
+- Slow: agility = max(0, agility - 5) (6f:7532).
+- Stat items: 16-bit add, on overflow 65535 (6b:712f). AP item: 8-bit add, no clamp (6b:7122).
+
+**Critical counter** (6b:6f95, R; relevant when porting physical damage): one global byte, self-mod operand at 6b:6f9c. If c >= 50 and rnd8 < c - 50: critical, c = max(0, c - 100). Otherwise c += rnd8 & 7. Critical = x4 for party, + half for enemies.
+
+**Escape** (6f:6b9c, R): `T = max(0, level[slot 0] - (4*$35a8 + 12))`; success if `rnd(25) < T`. Failing still costs the turn's AP. Script hook $30 can replace the roll (6f:6b81).
+
+**Distance score** (70:78f3, T): per living opponent take the larger of the horizontal and vertical gaps d; add d for d < 2, 2 for 2-3, 3 for 4-7, 4 for 8-15, 5 for 16+; cap 255. The vertical gap uses the target's *width* ($e983, 70:7918), harmless while boxes are square.
+
+**Level from EXP** (70:6030, R):
+```
+level = 1; need = 20; i = 0
+while exp >= need and level < 140:
+    level += 1
+    need += STEP[i]                    # 70:60a6 low, 70:613a high
+    if slot != 0: need += 5 * level    # uses the new level
+    i += 1
+```
+STEP begins 30, 40, 60, 70, 85, 100, 130, 150, 200, 250.
+
+**Level-up gains** (70:6a30, tables 70:6b5b, R): each gain is 1 + rnd(n).
+
+| | int | attack | defense | max HP | agility |
+|---|---|---|---|---|---|
+| n, slot 0 | 2 | 8 | 6 | 10 | 3 |
+| n, slot 1 | 3 | 4 | 6 | 8 | 2 |
+
+Max HP caps at 999 and current HP rises by the same amount. AP +1 when the new level is a multiple of 4.
+
+## 4. Open questions
+1. Projectile and beam hits depend on animation box geometry (70:7c0c-7c9f), so a rules-only rewrite of actions $09, $38 and weapon $24 needs that code too. Not mapped in detail.
+2. `$35a8` is the second operand of a script opcode (6e:6b53) and also script variable $4e. 6e:7cae turns encounters down when floor(level/4) - $35a8 >= 7, so it acts as an area difficulty rank. Values per area not collected.
+3. Loss path 6b:79cf -> 731a decodes an encoded party state and rebuilds the party. When that state is saved was not traced.
+4. Enemy stats live in script bytecode (records like `ce type d5 05 e0 81 ...`). The snapshot holds only this area's few enemies (bank 73); a full bestiary needs the disc files.
+5. EXP/gold values: opcode path into $3487-$348a is read, but this battle awards 0, so nothing confirms it.
+6. `$35aa` (enemy count) is also script variable $15, so scripts can read or set it; whether any scripted battle does was not checked.
+7. `$35b7` is tested but no direct writer found in banks 68-87; its address also sits in the saved-state list at 6b:747b, so it is a saved setting. "Auto-battle" is inferred from its use only.
+8. Traces needed to raise R to T: a multi-member fight with a spell, an item, a status, a kill that ends the battle, and a level-up.

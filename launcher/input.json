@@ -1,0 +1,20 @@
+{
+  "format": "pce-desktop-input-1",
+  "schema": 1,
+  "slots": [
+    {
+      "port": 0,
+      "keyboard": {
+        "i": ["Z"], "ii": ["X"],
+        "select": ["Left Shift", "Right Shift"], "run": ["Return"],
+        "up": ["Up", "Keypad 8"], "right": ["Right", "Keypad 6"],
+        "down": ["Down", "Keypad 2"], "left": ["Left", "Keypad 4"]
+      },
+      "gamepad": {"index": 0, "deadzone": 16000}
+    }
+  ],
+  "hotkeys": {
+    "keyboard": {"quick_save": ["F5"], "quick_load": ["F9"], "fast_forward": ["Tab"], "screenshot": ["F12"], "mark": ["F8"]},
+    "gamepad": {"index": 0, "modifier": "back", "quick_save": "rightshoulder", "quick_load": "leftshoulder", "fast_forward": "righttrigger", "screenshot": "north", "mark": "west"}
+  }
+}

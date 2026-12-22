@@ -1,0 +1,53 @@
+EMERALD DRAGON - PC PORT (static recompilation, second build: C++ battle rules)
+
+SETUP (once)
+1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
+   Setup needs about 1 GB free.
+2. Copy into the same folder:
+     - Emerald Dragon (Japan)(Rev 1).bin   (the whole file, not the halves)
+     - syscard3u.pce                       (or your Super CD 3.1 file)
+3. Run EmeraldDragon.exe. It applies the English patch and starts the game.
+Windows may warn about an unknown app, because the program is not signed.
+
+CONTROLS
+  Arrows  move            Z  button I  (talk, confirm)
+  Enter   Run             X  button II (menu, cancel)
+  Shift   Select
+  Gamepads work too: A = I, B = II, Start = Run, Back = Select.
+
+  F5 / F9  quick save / quick load     Tab  fast-forward (hold)
+  F12      screenshot                  F8   mark a problem
+  F11      fullscreen (Enter to keep)  Space pause     Esc  quit
+  Gamepad: hold Back, then RB save, LB load, RT fast-forward,
+           Y screenshot, X mark.
+
+SAVES
+  In-game saves (Menu > System > Save) are in data\save.bram, written about a
+  second after the game saves. The previous version is data\save.bram.bak.
+  Quick saves only load in the exact build that made them. Use in-game saves
+  for anything you want to keep across updates.
+
+HELPING THE RECOMPILATION
+  Scenes not reached yet still play, through the built-in interpreter. Each
+  session writes those pieces of code to playlogs\play-NNNN.jsonl. Send those
+  files back and they become native code in the next build. The logs contain
+  game code, so do not post them publicly.
+
+MODDING (new)
+  Physical attacks now run on rewritten C++ rules. Edit mods\battle-rules.txt
+  to change party damage, enemy damage, criticals or hit chance, then restart.
+  The values it ships with are the original game's. To use the game's own code
+  instead, set --battle-rules original in options.txt.
+
+OPTIONS
+  Edit options.txt (window size, aspect ratio, shader).
+
+IF SOMETHING GOES WRONG
+  Look at data\last-run.txt. To redo setup, delete data\ed_en.cue.
+
+CREDITS
+  English translation: Stargood Translations (Supper, cccmar, Oddoai-sama).
+  Recompiler and runtime: PC Engine Recomp by rages4calm (MIT). SDL3 (zlib).
+  xdelta3 by Joshua MacDonald.
+  The game and System Card are not included. The game program is compiled from
+  the game's own code, so keep this build private.

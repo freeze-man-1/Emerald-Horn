@@ -1,0 +1,16 @@
+# Never commit the game or anything made from it
+*.bin
+*.iso
+*.cue
+*.img
+*.pce
+*.bram
+*.pcec
+*.trc
+*.ram
+*.jsonl
+*.xdelta
+/generated/
+/build/
+/data/
+__pycache__/
