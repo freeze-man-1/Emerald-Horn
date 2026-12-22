@@ -338,7 +338,11 @@ bool BattleEngine::try_random_action() {
 }
 
 bool BattleEngine::run_action(int action) {
-    const auto& info = actions[action];
+    auto info = actions[action];
+    for (const auto& c : tuning.data) if (c.kind == DataChange::action && c.number == action) {
+        if (c.field == DataChange::cost) info.cost = std::uint8_t(c.value);
+        if (c.field == DataChange::amount) info.amount = std::uint16_t(c.value);
+    }
     s.action = std::uint8_t(action);
     s.action_message = info.message;
     s.amount = info.amount;

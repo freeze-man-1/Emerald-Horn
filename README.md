@@ -24,6 +24,10 @@ time. No game data is included: you need your own disc image and System Card.
 | Enemy and party AI, path finding | Matches the original |
 | Magic, techniques, battle items, status effects | Matches the original |
 | Beams, escaping | Matches the original |
+| Experience, levels, rewards, equipment | Matches the original |
+| Bags, storage, shops' prices and payments, item use | Matches the original |
+| Joining, leaving, rebuilding the party from a save | Matches the original |
+| Enemies arriving: number, place, stats | Matches the original |
 
 Small routines are run beside the original on 100,000 random cases each
 (`tests/verify_battle.cpp`). Whole turns are compared too, with every stat, random roll and
@@ -46,6 +50,20 @@ routines. A new front end only has to implement `Stage`.
 Summoned and copied creatures get their stats from the disc's event scripts, which still
 run as original code.
 
+## Characters and items
+
+`PartyRules` (`src/rules/party.hpp`) holds levels, equipment, bags, storage and money. The
+item, member and level tables aren't in the source code: they are read from the player's
+own copy while the game runs (`src/port/party_memory.hpp`).
+
+    EXP to finish level 1 = 20; each later level adds a table value,
+    plus 5 x the new level for Tamrin
+    both get the full EXP of a battle, unless they fell; nobody else levels up
+
+`tests/verify_party.cpp` compares all of memory after every call. `mods/game-data.txt`
+changes single items, enemies and actions; `tools/list_game_data.py` lists them from your
+own disc.
+
 ## Mistakes in the original
 
 Kept by default, because they are part of how the game plays:
@@ -54,6 +72,8 @@ Kept by default, because they are part of how the game plays:
 - The piercing arrow never widens as meant, and flies backwards when fired from the top
   row. (`fix_bow_beam`)
 - After item 63 saves someone, the next spell that turn can't miss and costs nothing.
+- With all 64 storage places full, storing someone's things wipes out the cheapest item
+  for every empty equipment slot they have.
 - Badly hurt casters mean to flee but usually just lose a point.
 
 One is not kept: an enemy that copies itself half outside the field can freeze the

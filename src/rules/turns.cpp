@@ -76,4 +76,40 @@ Outcome battle_outcome(const Battlefield& field) {
     return enemies_left ? Outcome::fighting : Outcome::won;
 }
 
+void apply_changes(GameTables& tables, const std::vector<DataChange>& changes) {
+    for (const auto& c : changes) {
+        if (c.kind != DataChange::item || c.number < 0 || c.number >= item_count) continue;
+        auto& i = tables.items[c.number];
+        switch (c.field) {
+        case DataChange::price: i.price = std::uint16_t(c.value); break;
+        case DataChange::attack: i.effect = ItemEffect::attack; i.amount = std::int16_t(c.value); break;
+        case DataChange::defense: i.effect = ItemEffect::defense; i.amount = std::int16_t(c.value); break;
+        case DataChange::intelligence: i.intelligence = std::int8_t(c.value); break;
+        case DataChange::agility: i.agility = std::int8_t(c.value); break;
+        case DataChange::action_points: i.action_points = std::int8_t(c.value); break;
+        case DataChange::attack_cost: i.attack_cost = std::uint8_t(c.value); break;
+        case DataChange::range: i.range = std::uint8_t(c.value); break;
+        default: break;
+        }
+    }
+}
+
+void apply_changes(EnemyRecord& e, const std::vector<DataChange>& changes) {
+    for (const auto& c : changes) {
+        if (c.kind != DataChange::enemy || c.number != e.type) continue;
+        switch (c.field) {
+        case DataChange::hp: e.hp = std::uint16_t(c.value); break;
+        case DataChange::attack: e.attack = std::uint16_t(c.value); break;
+        case DataChange::defense: e.defense = std::uint16_t(c.value); break;
+        case DataChange::exp: e.exp = std::uint16_t(c.value); break;
+        case DataChange::gold: e.gold = std::uint16_t(c.value); break;
+        case DataChange::intelligence: e.intelligence = std::uint8_t(c.value); break;
+        case DataChange::agility: e.agility = std::uint8_t(c.value); break;
+        case DataChange::action_points: e.action_points = std::uint8_t(c.value); break;
+        case DataChange::habits: e.habits = std::uint8_t(c.value); break;
+        default: break;
+        }
+    }
+}
+
 } // namespace ed

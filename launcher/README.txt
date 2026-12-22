@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, fourth build: whole battles in C++)
+EMERALD DRAGON - PC PORT (static recompilation, fifth build: battles, characters and items in C++)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
@@ -36,8 +36,10 @@ HELPING THE RECOMPILATION
 MODDING
   Whole battles now run on rewritten C++ rules: attacks, magic, items, enemy
   and party behaviour. Edit mods\battle-rules.txt to change damage, magic,
-  hit chance, action points, turn order or escaping, then restart. It can also
-  fix two mistakes in the original game.
+  hit chance, action points, turn order, escaping, EXP, gold or enemy strength,
+  then restart. It can also fix two mistakes in the original game.
+  To change single items, enemies or spells, edit mods\game-data.txt.
+  mods\game-data-list.txt shows every item and enemy with its number.
   The values it ships with are the original game's. To use the game's own code
   instead, set --battle-rules original in options.txt.
 

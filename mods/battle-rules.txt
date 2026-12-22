@@ -25,3 +25,16 @@ escape_bonus = 0
 # Mistakes in the original game. 1 = fixed, 0 = as it was
 fix_confuse_spell = 0                # the party's confusion spell works when it should fail, and the reverse
 fix_bow_beam = 0                     # the piercing arrow was meant to widen as it flies
+
+# Rewards and growth
+exp_percent = 100
+gold_percent = 100
+level_gain_bonus = 0                 # added to every stat gain when someone levels up
+
+# Enemies
+enemy_hp_percent = 100
+enemy_attack_percent = 100
+enemy_defense_percent = 100
+most_enemies = 8                     # in a random battle
+
+# To change single items, enemies or spells, see game-data.txt.

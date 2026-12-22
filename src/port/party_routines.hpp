@@ -11,7 +11,7 @@ struct PartyCall {
     Ram ram; Registers in;
     Party party; GameTables tables; PartyRules rules; Effects out;
     PartyCall(Ram ram, Registers in, const Tuning& tuning)
-        : ram(ram), in(in), party(memory::read_party(ram)), tables(memory::read_tables(ram)), rules(party, tables, tuning.party) {}
+        : ram(ram), in(in), party(memory::read_party(ram)), tables(memory::read_tables(ram)), rules(party, tables, tuning.party) { apply_changes(tables, tuning.data); }
 
     int slot() const { return ram[memory::current_slot]; }       // the original's "current member"
     int place() const { return ram[memory::current_place]; }     // in marching order
@@ -71,7 +71,8 @@ ED_ROUTINE(exp_for_level, sane_level) { const int level = std::max<int>(c.in.a, 
 ED_ROUTINE(level_from_exp, with_slot) { const int level = c.rules.level_for(c.slot()); leave_curve(c, c.slot(), level); c.out.a = std::uint8_t(level); c.out.x = std::uint8_t(level - 1); c.out.y = std::uint8_t(c.slot()); }
 ED_ROUTINE(refresh_levels, always) { c.rules.refresh_levels(); c.put_slot(1); leave_curve(c, 1, c.party.members[1].level); c.out.y = 2; }
 ED_ROUTINE(learn, always) { c.rules.learn_actions(); }
-ED_ROUTINE(exp_to_go, with_x) { c.show_number(c.rules.exp_to_go(c.in.x), 5); c.put(stats(0xEDCC), 0); c.put_slot(c.in.x); c.out.a = c.in.a; }
+ED_ROUTINE(exp_to_go, with_x) { c.show_number(c.rules.exp_to_go(c.in.x), 5); c.put(stats(0xEDCC), 0); c.put_slot(c.in.x); c.out.a = c.in.a;
+    c.out.y = c.in.x && c.party.members[c.in.x].level > 1 ? 0 : c.in.y; }
 
 template <std::uint8_t (PartyRules::*Gain)(int, Random&)> void level_segment(PartyCall& c) {
     Random random{c.ram[memory::random_low], c.ram[memory::random_high], c.ram[memory::random_entropy]};
@@ -234,6 +235,7 @@ inline std::optional<Effects> enemy_arrives(Ram ram, Registers, const Tuning& tu
     e.type = byte(0x322F); e.name = byte(0x348C); e.intelligence = byte(0x347A); e.attack = word(0x347B); e.defense = word(0x347D); e.hp = word(0x347F);
     e.agility = byte(0x3481); e.action_points = byte(0x3482); e.habits = byte(0x348B); e.exp = word(0x3487); e.gold = word(0x3489);
     for (int i = 0; i < 4; ++i) e.actions[i] = byte(0x3483 + i);
+    apply_changes(e, tuning.data);
     e = tuned(e, tuning.enemies);
     auto s = memory::read(ram); auto& c = s.field.combatants[slot];
     c.type = e.type; c.weapon = e.name; c.intelligence = e.intelligence; c.attack = e.attack; c.defense = e.defense; c.hp = c.max_hp = e.hp;

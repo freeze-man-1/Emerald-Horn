@@ -297,7 +297,7 @@ Max HP caps at 999 and current HP rises by the same amount. AP +1 when the new l
 The C++ in `src/rules/` has been compared with the original turn by turn. Where this map and the code disagree, trust the code.
 2. `$35a8` is the second operand of a script opcode (6e:6b53) and also script variable $4e. 6e:7cae turns encounters down when floor(level/4) - $35a8 >= 7, so it acts as an area difficulty rank. Values per area not collected.
 3. Loss path 6b:79cf -> 731a decodes an encoded party state and rebuilds the party. When that state is saved was not traced.
-4. Enemy stats live in script bytecode (records like `ce type d5 05 e0 81 ...`). The snapshot holds only this area's few enemies (bank 73); a full bestiary needs the disc files.
+4. (Solved: `tools/list_game_data.py`) Enemy stats live in script bytecode (records like `ce type d5 05 e0 81 ...`). The snapshot holds only this area's few enemies (bank 73); a full bestiary needs the disc files.
 5. EXP/gold values: opcode path into $3487-$348a is read, but this battle awards 0, so nothing confirms it.
 6. `$35aa` (enemy count) is also script variable $15, so scripts can read or set it; whether any scripted battle does was not checked.
 7. `$35b7` is tested but no direct writer found in banks 68-87; its address also sits in the saved-state list at 6b:747b, so it is a saved setting. "Auto-battle" is inferred from its use only.

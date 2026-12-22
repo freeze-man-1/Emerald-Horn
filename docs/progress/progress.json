@@ -136,42 +136,42 @@
     },
     {
       "name": "Characters and items",
-      "about": "Growth, equipment and everything you carry.",
+      "about": "All rules rewritten in C++ and matching the original. Enemy names are the one thing missing.",
       "items": [
         [
-          "mapped",
+          "done",
           "Experience and levels",
-          "Level curve and stat gains are known. The first step, 20 EXP, matches the game."
+          "The level curve, stat gains and the actions Tamrin learns."
         ],
         [
-          "mapped",
+          "done",
           "Gold and battle rewards",
-          "Totals are added when enemies appear, not when they fall."
+          "Paid out as in the original, where enemies count as soon as they appear."
+        ],
+        [
+          "done",
+          "Equipment",
+          "Bonuses, who can use what, and swapping through the real menu."
+        ],
+        [
+          "done",
+          "Items outside battle",
+          "Healing, the six permanent boosts, dropping things and storage."
+        ],
+        [
+          "done",
+          "Shops",
+          "Prices, buying, selling and paying. Compared offline, no shop has been visited in the live game yet."
+        ],
+        [
+          "done",
+          "Party members joining and leaving",
+          "Also rebuilding the party from a save. Joining in the story is compared offline only."
         ],
         [
           "part",
-          "Equipment",
-          "Where it is stored is known. How each piece changes stats is not."
-        ],
-        [
-          "todo",
-          "Items outside battle",
-          ""
-        ],
-        [
-          "todo",
-          "Shops",
-          ""
-        ],
-        [
-          "todo",
-          "Party members joining and leaving",
-          ""
-        ],
-        [
-          "todo",
           "Full enemy list",
-          "Enemy stats sit inside the game's event scripts on the disc."
+          "All 121 found on the disc with stats, rewards and actions. Their names are still compressed."
         ]
       ]
     },
@@ -279,22 +279,27 @@
         ],
         [
           "done",
+          "Rewards, growth and enemy strength",
+          "EXP, gold, level gains and enemy HP, attack and defense."
+        ],
+        [
+          "done",
           "Compare mode",
           "Runs old and new rules together, now whole turns at a time."
         ],
         [
-          "todo",
+          "done",
           "Editing enemies, items and spells",
-          ""
+          "One line per change in mods/game-data.txt."
+        ],
+        [
+          "part",
+          "Difficulty presets and faster battles",
+          "Every setting for it exists. Ready-made presets don't yet."
         ],
         [
           "todo",
           "Editing dialogue",
-          ""
-        ],
-        [
-          "todo",
-          "Difficulty presets and faster battles",
           ""
         ],
         [
@@ -349,13 +354,13 @@
   "next": [
     [
       "Rewrite next",
-      "Experience, levels and rewards",
-      "The formulas are already written down. This finishes everything around a fight."
+      "Event scripts and dialogue",
+      "The script engine runs shops, story and enemies. Reading it opens up story edits, enemy names and new text."
     ],
     [
       "Needs your recordings",
-      "Battles with a full party",
-      "Play until you have two or more members and fight a few battles. So far only Atrushan's early fights have been checked in the live game."
+      "A visit to a town",
+      "Play until the first shop, buy and sell something, and let someone join. Those rules match offline but haven't run in the live game."
     ],
     [
       "Needs you",
@@ -365,20 +370,20 @@
   ],
   "proof": [
     [
-      "57",
-      "battle actions rewritten, plus items, AI, paths and escaping"
+      "76",
+      "party, item and money routines rewritten, beside the whole battle system"
+    ],
+    [
+      "802,196",
+      "random comparisons of those routines, checking all of memory each time, no differences"
+    ],
+    [
+      "1,459",
+      "live battle turns with a full party of five, no differences"
     ],
     [
       "1,400,000",
-      "random battle turns played by both versions in the last full run, no differences"
-    ],
-    [
-      "2,256",
-      "turns compared during live battles on the final build, no differences"
-    ],
-    [
-      "960",
-      "game routines seen running so far, early game only"
+      "random battle turns played by both versions, no differences"
     ]
   ]
 }

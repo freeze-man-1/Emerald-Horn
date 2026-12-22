@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 namespace ed {
 
@@ -24,7 +25,20 @@ struct ActionTuning {
     unsigned fix_bow_beam = 0;           // 1 = the piercing arrow widens as it flies, as was meant
 };
 
-struct Tuning { BattleTuning battle; TurnTuning turns; ActionTuning actions; PartyTuning party; EnemyTuning enemies; };
+// One value of one item, enemy or battle action, replaced by a mod.
+struct DataChange {
+    enum Kind : std::uint8_t { item, enemy, action } kind;
+    enum Field : std::uint8_t { price, attack, defense, intelligence, agility, action_points, attack_cost, range, hp, exp, gold, habits, cost, amount } field;
+    int number; long value;
+};
+
+struct Tuning {
+    BattleTuning battle; TurnTuning turns; ActionTuning actions; PartyTuning party; EnemyTuning enemies;
+    std::vector<DataChange> data;
+};
+
+void apply_changes(GameTables&, const std::vector<DataChange>&);
+void apply_changes(EnemyRecord&, const std::vector<DataChange>&);
 
 // Agility plus about a tenth, at most 255. Turn order has no randomness.
 std::uint8_t initiative_for(std::uint16_t agility);

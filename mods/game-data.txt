@@ -1,0 +1,13 @@
+# Your own changes to items, enemies and battle actions. Used when the game runs
+# with --battle-rules native. Remove the # in front of a line to switch it on,
+# then restart. Only list what you want to change.
+#
+# item    price attack defense intelligence agility action_points attack_cost range
+# enemy   hp attack defense intelligence agility action_points exp gold habits
+# action  cost amount
+#
+# item 0x02 attack=60 price=150
+# enemy 0x70 hp=150 exp=12 gold=5
+# action 0x05 cost=3 amount=150
+#
+# tools/list_game_data.py lists every item and enemy with its number.
