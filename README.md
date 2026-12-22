@@ -18,9 +18,12 @@ time. No game data is included: you need your own disc image and System Card.
 
 | System | Status |
 |---|---|
-| Random numbers | Matches the original |
-| Physical hit check, damage, criticals | Matches in 1,000,000 random cases, and in live battles |
-| HP loss | Matches in the same test; not yet replaced in the live game |
+| Random numbers, hit check, damage, criticals, HP loss | Matches the original |
+| Turn order, rounds, action points | Matches the original |
+| Battlefield steps, win and lose check | Matches the original |
+
+Each routine is run beside the original on 100,000 random cases (`tests/verify_battle.cpp`)
+and compared again in live battles. See `docs/progress/index.html` for the full list.
 
 ## Physical damage
 
@@ -30,6 +33,14 @@ time. No game data is included: you need your own disc image and System Card.
                x4 for the party, x1.5 for enemies; charge drops by 100
                otherwise charge grows by random(0..7)
     hits when random(0..199) < 160 + attacker agility - target agility
+
+## Turn order
+
+    initiative = agility + agility * 25 / 256 + 1        (255 at most, no randomness)
+
+The next party member in marching order acts, unless an enemy's initiative is strictly
+higher. Points left over at the end of a turn are lost. Trying an action you cannot
+afford also loses whatever points were left.
 
 ## Verifying
 

@@ -1,7 +1,7 @@
 From d3f7b64dcbd2d6f602b7df0ff4f61551a2cfde6a Mon Sep 17 00:00:00 2001
 From: port <port@local>
 Date: Tue, 22 Dec 2026 13:30:14 -0500
-Subject: [PATCH 1/2] Emerald Dragon port: live save memory, longer sessions
+Subject: [PATCH 1/3] Emerald Dragon port: live save memory, longer sessions
 
 ---
  runtime/src/headless.cpp | 39 ++++++++++++++++++++++++++++++++++++++-
@@ -86,7 +86,7 @@ index fb99e29..bc132a9 100644
 From d8c413d1dbf565d3460aaada1470dd0e0d4a7795 Mon Sep 17 00:00:00 2001
 From: port <port@local>
 Date: Tue, 22 Dec 2026 14:37:11 -0500
-Subject: [PATCH 2/2] Emerald Dragon port: battle rules hook, research tracer
+Subject: [PATCH 2/3] Emerald Dragon port: battle rules hook, research tracer
 
 ---
  cmake/PCEConsumer.cmake  |  5 ++++
@@ -206,6 +206,46 @@ index bc132a9..5ec5524 100644
          std::cout << report.str();
          if(!diagnostic.empty()) std::cerr << diagnostic << '\n';
          return successful ? 0 : 3;
+-- 
+2.43.0
+
+
+From 3d6c60ade7c4fbafad5e09d5b36d999cfc668438 Mon Sep 17 00:00:00 2001
+From: port <port@local>
+Date: Tue, 22 Dec 2026 15:12:14 -0500
+Subject: [PATCH 3/3] Emerald Dragon port: turn rules
+
+---
+ cmake/PCEConsumer.cmake  | 2 +-
+ runtime/src/headless.cpp | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/cmake/PCEConsumer.cmake b/cmake/PCEConsumer.cmake
+index 9828272..e055804 100644
+--- a/cmake/PCEConsumer.cmake
++++ b/cmake/PCEConsumer.cmake
+@@ -262,7 +262,7 @@ function(pce_add_consumer target)
+   pce_add_native_module(_module MODULE "${PCE_MODULE}" MANIFEST "${PCE_MANIFEST}")
+   add_executable(${target} "${_PCE_CONSUMER_ROOT}/runtime/src/headless.cpp")
+   if(ED_PORT_DIR)
+-    target_sources(${target} PRIVATE "${ED_PORT_DIR}/src/rules/battle.cpp")
++    target_sources(${target} PRIVATE "${ED_PORT_DIR}/src/rules/battle.cpp" "${ED_PORT_DIR}/src/rules/turns.cpp")
+     target_include_directories(${target} PRIVATE "${ED_PORT_DIR}/src")
+     target_compile_definitions(${target} PRIVATE ED_PORT=1)
+   endif()
+diff --git a/runtime/src/headless.cpp b/runtime/src/headless.cpp
+index 5ec5524..1f75c3c 100644
+--- a/runtime/src/headless.cpp
++++ b/runtime/src/headless.cpp
+@@ -2972,7 +2972,7 @@ int main(int argc, char** argv) {
+         }
+ #ifdef ED_PORT
+         if(live_rules.mode!=ed::LiveRules::Mode::original)
+-            std::cerr<<"battle rules: "<<live_rules.hit_checks<<" hit checks, "<<live_rules.hits<<" hits, "<<live_rules.mismatches<<" mismatches\n";
++            std::cerr<<live_rules.report()<<'\n';
+ #endif
+         std::cout << report.str();
+         if(!diagnostic.empty()) std::cerr << diagnostic << '\n';
 -- 
 2.43.0
 

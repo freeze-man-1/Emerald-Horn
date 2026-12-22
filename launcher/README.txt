@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, second build: C++ battle rules)
+EMERALD DRAGON - PC PORT (static recompilation, third build: C++ battle and turn rules)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
@@ -34,8 +34,9 @@ HELPING THE RECOMPILATION
   game code, so do not post them publicly.
 
 MODDING (new)
-  Physical attacks now run on rewritten C++ rules. Edit mods\battle-rules.txt
-  to change party damage, enemy damage, criticals or hit chance, then restart.
+  Physical attacks, turn order and action points run on rewritten C++ rules.
+  Edit mods\battle-rules.txt to change damage, criticals, hit chance, action
+  points or who goes first, then restart.
   The values it ships with are the original game's. To use the game's own code
   instead, set --battle-rules original in options.txt.
 
