@@ -2,18 +2,6 @@
 #include <algorithm>
 
 namespace ed {
-namespace {
-
-struct Offset { int x, y; };
-constexpr Offset offsets[] = {{1,0},{1,1},{0,1},{-1,1},{-1,0},{-1,-1},{0,-1},{1,-1},{0,0}};
-
-bool overlaps(int x, int y, int width, int height, const Combatant& other) {
-    return x < other.x + other.width && x + width > other.x &&
-           y < other.y + other.height && y + height > other.y;
-}
-
-} // namespace
-
 std::uint8_t initiative_for(std::uint16_t agility) {
     if (agility > 255) return 255;
     return static_cast<std::uint8_t>(std::min(255, agility + 25 * agility / 256 + 1));
@@ -74,7 +62,7 @@ StepResult try_step(const Battlefield& field, int who, Direction direction) {
         return {StepResult::edge, -1};
     for (int other = 0; other < combatant_count; ++other)
         if (other != who && field.combatants[other].standing() &&
-            overlaps(x, y, mover.width, mover.height, field.combatants[other]))
+            overlaps({x, y, mover.width, mover.height}, box_of(field.combatants[other])))
             return {StepResult::occupied, other};
     return {StepResult::clear, -1};
 }

@@ -28,17 +28,10 @@ std::uint32_t original_divide(std::uint32_t value, std::uint16_t divisor) {
 
 } // namespace
 
-std::uint8_t Random::byte() {
-    const unsigned feedback = ((high >> 6) ^ low) & 1;
-    const unsigned mixed_high = high ^ low;
-    const unsigned mixed_low = low ^ entropy;
-    low = static_cast<std::uint8_t>(mixed_low << 1 | feedback);
-    high = static_cast<std::uint8_t>(mixed_high << 1 | mixed_low >> 7);
-    return low ^ high;
-}
-
-std::uint8_t Random::below(std::uint8_t limit) {
-    return static_cast<std::uint8_t>(byte() * limit >> 8);
+bool magic_hits(std::uint16_t caster, std::uint16_t target, Random& random) {
+    const auto chance = static_cast<std::int16_t>(caster + 100 - target);
+    if (chance < 0) return false;
+    return chance > 0xFF || random.below(200) < chance;
 }
 
 bool attack_hits(const Attacker& attacker, const Defender& defender, Random& random,

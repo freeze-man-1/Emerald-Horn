@@ -3,22 +3,12 @@
 // With default BattleTuning every function matches the original game exactly
 // (see tests/verify_battle.cpp, which runs the original code beside it).
 #pragma once
+#include "battlefield.hpp"
 #include <cstdint>
 
 namespace ed {
 
-inline constexpr int party_slots = 5;       // combatants 0-4 are the party
-inline constexpr int combatant_count = 13;  // combatants 5-12 are enemies
 inline constexpr std::uint16_t max_damage = 0xFFFF;
-
-// The game's random number generator. `entropy` is changed by other code
-// between calls; the generator only reads it.
-struct Random {
-    std::uint8_t low = 0, high = 0, entropy = 0;
-
-    std::uint8_t byte();                      // 0-255
-    std::uint8_t below(std::uint8_t limit);   // 0 to limit-1
-};
 
 struct Attacker {
     std::uint16_t attack = 0;
@@ -49,6 +39,10 @@ struct Hit {
 
 // Does a physical attack connect?
 bool attack_hits(const Attacker&, const Defender&, Random&, const BattleTuning& = {});
+
+// Same idea for hostile magic and statuses, using intelligence. Equal
+// intelligence gives an even chance.
+bool magic_hits(std::uint16_t caster_intelligence, std::uint16_t target_intelligence, Random&);
 
 // attack x attack / defense, before any randomness.
 std::uint16_t base_damage(std::uint16_t attack, std::uint16_t defense);

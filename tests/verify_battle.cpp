@@ -13,7 +13,7 @@ using namespace ed;
 struct Original {
     pce::Bus bus; std::vector<std::uint8_t> clean;
     std::uint8_t* ram() { return bus.bytes->data(); }
-    memory::View view() { return {{ram(), bus.bytes->size()}}; }
+    std::span<const std::uint8_t> view() { return {ram(), bus.bytes->size()}; }
     explicit Original(const char* path) : clean(0x200000) {
         std::ifstream f(path, std::ios::binary);
         if (!f.read(reinterpret_cast<char*>(clean.data()), 0x200000)) { std::puts("cannot read snapshot"); std::exit(2); }
@@ -40,7 +40,7 @@ int main(int argc, char** argv) {
     const long cases = argc > 2 ? std::atol(argv[2]) : 100000;
     std::mt19937 g(1994);
     auto below = [&](unsigned n) { return unsigned(g() % n); };
-    auto put = [&](std::uint16_t table, int who, unsigned v) { ram[memory::stats(std::uint16_t(table + who))] = std::uint8_t(v); };
+    auto put = [&](std::uint16_t table, int who, unsigned v) { ram[memory::stats(table + who)] = std::uint8_t(v); };
     auto put2 = [&](std::uint16_t lo, std::uint16_t hi, int who, unsigned v) { put(lo, who, v & 255); put(hi, who, v >> 8); };
     // Mix of realistic, tiny and extreme values.
     auto stat = [&]() -> unsigned { switch (below(6)) { case 0: return below(12); case 1: return g() & 0xFFFF;
@@ -50,18 +50,18 @@ int main(int argc, char** argv) {
         std::array<std::uint8_t, party_slots> order{0,1,2,3,4}; std::shuffle(order.begin(), order.end(), g);
         const unsigned empty = below(9), down = below(9);
         for (int who = 0; who < combatant_count; ++who) {
-            put(memory::type, who, below(8) < empty ? 0 : below(12) ? 1 + below(255) : 0x7F);
-            put(memory::status, who, (below(8) < down ? 0x80 : 0) | below(128));
+            put(0xE80A, who, below(8) < empty ? 0 : below(12) ? 1 + below(255) : 0x7F);
+            put(0xE95C, who, (below(8) < down ? 0x80 : 0) | below(128));
             put2(0xE84B,0xE858,who,stat()); put2(0xE865,0xE872,who,stat()); put2(0xE899,0xE8A6,who,stat()); put2(0xE87F,0xE88C,who,below(5) ? stat() : 0);
-            put(memory::action_points, who, g()); put(memory::weapon_range, who, g());
+            put(0xE8B3, who, g()); put(memory::weapon_range, who, g());
             put(memory::initiative, who, below(3) ? below(256) : 0);
-            put(memory::width, who, 1 + below(5)); put(memory::height, who, 1 + below(5));
-            put(memory::x, who, below(field_width)); put(memory::y, who, below(field_height));
+            put(0xE983, who, 1 + below(5)); put(0xE990, who, 1 + below(5));
+            put(0xE817, who, below(field_width)); put(0xE824, who, below(field_height));
         }
         for (int i = 0; i < party_slots; ++i) ram[memory::marching_order + i] = order[i];
         ram[memory::party_turn] = std::uint8_t(below(party_slots)); ram[memory::points_left] = std::uint8_t(g()); ram[memory::outcome] = 0;
         ram[memory::attacker] = std::uint8_t(below(combatant_count)); ram[memory::target] = std::uint8_t(below(combatant_count));
-        for (auto a : {memory::random_low, memory::random_high, memory::random_entropy, memory::critical_charge}) ram[a] = std::uint8_t(g());
+        for (auto a : {memory::random_low, memory::random_high, memory::random_entropy, memory::in_code(0x6B, 0x6F9C)}) ram[a] = std::uint8_t(g());
 
         for (const auto& routine : rewritten) {
             Registers in{std::uint8_t(g()), std::uint8_t(g()), std::uint8_t(g())};
