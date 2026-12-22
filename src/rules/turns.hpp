@@ -2,6 +2,7 @@
 // Plain C++ with no console code. Defaults match the original game exactly.
 #pragma once
 #include "battle.hpp"
+#include "party.hpp"
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -23,7 +24,7 @@ struct ActionTuning {
     unsigned fix_bow_beam = 0;           // 1 = the piercing arrow widens as it flies, as was meant
 };
 
-struct Tuning { BattleTuning battle; TurnTuning turns; ActionTuning actions; };
+struct Tuning { BattleTuning battle; TurnTuning turns; ActionTuning actions; PartyTuning party; EnemyTuning enemies; };
 
 // Agility plus about a tenth, at most 255. Turn order has no randomness.
 std::uint8_t initiative_for(std::uint16_t agility);

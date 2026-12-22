@@ -18,14 +18,16 @@ struct Effects {
     std::vector<Write> writes;
     std::optional<bool> carry;               // results returned in registers
     std::optional<std::uint8_t> a, x, y;
+    std::optional<bool> zero;
 };
 
 struct Routine {
     const char* name;
-    std::uint8_t bank;                       // routines in other banks share these addresses
+    std::uint8_t bank;                       // of the page it runs in; other banks share these addresses
     std::uint16_t address;
     std::uint8_t code[8];                    // first bytes, checked before replacing
     std::optional<Effects> (*run)(std::span<const std::uint8_t> ram, Registers, const Tuning&);
+    std::uint16_t exit = 0;                  // where it goes on; 0 = returns to its caller
 };
 
 namespace routines {
