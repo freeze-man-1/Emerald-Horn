@@ -4,6 +4,7 @@
 //   verify:   the game's code decides, and the C++ answer is checked against it
 #pragma once
 #include "rewritten_routines.hpp"
+#include "turn_player.hpp"
 #include "pce/runtime.hpp"
 #include <cstdio>
 #include <fstream>
@@ -55,16 +56,24 @@ public:
     void before_instruction(pce::Bus& bus, pce::Cpu& cpu) {
         if (mode == Mode::original) return;
         while (!pending_.empty() && cpu.pc == pending_.back().return_pc && cpu.sp == pending_.back().return_sp) finish_check(bus, cpu);
+        if (mode == Mode::verify) turns_.verify(bus, cpu);
         if (cpu.pc < 0x6000 || cpu.pc >= 0x8000) return;
+        if (mode == Mode::native && turns_.native(bus, cpu, tuning)) return;
         for (std::size_t i = 0; i < rewritten_count; ++i)
             if (cpu.pc == rewritten[i].address && cpu.mpr[3] == rewritten[i].bank) { enter(i, bus, cpu); return; }
     }
+
+    // A move the C++ rules are playing can't be saved halfway: the plan isn't in
+    // the game's memory. Saving waits for it to finish.
+    bool busy() const { return turns_.playing(); }
+    // After loading a saved state.
+    void reset() { turns_.reset(); pending_.clear(); }
 
     std::string report() const {
         std::ostringstream out; std::uint64_t total = 0;
         out << "battle rules:";
         for (std::size_t i = 0; i < rewritten_count; ++i) { out << ' ' << rewritten[i].name << ' ' << calls_[i] << ','; total += calls_[i]; }
-        out << " total " << total << ", mismatches " << mismatches_ << ", unchecked " << pending_.size() + dropped_;
+        out << " total " << total << ", turns " << turns_.passes << " (" << turns_.mismatches << " differ, " << turns_.cues_played << " cues played), mismatches " << mismatches_ << ", unchecked " << pending_.size() + dropped_;
         return out.str();
     }
 
@@ -73,7 +82,9 @@ private:
     std::vector<Pending> pending_;
     std::uint64_t calls_[rewritten_count]{}, mismatches_ = 0, dropped_ = 0;
 
-    static memory::View view(const pce::Bus& bus) { return {{bus.bytes->data(), bus.bytes->size()}}; }
+    TurnPlayer turns_;
+
+    static std::span<const std::uint8_t> view(const pce::Bus& bus) { return {bus.bytes->data(), bus.bytes->size()}; }
 
     void enter(std::size_t index, pce::Bus& bus, pce::Cpu& cpu) {
         const auto game = view(bus); const auto& routine = rewritten[index];
@@ -82,7 +93,7 @@ private:
         if (!effects) return;
         ++calls_[index];
         if (mode == Mode::verify) {
-            const auto stack = [&](unsigned sp) { return game.ram[memory::work_ram | 0x100 | (sp & 0xFF)]; };
+            const auto stack = [&](unsigned sp) { return game[memory::work_ram | 0x100 | (sp & 0xFF)]; };
             if (pending_.size() >= 16) { pending_.erase(pending_.begin()); ++dropped_; }
             pending_.push_back({index, std::uint16_t((stack(cpu.sp + 1) | stack(cpu.sp + 2) << 8) + 1), std::uint8_t(cpu.sp + 2), *effects});
             return;
@@ -100,7 +111,7 @@ private:
     void finish_check(const pce::Bus& bus, const pce::Cpu& cpu) {
         const auto want = pending_.back(); pending_.pop_back();
         const auto game = view(bus); const auto& e = want.effects;
-        const bool same = std::all_of(e.writes.begin(), e.writes.end(), [&](const auto& w) { return game.ram[w.address] == w.value; }) &&
+        const bool same = std::all_of(e.writes.begin(), e.writes.end(), [&](const auto& w) { return game[w.address] == w.value; }) &&
             (!e.carry || *e.carry == bool(cpu.p & pce::C)) && (!e.a || *e.a == cpu.a) && (!e.x || *e.x == cpu.x) && (!e.y || *e.y == cpu.y);
         if (!same) { ++mismatches_; std::fprintf(stderr, "battle rules differ: %s\n", rewritten[want.routine].name); }
     }
