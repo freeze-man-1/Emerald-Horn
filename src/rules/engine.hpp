@@ -36,7 +36,9 @@ struct ActionInfo { std::uint8_t cost, message; std::uint16_t amount; };   // co
 inline constexpr int action_count = 57;
 const ActionInfo& action_info(int action);
 
-enum class Next { again, turn_over, manual };
+// `arrival`: someone new just joined. Their numbers come from the disc, so once
+// they are known the pass goes on with finish_enemy_pass().
+enum class Next { again, turn_over, manual, arrival };
 
 class BattleEngine {
 public:
@@ -47,6 +49,7 @@ public:
     Next begin_turn();
     // One decision and its result. Called until the turn is over.
     Next enemy_pass();
+    Next finish_enemy_pass();
     Next party_pass();
     // Atrushan walks into an enemy under the player's control.
     bool attack_target();
@@ -75,6 +78,7 @@ private:
     Stage& stage;
     Tuning tuning;
     int aim_width_ = 0;
+    bool arrival_ = false;
 
     Combatant& at(int who) { return s.field.combatants[who]; }
     Combatant& me() { return at(s.actor); }

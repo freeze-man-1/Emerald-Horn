@@ -1,85 +1,384 @@
 {
   "updated": "22 December 2026",
-  "status": {"done": "Done", "part": "Partly done", "mapped": "Understood, not rewritten", "todo": "To do"},
+  "status": {
+    "done": "Done",
+    "part": "Partly done",
+    "mapped": "Understood, not rewritten",
+    "todo": "To do"
+  },
   "categories": [
-    {"name": "Playing the game", "about": "The recompiled game itself, before any rewriting.", "items": [
-      ["done", "Disc setup and English patch", "Checks your disc, applies the translation and accepts either System Card file."],
-      ["done", "Opening movie and early story", "Runs as native code up to the Dragon Graveyard, cutscenes and voices included."],
-      ["done", "Saving and loading", "In-game saves reach the disk about a second after you save, with a backup copy."],
-      ["done", "Quick save, screenshots", "Tested in the Linux build."],
-      ["part", "Windows build", "Builds without errors, but nobody has confirmed it running yet."],
-      ["part", "Gamepad and sound", "Both are in place. Neither has been checked by a person."],
-      ["todo", "Everything after the Dragon Graveyard", "Should play through the built-in interpreter, but is untested. Needs play recordings."]
-    ]},
-    {"name": "Battle rules", "about": "Rewritten as readable C++ and compared with the original.", "items": [
-      ["done", "Random numbers", "Same sequence as the original."],
-      ["done", "Hit chance", "Agility against agility."],
-      ["done", "Physical damage and criticals", "Attack squared over defense, with the shared critical charge."],
-      ["done", "HP loss", "Never goes below zero."],
-      ["done", "Turn order", "Party goes in marching order. Faster enemies cut in."],
-      ["done", "Action points", "Paying for steps and attacks, including the original's quirks."],
-      ["done", "Steps on the battlefield", "Edges and who is in the way."],
-      ["done", "Winning and losing", "The check made after each defeat."],
-      ["mapped", "Enemy AI", "Decision order and behaviour flags are written down."],
-      ["mapped", "Party AI", "Everyone except Atrushan is computer-controlled."],
-      ["mapped", "Path finding", "Approach, retreat and wander."],
-      ["mapped", "Magic and techniques", "57 actions listed with costs and effects. Never seen running."],
-      ["mapped", "Battle items", "Effects listed. Never seen running."],
-      ["mapped", "Status effects", "Sleep, freeze, confusion, sealed magic, invisibility, guard."],
-      ["mapped", "Escaping", "The formula is known. Never seen running."],
-      ["todo", "Beams and projectiles", "Hits depend on animation shapes, which aren't worked out yet."]
-    ]},
-    {"name": "Characters and items", "about": "Growth, equipment and everything you carry.", "items": [
-      ["mapped", "Experience and levels", "Level curve and stat gains are known. The first step, 20 EXP, matches the game."],
-      ["mapped", "Gold and battle rewards", "Totals are added when enemies appear, not when they fall."],
-      ["part", "Equipment", "Where it is stored is known. How each piece changes stats is not."],
-      ["todo", "Items outside battle", ""],
-      ["todo", "Shops", ""],
-      ["todo", "Party members joining and leaving", ""],
-      ["todo", "Full enemy list", "Enemy stats sit inside the game's event scripts on the disc."]
-    ]},
-    {"name": "World and story", "about": "Maps, events and everything between battles.", "items": [
-      ["todo", "Walking, scrolling and collisions", ""],
-      ["todo", "Random encounters", ""],
-      ["todo", "Event scripts", "The script engine has been found. Its commands are mostly unread."],
-      ["todo", "Dialogue and text windows", ""],
-      ["todo", "Cutscene player", ""],
-      ["todo", "Slot machine and arena", ""]
-    ]},
-    {"name": "Menus and saves", "about": "The screens you use between fights.", "items": [
-      ["todo", "Main menu screens", "Equipment, items, info, status, party and system."],
-      ["todo", "Save file format", "Needed for a save editor or for sharing saves."]
-    ]},
-    {"name": "Replacing the console", "about": "These work today through the toolkit's PC Engine hardware layer. Native versions allow bigger improvements.", "items": [
-      ["todo", "Graphics and sprites", "Opens the door to widescreen maps and higher resolution."],
-      ["todo", "Text drawing", "Sharper text and other languages."],
-      ["todo", "Music and sound", ""],
-      ["todo", "Disc loading", "Faster or instant loading."],
-      ["todo", "System Card", "So players no longer need the file."]
-    ]},
-    {"name": "Mods and extras", "about": "Changes players can make. Original mode always stays available.", "items": [
-      ["done", "Damage, criticals and hit chance", "Edit mods/battle-rules.txt."],
-      ["done", "Action points and who goes first", "Same file."],
-      ["done", "Compare mode", "Runs old and new rules together and reports any difference."],
-      ["todo", "Editing enemies, items and spells", ""],
-      ["todo", "Editing dialogue", ""],
-      ["todo", "Difficulty presets and faster battles", ""],
-      ["todo", "Widescreen", ""],
-      ["todo", "Mod folders and an in-game mod menu", ""]
-    ]},
-    {"name": "GitHub release", "about": "What a public project needs.", "items": [
-      ["done", "Source folder", "Laid out for GitHub, with no disc or System Card data."],
-      ["done", "Notes on the original battle code", "docs/battle-map.md."],
-      ["todo", "Private repository", "Waiting for you to create it."],
-      ["todo", "Build from the player's own disc", "Recompiled game code can't be shared, so each player's PC has to build it."],
-      ["todo", "Check that blocks game data", "Refuses any commit that contains it."],
-      ["todo", "Automatic builds", ""]
-    ]}
+    {
+      "name": "Playing the game",
+      "about": "The recompiled game itself, before any rewriting.",
+      "items": [
+        [
+          "done",
+          "Disc setup and English patch",
+          "Checks your disc, applies the translation and accepts either System Card file."
+        ],
+        [
+          "done",
+          "Opening movie and early story",
+          "Runs as native code up to the Dragon Graveyard, cutscenes and voices included."
+        ],
+        [
+          "done",
+          "Saving and loading",
+          "In-game saves reach the disk about a second after you save, with a backup copy."
+        ],
+        [
+          "done",
+          "Quick save, screenshots",
+          "Tested in the Linux build."
+        ],
+        [
+          "part",
+          "Windows build",
+          "Builds without errors, but nobody has confirmed it running yet."
+        ],
+        [
+          "part",
+          "Gamepad and sound",
+          "Both are in place. Neither has been checked by a person."
+        ],
+        [
+          "todo",
+          "Everything after the Dragon Graveyard",
+          "Should play through the built-in interpreter, but is untested. Needs play recordings."
+        ]
+      ]
+    },
+    {
+      "name": "Battle rules",
+      "about": "Finished. Whole battle turns now run as readable C++ and match the original.",
+      "items": [
+        [
+          "done",
+          "Random numbers",
+          "Same sequence as the original."
+        ],
+        [
+          "done",
+          "Hit chance",
+          "Agility against agility."
+        ],
+        [
+          "done",
+          "Physical damage and criticals",
+          "Attack squared over defense, with the shared critical charge."
+        ],
+        [
+          "done",
+          "HP loss",
+          "Never goes below zero."
+        ],
+        [
+          "done",
+          "Turn order",
+          "Party goes in marching order. Faster enemies cut in."
+        ],
+        [
+          "done",
+          "Action points",
+          "Paying for steps and attacks, including the original's quirks."
+        ],
+        [
+          "done",
+          "Steps on the battlefield",
+          "Edges and who is in the way."
+        ],
+        [
+          "done",
+          "Winning and losing",
+          "The check made after each defeat."
+        ],
+        [
+          "done",
+          "Enemy AI",
+          "Who they go for, when they cast, retreat, copy themselves or run in."
+        ],
+        [
+          "done",
+          "Party AI",
+          "Healing first, casters keep their distance, fighters close in."
+        ],
+        [
+          "done",
+          "Path finding",
+          "Approach, retreat and wander, eight ways, around everyone."
+        ],
+        [
+          "done",
+          "Magic and techniques",
+          "All 57 actions, with their costs, messages and effects."
+        ],
+        [
+          "done",
+          "Battle items",
+          "Every item that does something in a fight, used through the real menu."
+        ],
+        [
+          "done",
+          "Status effects",
+          "Sleep, freeze, confusion, sealed magic, invisibility, guard."
+        ],
+        [
+          "done",
+          "Escaping",
+          "The leader's level against how dangerous the area is."
+        ],
+        [
+          "done",
+          "Beams and projectiles",
+          "Includes two mistakes in the original bow beam, kept by default."
+        ]
+      ]
+    },
+    {
+      "name": "Characters and items",
+      "about": "Growth, equipment and everything you carry.",
+      "items": [
+        [
+          "mapped",
+          "Experience and levels",
+          "Level curve and stat gains are known. The first step, 20 EXP, matches the game."
+        ],
+        [
+          "mapped",
+          "Gold and battle rewards",
+          "Totals are added when enemies appear, not when they fall."
+        ],
+        [
+          "part",
+          "Equipment",
+          "Where it is stored is known. How each piece changes stats is not."
+        ],
+        [
+          "todo",
+          "Items outside battle",
+          ""
+        ],
+        [
+          "todo",
+          "Shops",
+          ""
+        ],
+        [
+          "todo",
+          "Party members joining and leaving",
+          ""
+        ],
+        [
+          "todo",
+          "Full enemy list",
+          "Enemy stats sit inside the game's event scripts on the disc."
+        ]
+      ]
+    },
+    {
+      "name": "World and story",
+      "about": "Maps, events and everything between battles.",
+      "items": [
+        [
+          "todo",
+          "Walking, scrolling and collisions",
+          ""
+        ],
+        [
+          "todo",
+          "Random encounters",
+          ""
+        ],
+        [
+          "todo",
+          "Event scripts",
+          "The script engine has been found. Its commands are mostly unread."
+        ],
+        [
+          "todo",
+          "Dialogue and text windows",
+          ""
+        ],
+        [
+          "todo",
+          "Cutscene player",
+          ""
+        ],
+        [
+          "todo",
+          "Slot machine and arena",
+          ""
+        ]
+      ]
+    },
+    {
+      "name": "Menus and saves",
+      "about": "The screens you use between fights.",
+      "items": [
+        [
+          "todo",
+          "Main menu screens",
+          "Equipment, items, info, status, party and system."
+        ],
+        [
+          "todo",
+          "Save file format",
+          "Needed for a save editor or for sharing saves."
+        ]
+      ]
+    },
+    {
+      "name": "Replacing the console",
+      "about": "These work today through the toolkit's PC Engine hardware layer. Native versions allow bigger improvements.",
+      "items": [
+        [
+          "todo",
+          "Graphics and sprites",
+          "Opens the door to widescreen maps and higher resolution."
+        ],
+        [
+          "todo",
+          "Text drawing",
+          "Sharper text and other languages."
+        ],
+        [
+          "todo",
+          "Music and sound",
+          ""
+        ],
+        [
+          "todo",
+          "Disc loading",
+          "Faster or instant loading."
+        ],
+        [
+          "todo",
+          "System Card",
+          "So players no longer need the file."
+        ]
+      ]
+    },
+    {
+      "name": "Mods and extras",
+      "about": "Changes players can make. Original mode always stays available.",
+      "items": [
+        [
+          "done",
+          "Damage, criticals and hit chance",
+          "Edit mods/battle-rules.txt."
+        ],
+        [
+          "done",
+          "Action points and who goes first",
+          "Same file."
+        ],
+        [
+          "done",
+          "Magic damage, escape chance and bug fixes",
+          "Same file. Two mistakes in the original can be switched to fixed."
+        ],
+        [
+          "done",
+          "Compare mode",
+          "Runs old and new rules together, now whole turns at a time."
+        ],
+        [
+          "todo",
+          "Editing enemies, items and spells",
+          ""
+        ],
+        [
+          "todo",
+          "Editing dialogue",
+          ""
+        ],
+        [
+          "todo",
+          "Difficulty presets and faster battles",
+          ""
+        ],
+        [
+          "todo",
+          "Widescreen",
+          ""
+        ],
+        [
+          "todo",
+          "Mod folders and an in-game mod menu",
+          ""
+        ]
+      ]
+    },
+    {
+      "name": "GitHub release",
+      "about": "What a public project needs.",
+      "items": [
+        [
+          "done",
+          "Source folder",
+          "Laid out for GitHub, with no disc or System Card data."
+        ],
+        [
+          "done",
+          "Notes on the original battle code",
+          "docs/battle-map.md."
+        ],
+        [
+          "todo",
+          "Private repository",
+          "Waiting for you to create it."
+        ],
+        [
+          "todo",
+          "Build from the player's own disc",
+          "Recompiled game code can't be shared, so each player's PC has to build it."
+        ],
+        [
+          "todo",
+          "Check that blocks game data",
+          "Refuses any commit that contains it."
+        ],
+        [
+          "todo",
+          "Automatic builds",
+          ""
+        ]
+      ]
+    }
   ],
   "next": [
-    ["Rewrite now", "Enemy AI and path finding", "Both were recorded running, so they can be compared straight away."],
-    ["Needs your recordings", "Magic, items, status effects and level-ups", "Play until you have a second party member, cast a spell, use an item and gain a level."],
-    ["Needs you", "Start the Windows build and create the private repository", "Tell me whether it opens and whether the sound is right."]
+    [
+      "Rewrite next",
+      "Experience, levels and rewards",
+      "The formulas are already written down. This finishes everything around a fight."
+    ],
+    [
+      "Needs your recordings",
+      "Battles with a full party",
+      "Play until you have two or more members and fight a few battles. So far only Atrushan's early fights have been checked in the live game."
+    ],
+    [
+      "Needs you",
+      "Start the Windows build and create the private repository",
+      "Tell me whether it opens and whether the sound is right."
+    ]
   ],
-  "proof": [["960", "game routines seen running so far, early game only"], ["8", "of those rewritten in readable C++"], ["768,726", "random comparisons with the original code, no differences"], ["4,437", "comparisons during live battles, no differences"]]
+  "proof": [
+    [
+      "57",
+      "battle actions rewritten, plus items, AI, paths and escaping"
+    ],
+    [
+      "1,400,000",
+      "random battle turns played by both versions in the last full run, no differences"
+    ],
+    [
+      "2,256",
+      "turns compared during live battles on the final build, no differences"
+    ],
+    [
+      "960",
+      "game routines seen running so far, early game only"
+    ]
+  ]
 }

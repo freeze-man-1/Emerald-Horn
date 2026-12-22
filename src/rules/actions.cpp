@@ -116,9 +116,13 @@ void BattleEngine::resolve_attack(bool apply_damage) {
 // Magic does exactly its listed damage: no variance, criticals or defense.
 void BattleEngine::magic_damage() {
     if (!s.item_uses && !magic_check()) return;
+    const auto listed = s.amount;
+    const auto percent = is_party(s.target) ? tuning.actions.enemy_magic_damage_percent : tuning.actions.party_magic_damage_percent;
+    s.amount = std::uint16_t(std::min<std::uint64_t>(std::uint64_t(listed) * percent / 100, 0xFFFF));
     cue(Cue::show_number, s.amount);
     message_on_target(0x16);
     finish_damage();
+    s.amount = listed;
 }
 
 void BattleEngine::finish_damage() {
@@ -178,7 +182,7 @@ void BattleEngine::remove_target() {
 // marking everyone it passes over. The party fires up, enemies down.
 void BattleEngine::mark_beam_path() {
     for (auto& c : s.field.combatants) c.marks &= ~marks::touched_by_beam;
-    const auto& caster = me();
+    const auto caster = box_of(me());
     const int width = s.action == 0x38 || s.action == shot_wide_beam ? 4 : 2, height = s.action == shot_widening_beam ? 1 : 2;
     const auto centre = [](int start, int size, int beam) { return start + ((size - beam) >> 1); };
     const int column = centre(caster.x, caster.width, width), start = centre(caster.y, caster.height, height);
@@ -190,7 +194,7 @@ void BattleEngine::mark_beam_path() {
         const int gap = std::uint8_t(a - b);
         return gap < 128 ? gap < b_size : gap + a_size > 256;
     };
-    const bool backwards = start == end;
+    const bool backwards = start == end && !(tuning.actions.fix_bow_beam && s.action == shot_widening_beam);
     const int direction = end < start ? -1 : 1, moves = backwards ? 256 : std::abs(end - start) * 4;
     int drift = 0;
     std::int8_t pull = 0, sway = 0;
@@ -205,7 +209,7 @@ void BattleEngine::mark_beam_path() {
             // Meant to widen as it flies, but the original looks up the wrong
             // number: it stays 2 cells wide while the second sprite is a party
             // member, and covers whole rows if that sprite is an enemy.
-            beam.width = std::uint8_t(2 + 2 * (s.second_sprite - 0x0E));
+            beam.width = tuning.actions.fix_bow_beam ? 2 + 2 * std::min(move / 4, 10) : std::uint8_t(2 + 2 * (s.second_sprite - 0x0E));
             beam.x = std::int8_t(beam.x - beam.width / 2);
         } else if (beam.y < 0) { beam.height += beam.y; beam.y = 0; }
         // Drifting right off the left edge wraps the width around to a full row.
@@ -466,11 +470,13 @@ bool BattleEngine::perform(int action) {
         const bool special_fight = std::any_of(s.field.combatants.begin() + party_slots, s.field.combatants.end(),
             [](const auto& c) { return !c.has(status::defeated) && c.type == ignored_enemy_type; });
         if (!slot || special_fight) return false;
-        const Box place{me().x, me().y - 2, 2, 2};
+        const auto summoner = box_of(me()); const Box place{summoner.x, summoner.y - 2, 2, 2};
         // Off the top edge the original skips the check for free space.
         for (const auto& c : s.field.combatants) if (place.y >= 0 && c.present() && overlaps(place, box_of(c))) return false;
         cue(Cue::create, s.action, *slot);
-        return true;
+        arrival_ = true;
+        s.target = std::uint8_t(*slot);
+        return finish_action();
     }
     case 0x12: {                                             // confuse one enemy
         const auto who = pick_enemy_for_spell();
@@ -478,7 +484,7 @@ bool BattleEngine::perform(int action) {
         s.target = std::uint8_t(*who);
         cue(Cue::name_action, s.action, s.actor);
         // The original has this test backwards: it works when the check fails.
-        if (magic_check()) { resisted(); return finish_action(); }
+        if (magic_check() != (tuning.actions.fix_confuse_spell != 0)) { resisted(); return finish_action(); }
         afflict(status::confused, 0);
         sound(0x17);
         flash(reaction::hindered);
@@ -614,13 +620,15 @@ bool BattleEngine::perform(int action) {
         if (action == 0x2C) { newcomer.width = me().width; newcomer.height = me().height; newcomer.type = 0; }
         else if (!newcomer.present()) return false;
         s.target = std::uint8_t(*slot);
-        const Box place{me().x + ((me().width - newcomer.width) >> 1), me().y + me().height, newcomer.width, newcomer.height};
+        const auto self = box_of(me()); const Box place{self.x + ((self.width - newcomer.width) >> 1), self.y + self.height, newcomer.width, newcomer.height};
         if (place.x >= 0) {                                  // past the left edge the original checks nothing
             if (place.x + place.width >= field_width || place.y + place.height >= field_height) return false;
             for (const auto& c : s.field.combatants) if (c.present() && overlaps(place, box_of(c))) return false;
         }
         cue(Cue::create, s.action, *slot);
-        return true;
+        arrival_ = true;
+        s.target = std::uint8_t(*slot);
+        return finish_action();
     }
     case 0x2D: {                                             // double an ally's defense, for good
         const auto who = random_enemy();

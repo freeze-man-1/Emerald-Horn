@@ -24,10 +24,13 @@ public:
 
 private:
     static constexpr int blocked = -1, open = -2, no_room = -3;
-    int cells_[field_height + 2][32];
+    // One long row after another, 32 cells each, with a blocked border. Someone
+    // just left of the field (x = 255) lands seven rows down, as in the original.
+    static constexpr int row = 32, size = row * 40;
+    int cells_[size];
     bool moved_ = false;
     std::vector<Offset> visited_;
-    int& at(int x, int y) { return cells_[y + 1][x & 31]; }
+    static int cell(int x, int y) { return (y + 1) * row + x; }
 };
 
 // All of these return nothing when there is nowhere to go.

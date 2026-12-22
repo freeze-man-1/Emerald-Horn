@@ -38,6 +38,11 @@ public:
             {"party_action_points_percent", tuning.turns.party_action_points_percent, 1, 1000},
             {"enemy_action_points_percent", tuning.turns.enemy_action_points_percent, 1, 1000},
             {"party_initiative_bonus", tuning.turns.party_initiative_bonus, 0, 255},
+            {"party_magic_damage_percent", tuning.actions.party_magic_damage_percent, 0, 10000},
+            {"enemy_magic_damage_percent", tuning.actions.enemy_magic_damage_percent, 0, 10000},
+            {"escape_bonus", tuning.actions.escape_bonus, 0, 25},
+            {"fix_confuse_spell", tuning.actions.fix_confuse_spell, 0, 1},
+            {"fix_bow_beam", tuning.actions.fix_bow_beam, 0, 1},
         };
         std::string line;
         for (int number = 1; std::getline(file, line); ++number) {
@@ -59,6 +64,7 @@ public:
         if (mode == Mode::verify) turns_.verify(bus, cpu);
         if (cpu.pc < 0x6000 || cpu.pc >= 0x8000) return;
         if (mode == Mode::native && turns_.native(bus, cpu, tuning)) return;
+        if (turns_.watching() && cpu.mpr[3] == 0x6B) return;      // covered by checking the whole turn
         for (std::size_t i = 0; i < rewritten_count; ++i)
             if (cpu.pc == rewritten[i].address && cpu.mpr[3] == rewritten[i].bank) { enter(i, bus, cpu); return; }
     }
@@ -74,6 +80,7 @@ public:
         out << "battle rules:";
         for (std::size_t i = 0; i < rewritten_count; ++i) { out << ' ' << rewritten[i].name << ' ' << calls_[i] << ','; total += calls_[i]; }
         out << " total " << total << ", turns " << turns_.passes << " (" << turns_.mismatches << " differ, " << turns_.cues_played << " cues played), mismatches " << mismatches_ << ", unchecked " << pending_.size() + dropped_;
+        if (std::getenv("ED_SOAK")) { out << "\nactions played:"; for (int i = 0; i < 256; ++i) if (turns_.actions_done[i]) out << ' ' << std::hex << i << 'x' << std::dec << turns_.actions_done[i]; }
         return out.str();
     }
 

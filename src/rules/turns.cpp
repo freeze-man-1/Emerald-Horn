@@ -56,7 +56,7 @@ bool spend_action_points(std::uint8_t& points, std::uint8_t cost) {
 StepResult try_step(const Battlefield& field, int who, Direction direction) {
     const auto& mover = field.combatants[who];
     const auto offset = offsets[static_cast<int>(direction)];
-    const int x = mover.x + offset.x, y = mover.y + offset.y;
+    const int x = std::uint8_t(mover.x + offset.x), y = std::uint8_t(mover.y + offset.y);
     if (x < 0 || y < 0 || x + mover.width > field_width || y + mover.height > field_height ||
         x >= field_width || y >= field_height)
         return {StepResult::edge, -1};

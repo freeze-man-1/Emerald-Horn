@@ -14,3 +14,14 @@ hit_roll = 200
 party_action_points_percent = 100    # 200 = twice as many steps and attacks per turn
 enemy_action_points_percent = 100
 party_initiative_bonus = 0           # 255 = the party always acts before enemies
+
+# Magic, techniques and items that do damage
+party_magic_damage_percent = 100
+enemy_magic_damage_percent = 100
+
+# Escaping: added to a chance out of 25, so 25 = always gets away
+escape_bonus = 0
+
+# Mistakes in the original game. 1 = fixed, 0 = as it was
+fix_confuse_spell = 0                # the party's confusion spell works when it should fail, and the reverse
+fix_bow_beam = 0                     # the piercing arrow was meant to widen as it flies

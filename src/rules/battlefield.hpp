@@ -60,7 +60,8 @@ struct Offset { int x, y; };
 inline constexpr Offset offsets[] = {{1,0},{1,1},{0,1},{-1,1},{-1,0},{-1,-1},{0,-1},{1,-1},{0,0}};
 
 struct Box { int x, y, width, height; };
-inline Box box_of(const Combatant& c) { return {c.x, c.y, c.width, c.height}; }
+// Positions are signed: copies and summons can arrive just outside the field.
+inline Box box_of(const Combatant& c) { return {std::int8_t(c.x), std::int8_t(c.y), c.width, c.height}; }
 inline bool overlaps(const Box& a, const Box& b) {
     return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }

@@ -15,7 +15,15 @@ struct TurnTuning {
     unsigned party_initiative_bonus = 0;
 };
 
-struct Tuning { BattleTuning battle; TurnTuning turns; };
+struct ActionTuning {
+    unsigned party_magic_damage_percent = 100;
+    unsigned enemy_magic_damage_percent = 100;
+    unsigned escape_bonus = 0;           // added to a chance out of 25
+    unsigned fix_confuse_spell = 0;      // 1 = works when the magic check succeeds, not when it fails
+    unsigned fix_bow_beam = 0;           // 1 = the piercing arrow widens as it flies, as was meant
+};
+
+struct Tuning { BattleTuning battle; TurnTuning turns; ActionTuning actions; };
 
 // Agility plus about a tenth, at most 255. Turn order has no randomness.
 std::uint8_t initiative_for(std::uint16_t agility);

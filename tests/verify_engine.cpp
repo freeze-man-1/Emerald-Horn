@@ -94,7 +94,7 @@ struct Original {
                     break;
                 case Cue::flash: if ((event->value & 15) == reaction::knocked_back) move(event->who, event->value >> 4); break;
                 case Cue::tremble: case Cue::remove: skip = false; break;       // these run
-                case Cue::create: s.p &= ~pce::C; break;
+                case Cue::create: work(0x20AF) = std::uint8_t(event->who); s.pc = 0x72F8; continue;   // the arrival itself is up to the disc's scripts
                 default: break;
                 }
             } else skip = !(bank != 0x6F || (pc != 0x7E66 && pc != 0x7E3A)) ;
@@ -109,6 +109,10 @@ struct Original {
         ram()[memory::stats(0xE817 + who)] += offsets[way & 7].x; ram()[memory::stats(0xE824 + who)] += offsets[way & 7].y;
     }
 };
+
+// ED_OFF_FIELD=1 also puts some enemies half outside the field, as copies in the
+// original can be. There the original reads stray memory, so a few turns differ.
+const bool off_field = std::getenv("ED_OFF_FIELD") != nullptr;
 
 struct World {
     std::mt19937 g;
@@ -154,6 +158,7 @@ struct World {
                 if (free) break;
                 if (tries == 29) c.type = 0;
             }
+            if (off_field && !party && one_in(30)) c.x = std::uint8_t(0 - 1 - below(2));      // copied half off the field
         }
         s.random = {byte(), byte(), byte()};
         s.critical_charge = std::uint8_t(below(one_in(2) ? 60 : 200));
@@ -175,7 +180,7 @@ struct World {
 int main(int argc, char** argv) {
     if (argc < 3) { std::puts("usage: verify_engine SNAPSHOT CASES [seed]"); return 2; }
     Original game(argv[1]); World world{std::mt19937(argc > 3 ? std::atoi(argv[3]) : 1994)};
-    std::map<std::string, std::array<long, 2>> tally; std::map<int, long> action_seen; long wrong = 0, shown = 0;
+    std::map<std::string, std::array<long, 2>> tally; std::map<int, long> action_seen; long wrong = 0, shown = 0, frozen = 0;
 
     enum Kind { start_of_turn, enemy, party, action, item, melee, escape, kinds };
     const char* names[] = {"start of a turn", "enemy decision", "party decision", "action", "item", "player attack", "escape"};
@@ -217,7 +222,7 @@ int main(int argc, char** argv) {
             const auto next = engine.begin_turn();
             end = game.run(game.cpu(0x6F, 0x63A5), {0x669D, 0x64CB, 0x640B});
             expect(next, by_enemy ? 0x669D : 0x64CB, 0x640B); break; }
-        case enemy: { const auto next = engine.enemy_pass(); end = game.run(game.cpu(0x6F, 0x669D), {0x669D, 0x640B}); expect(next, 0x669D, 0x640B); break; }
+        case enemy: { auto next = engine.enemy_pass(); if (next == Next::arrival) next = engine.finish_enemy_pass(); end = game.run(game.cpu(0x6F, 0x669D), {0x669D, 0x640B}); expect(next, 0x669D, 0x640B); break; }
         case party: { const auto next = engine.party_pass(); end = game.run(game.cpu(0x6F, 0x64CB), {0x64CB, 0x640B, 0x6439}); expect(next, 0x64CB, 0x640B); break; }
         case action: {
             const bool ok = engine.run_action(number); cpu = game.cpu(0x6F, 0x6E5B); game.work(0x35BC) = std::uint8_t(number); cpu.x = 0;
@@ -239,6 +244,8 @@ int main(int argc, char** argv) {
             if (kind == item && at == memory::in_code(0x6F, 0x6AA6)) return;
             if (ram[at] != v && problem.empty()) { char text[80]; std::snprintf(text, sizeof text, "%02X:%04X is %02X, C++ says %02X", at >> 13, at & 0x1FFF, ram[at], v); problem = text; } });
         if (problem.empty()) continue;
+        // The original can freeze when a copied enemy stands outside the field. The C++ doesn't.
+        if (game.gave_up && before.actor < combatant_count && before.field.combatants[before.actor].x > 128) { ++frozen; continue; }
         ++wrong; ++t[1];
         if (shown++ >= (argc > 4 ? std::atoi(argv[4]) : 6)) continue;
         const auto& me = before.field.combatants[before.actor < 13 ? before.actor : 0];
@@ -253,5 +260,6 @@ int main(int argc, char** argv) {
     }
     for (const auto& [name, t] : tally) std::printf("%-18s %8ld cases %6ld mismatches\n", name.c_str(), t[0], t[1]);
     std::printf("%zu different actions tried\n", action_seen.size());
+    if (frozen) std::printf("%ld cases froze the original\n", frozen);
     return wrong != 0;
 }

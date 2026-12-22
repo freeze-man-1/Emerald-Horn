@@ -21,9 +21,43 @@ time. No game data is included: you need your own disc image and System Card.
 | Random numbers, hit check, damage, criticals, HP loss | Matches the original |
 | Turn order, rounds, action points | Matches the original |
 | Battlefield steps, win and lose check | Matches the original |
+| Enemy and party AI, path finding | Matches the original |
+| Magic, techniques, battle items, status effects | Matches the original |
+| Beams, escaping | Matches the original |
 
-Each routine is run beside the original on 100,000 random cases (`tests/verify_battle.cpp`)
-and compared again in live battles. See `docs/progress/index.html` for the full list.
+Small routines are run beside the original on 100,000 random cases each
+(`tests/verify_battle.cpp`). Whole turns are compared too, with every stat, random roll and
+on-screen event in order (`tests/verify_engine.cpp`), and again in live battles. See `docs/progress/index.html` for the full list.
+
+## How a turn runs
+
+`BattleEngine` (`src/rules/engine.hpp`) decides a whole move at once and announces what
+happens as cues: a message, a sound, a step, a flash. `TurnPlayer`
+(`src/port/turn_player.hpp`) then plays the cues with the game's own drawing and sound
+routines. A new front end only has to implement `Stage`.
+
+| File | What it holds |
+|---|---|
+| `ai.cpp` | Who does what, for enemies and computer-controlled members |
+| `actions.cpp` | The 57 actions, attacks, beams and items |
+| `paths.cpp` | Path finding |
+| `battle.cpp`, `turns.cpp` | Hit and damage formulas, turn order, points |
+
+Summoned and copied creatures get their stats from the disc's event scripts, which still
+run as original code.
+
+## Mistakes in the original
+
+Kept by default, because they are part of how the game plays:
+
+- The party's confusion spell works when its magic check fails, and the reverse. (`fix_confuse_spell`)
+- The piercing arrow never widens as meant, and flies backwards when fired from the top
+  row. (`fix_bow_beam`)
+- After item 63 saves someone, the next spell that turn can't miss and costs nothing.
+- Badly hurt casters mean to flee but usually just lose a point.
+
+One is not kept: an enemy that copies itself half outside the field can freeze the
+original. Here it passes instead. In that situation other moves can differ slightly too.
 
 ## Physical damage
 
@@ -45,4 +79,4 @@ afford also loses whatever points were left.
 ## Verifying
 
 `--battle-rules original | native | verify`. `verify` runs both versions in the live game
-and logs any difference. `tests/verify_battle.cpp` needs a private memory snapshot.
+and logs any difference. The tests need a private memory snapshot.

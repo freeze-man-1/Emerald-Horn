@@ -96,7 +96,7 @@ The two traced enemies have flags $0c (type $70) and $09 (type $71), set by thei
 | Address | Name | What it does | Conf |
 |---|---|---|---|
 | 6f:71bb | player_melee | Message ($47 with no weapon, $11 otherwise), then resolve_attack | T |
-| 6f:7145 | party_ai_attack (action 1) | At HP <= 1/4, 160/256 chance to decline. Target within weapon range, spend $eafc. Range >= 10 or weapon $24: projectile branch that sets $35b3 = 0, so **no hit check**. Weapon $24 with flag `$ecff` bit 1 set hits every enemy its beam touched (`$e94f` bit 0, 6f:71d1) | R |
+| 6f:7145 | party_ai_attack (action 1) | At HP <= 1/4, 160/256 chance to decline. Target within weapon range, spend $eafc. Range >= 10 or weapon $24: projectile branch that sets $35b3 = 0, which only skips the message: the hit check still runs. Weapon $24 with flag `$ecff` bit 1 set hits every enemy its beam touched (`$e94f` bit 0, 6f:71d1) | R |
 | 6f:7807 | enemy_attack (actions $1f-$22) | Costs 6, 3, 4, 5 AP. If flag $04 is still set, 64/256 chance to refuse. Range 1, or 3 with flag $20. With flag $01: 92/256 plain attack, else mark hit-and-run and continue. Without it, or after marking: type >= $5b tries the area attack, lower types attack normally (784c) | T |
 | 6f:7863 | resolve_attack | $35b3 = 0 skips the hit check; else 6f:6cb0 -> 6b:6f65. Miss: 6f:78b7. Hit: 6b:6f95 damage, message, sound, 6f:7cd5 | T |
 | 6f:78b7 | attack_missed | Sets `$e94f` bit $02 on the **attacker** | T |
@@ -128,7 +128,7 @@ Cost in AP. Names of $02-$16 come from the name list in 71:7090 on, aligned by i
 | 09 | 16 | 75d5 | ~Rayverse, 2000 magic damage: only enemies touched by the beam (763f); if none can be lined up it repositions first (75e1) |
 | 0a / 0b | 8 / 20 | 733d / 736d | AP +4 one / +5 all (cap 128) |
 | 0c / 0d | 4 / 25 | 7391 / 73db | Strupp: attack + 1/4 of base, one (never slot 1) / all |
-| 0e / 0f | 6 / 30 | 73fd / 744c | Defense + 1/4 of base one / **+ 1/2** all |
+| 0e / 0f | 6 / 30 | 73fd / 744c | Defense + 1/2 of base one / **+ all of it** all |
 | 10 | 8 | 746e | Invisible (bit $04), one member |
 | 11 | 20 | 764e | Summon: creature in a free enemy slot with status $08, so it fights the enemies |
 | 12 | all | 749d | Confuse one enemy, no timer |
@@ -292,7 +292,9 @@ STEP begins 30, 40, 60, 70, 85, 100, 130, 150, 200, 250.
 Max HP caps at 999 and current HP rises by the same amount. AP +1 when the new level is a multiple of 4.
 
 ## 4. Open questions
-1. Projectile and beam hits depend on animation box geometry (70:7c0c-7c9f), so a rules-only rewrite of actions $09, $38 and weapon $24 needs that code too. Not mapped in detail.
+1. (Solved) Beams: see `mark_beam_path` in `src/rules/actions.cpp`. They travel straight up (party) or down (enemies) from the caster. The $24 beam's width comes from the wrong sprite's flags (70:7c37 uses a Y clobbered by 70:7d05).
+
+The C++ in `src/rules/` has been compared with the original turn by turn. Where this map and the code disagree, trust the code.
 2. `$35a8` is the second operand of a script opcode (6e:6b53) and also script variable $4e. 6e:7cae turns encounters down when floor(level/4) - $35a8 >= 7, so it acts as an area difficulty rank. Values per area not collected.
 3. Loss path 6b:79cf -> 731a decodes an encoded party state and rebuilds the party. When that state is saved was not traced.
 4. Enemy stats live in script bytecode (records like `ce type d5 05 e0 81 ...`). The snapshot holds only this area's few enemies (bank 73); a full bestiary needs the disc files.

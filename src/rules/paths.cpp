@@ -4,35 +4,38 @@
 namespace ed {
 
 ReachMap::ReachMap(const Battlefield& field, int who, int limit) {
-    for (auto& row : cells_) for (int& cell : row) cell = blocked;
-    for (int y = 0; y < field_height; ++y) for (int x = 0; x < field_width; ++x) at(x, y) = open;
+    std::fill(std::begin(cells_), std::end(cells_), blocked);
+    for (int y = 0; y < field_height; ++y) for (int x = 0; x < field_width; ++x) cells_[cell(x, y)] = open;
     const auto fill = [&](const Combatant& c, int value) {
-        for (int y = 0; y < c.height; ++y) for (int x = 0; x < c.width; ++x)
-            if (c.y + y <= field_height) at(c.x + x, c.y + y) = value;
+        const auto box = box_of(c);
+        for (int y = 0; y < box.height; ++y) for (int x = 0; x < box.width; ++x)
+            if (const int i = cell(c.x + x, box.y + y); i >= 0 && i < size) cells_[i] = value;
     };
     for (const auto& c : field.combatants) if (c.standing()) fill(c, blocked);
     const auto& mover = field.combatants[who];
     fill(mover, open);
 
-    const auto fits = [&](int x, int y) {
+    const auto fits = [&](int place) {
         for (int dy = 0; dy < mover.height; ++dy) for (int dx = 0; dx < mover.width; ++dx)
-            if (at(x + dx, y + dy) == blocked) return false;
+            if (const int i = place + dy * row + dx; i < 0 || i >= size || cells_[i] == blocked) return false;
         return true;
     };
     // Neighbours in the order the original tries them.
-    constexpr Offset neighbours[] = {{-1,-1},{0,-1},{1,-1},{-1,0},{1,0},{-1,1},{0,1},{1,1}};
-    std::vector<Offset> frontier{{mover.x, mover.y}};
-    at(mover.x, mover.y) = 0;
+    constexpr int neighbours[] = {-row - 1, -row, -row + 1, -1, 1, row - 1, row, row + 1};
+    const int first = cell(mover.x, box_of(mover).y);
+    if (first < 0 || first >= size) return;
+    std::vector<int> frontier{first};
+    cells_[first] = 0;
     for (int steps = 1; steps <= limit && !frontier.empty(); ++steps) {
-        std::vector<Offset> next;
-        for (const auto cell : frontier) {
-            visited_.push_back(cell);
-            for (const auto way : neighbours) {
-                const int x = cell.x + way.x, y = cell.y + way.y;
-                if (y < 0 || y >= field_height || x < 0 || x >= field_width || at(x, y) != open) continue;
-                if (!fits(x, y)) { at(x, y) = no_room; continue; }
-                at(x, y) = steps;
-                next.push_back({x, y});
+        std::vector<int> next;
+        for (const int from : frontier) {
+            visited_.push_back({from % row, from / row - 1});
+            for (const int way : neighbours) {
+                const int to = from + way;
+                if (to < 0 || to >= size || cells_[to] != open) continue;
+                if (!fits(to)) { cells_[to] = no_room; continue; }
+                cells_[to] = steps;
+                next.push_back(to);
             }
         }
         if (steps == 1) moved_ = !next.empty();
@@ -41,8 +44,8 @@ ReachMap::ReachMap(const Battlefield& field, int who, int limit) {
 }
 
 int ReachMap::distance(int x, int y) const {
-    if (x < 0 || y < 0 || x >= field_width || y >= field_height) return -1;
-    return std::max(cells_[y + 1][x], -1);
+    const int i = cell(x, y);
+    return i < 0 || i >= size ? -1 : std::max(cells_[i], -1);
 }
 
 std::optional<Path> ReachMap::path_to(int x, int y) const {
@@ -76,8 +79,8 @@ int distance_from_opponents(const Battlefield& field, int who, Offset cell) {
     int total = 0;
     const int first = is_party(who) ? party_slots : 0, last = is_party(who) ? combatant_count : party_slots;
     for (int i = first; i < last; ++i) {
-        const auto& other = field.combatants[i];
-        if (!other.standing()) continue;
+        if (!field.combatants[i].standing()) continue;
+        const auto other = box_of(field.combatants[i]);
         // The original uses the opponent's width for both directions.
         const int d = std::max(gap(cell.x, mover.width, other.x, other.width), gap(cell.y, mover.height, other.y, other.width));
         total += d < 2 ? d : d < 4 ? 2 : d < 8 ? 3 : d < 16 ? 4 : 5;
@@ -107,8 +110,10 @@ std::optional<Path> path_by_distance(const Battlefield& field, int who, int limi
 std::optional<Path> path_near(const ReachMap& map, int who, Box area, Random& random, BestCell& best) {
     int nearest = -1;
     while (nearest < 0) {
+        // Nothing in reach anywhere. The original searches forever and freezes.
+        if (area.x == 0 && area.y == 0 && area.width >= field_width && area.height >= field_height) return std::nullopt;
         const auto grow = [](int& start, int& size, int limit) {
-            if (start > 0) { --start; size += 2; } else size += 1;
+            if (start > 0) { --start; size += 2; } else { start = 0; size += 1; }
             size = std::min(size, limit - start);
         };
         grow(area.x, area.width, field_width);
@@ -154,7 +159,7 @@ std::optional<Path> path_to_target(const Battlefield& field, int who, int target
 std::optional<Path> path_below_target(const Battlefield& field, int who, int target, Random& random, BestCell& best) {
     const ReachMap map(field, who, 255);
     if (!map.can_move()) return std::nullopt;
-    return path_near(map, who, {field.combatants[target].x, field_height - 1, 1, 1}, random, best);
+    return path_near(map, who, {box_of(field.combatants[target]).x, field_height - 1, 1, 1}, random, best);
 }
 
 std::optional<Path> path_wandering(const Battlefield& field, int who, int limit, bool lower_rows, Random& random, BestCell& best) {

@@ -11,8 +11,8 @@ namespace ed {
 Box BattleEngine::reach(const Combatant& c, int range) {
     Box box = box_of(c);
     for (int i = 0; i < range; ++i) {
-        if (box.x > 0) { --box.x; box.width += 2; } else box.width += 1;
-        if (box.y > 0) { --box.y; box.height += 2; } else box.height += 1;
+        if (box.x > 0) { --box.x; box.width += 2; } else { box.x = 0; box.width += 1; }
+        if (box.y > 0) { --box.y; box.height += 2; } else { box.y = 0; box.height += 1; }
     }
     return box;
 }
@@ -270,6 +270,11 @@ Next BattleEngine::enemy_pass() {
         return caster_turn(look_around(s.actor, 3, Look::party).yes ? std::optional<int>(s.points) : std::nullopt);
 
     try_random_action();
+    return arrival_ ? Next::arrival : finish_enemy_pass();
+}
+
+// Having acted, they may still move.
+Next BattleEngine::finish_enemy_pass() {
     if (me().has(status::defeated) || s.random.byte() < 0x78) return Next::again;
 
     if (me().habits & habit::first_picks_victim) {
@@ -299,7 +304,7 @@ Next BattleEngine::enemy_pass() {
 
 bool BattleEngine::try_escape() {
     s.points = 0;
-    const int chance = std::max(0, at(0).level - (4 * s.area_rank + 12));
+    const int chance = std::max(0, at(0).level - (4 * s.area_rank + 12)) + int(tuning.actions.escape_bonus);
     const bool away = s.random.below(25) < chance;
     message(away ? 6 : 5, 0);
     if (away) s.outcome = Outcome::escaped;

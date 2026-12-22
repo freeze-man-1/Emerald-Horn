@@ -6,22 +6,16 @@
 
 namespace ed {
 
-// Replays the generator's state as the original game saw it at each roll: the
-// console stirs it between frames too. Used to compare turns.
-struct RandomTape {
-    struct Seed { std::uint8_t low, high, entropy; };
-    const Seed* seeds = nullptr; std::size_t count = 0, used = 0;
-};
+// Replays the numbers the original game rolled, to compare turns. The console
+// stirs the generator between frames too, so its state alone isn't enough.
+struct RandomTape { const std::uint8_t* rolls = nullptr; std::size_t count = 0, used = 0; };
 
 struct Random {
     std::uint8_t low = 0, high = 0, entropy = 0;
     RandomTape* tape = nullptr;
 
     std::uint8_t byte() {                              // 0-255
-        if (tape) {
-            if (tape->used < tape->count) { const auto& seed = tape->seeds[tape->used]; low = seed.low; high = seed.high; entropy = seed.entropy; }
-            ++tape->used;
-        }
+        if (tape) return tape->used < tape->count ? tape->rolls[tape->used++] : (++tape->used, 0);
         const unsigned feedback = ((high >> 6) ^ low) & 1;
         const unsigned mixed_high = high ^ low, mixed_low = low ^ entropy;
         low = static_cast<std::uint8_t>(mixed_low << 1 | feedback);
