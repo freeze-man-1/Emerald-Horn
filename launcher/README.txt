@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, build 14: shops in C++, own picture drawing, FPS display)
+EMERALD DRAGON - PC PORT (static recompilation, build 15: save list and fight setup in C++, collision boxes)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
@@ -28,8 +28,8 @@ CONTROLS
            Y screenshot, X mark.
 
 IN-GAME MENU (F1)
-  Widescreen, fullscreen, FPS display, display style, volume of music, voices and
-  effects, loading speed, walking speed, random
+  Widescreen, fullscreen, FPS display, collision boxes, display style,
+  volume of music, voices and effects, loading speed, walking speed, random
   battles, damage, enemy strength, EXP and more, changed while you play. Mods
   are switched on here too and count from the next start. Gamepad: Back + Start.
   Your choices are kept in mods\menu-choices.txt. Delete it to forget them.

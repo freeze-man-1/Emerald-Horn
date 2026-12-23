@@ -135,7 +135,12 @@
     [
      "done",
      "The picture of a fight",
-     "Figures, sparks, spells, arrows, the pointer and your own turn. Setting up a fight and the victory text are not included."
+     "Figures, sparks, spells, arrows, the pointer and your own turn."
+    ],
+    [
+     "done",
+     "Starting and ending a fight",
+     "The flash, the field, who stands where, the victory text, new levels, running away and losing. Every ending compared with the original."
     ]
    ]
   },
@@ -228,7 +233,7 @@
   },
   {
    "name": "Menus and saves",
-   "about": "The menus and shops are done. Only the save list still uses the original code to draw.",
+   "about": "Finished, including the save list.",
    "items": [
     [
      "done",
@@ -249,6 +254,11 @@
      "done",
      "Shop, inn and storage screens",
      "Price lists, selling, who carries what, the storehouse and the inn. The conversation is in the game's own scripts."
+    ],
+    [
+     "done",
+     "Save list",
+     "Saving, loading and the party preview. Files are byte for byte the same as the original's, also when the save memory is full or damaged."
     ]
    ]
   },
@@ -360,7 +370,7 @@
     [
      "done",
      "Mod folders and an in-game mod menu",
-     "F1 opens it. 27 settings change while you play, and mods switch on for the next start."
+     "F1 opens it. 29 settings change while you play, and mods switch on for the next start."
     ],
     [
      "done",
@@ -376,6 +386,11 @@
      "done",
      "FPS display",
      "In the F1 menu, under Video."
+    ],
+    [
+     "done",
+     "Collision boxes",
+     "In the F1 menu, under Video. Walls are red, you are green, everyone else is blue."
     ]
    ]
   },
@@ -419,13 +434,13 @@
  "next": [
   [
    "Needs you",
-   "Play build 14 on Windows",
+   "Play build 15 on Windows",
    "A few hours of normal play would show whether the story works in order. Only separate scenes were tested here."
   ],
   [
    "Rewrite next",
-   "The last rare pieces",
-   "The save list, setting up a fight, loading an area, and a few script commands."
+   "Loading an area",
+   "The last big piece of original code, along with a few rare script and subtitle commands."
   ],
   [
    "Rewrite next",

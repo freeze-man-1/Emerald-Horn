@@ -408,9 +408,8 @@ The C++ in `src/rules/` has been compared with the original turn by turn. Where 
 
 ## 18. What still runs as original code
 Seven typical scenes ran 250 million original instructions before this step and 1.6 million after it; most of those are the two-instruction wait for the next frame. The rest is rarely needed:
-- Loading an area (6b, 6d, 6e, 7e), setting up and leaving a fight, victory text.
-- The save list's calls to the backup memory.
-- Script commands 0f, 39, 4f, 68, 6a-6c, 81, habits 0c and 11.
+- Loading an area (69, 6b, 6d, 6e, 7e), and the calls to scripts while a fight is set up.
+- Script commands 0f, 39, 4f, 81, habits 0c and 11.
 - Subtitle commands 0d, 15, 17, 18, the subtitles of films 28 and 2a, interrupts in the middle of the picture, the setup of the two mini games.
 
 ## 19. Shops, inns, storehouse (bank 6e)
@@ -422,3 +421,11 @@ Seven typical scenes ran 250 million original instructions before this step and 
 ## 20. The picture
 - `src/rules/picture.hpp` explains tiles, figures and colours. The toolkit still counts lines and gives the frame and line interrupts; `ED_PICTURE_CHECK=1` compares every line with the toolkit's own drawing.
 - Films show their subtitle bar with see-through parts that use up the 16 pieces a line can have. Without that limit the picture shows behind the bar.
+
+## 21. Save list and the frame of a fight
+- Save list: tasks 6b:759c (load) and 762d (save), started from 6a:7bfd / 7bec. The running game waits packed at $FE00. Moving the cursor unpacks that file over the party, so the panels at the left show it ($77a9: which one).
+- Backup memory: src/rules/backup_memory.hpp. Our version is quicker: each of the card's routines waits for the screen twice.
+- A fight is the task 6f:601c. $6000 flashes left, $69d4 step of the curtain, $62f5 enemies still to come, $eb57 the party's types from before, $35b6 result (1 won, 2 lost, 3 escaped).
+- Messages: 68 gold, 69/6a EXP to go, 01 earned, 00 defeat, 42 came to, 08-0e a new level. 70:6b73 is 1 once the level window is open.
+- Losing brings back the game that was packed at $FE00 when the area was entered; clock and options are kept.
+- Collision view: people are the list at $e300 (length $2fe8), sizes $27ea and $2810 in tiles; walls are the map's look & $206e.

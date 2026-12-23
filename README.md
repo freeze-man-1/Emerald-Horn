@@ -163,8 +163,9 @@ else is rebuilt from their record, equipment and boosts.
 
 The menus themselves are in `src/port/menu_routines.hpp`, built from the pieces in
 `src/port/menu_screen.hpp`. Shops, inns and the storehouse are in
-`src/port/shop_routines.hpp`; what is said there is in the game's scripts. Only the save list still uses the
-original's code.
+`src/port/shop_routines.hpp`; what is said there is in the game's scripts. The save list is in
+`src/port/save_list.hpp`, the console's backup memory in `src/rules/backup_memory.hpp`. How a fight begins and ends is in
+`src/port/fight_flow.hpp`.
 
 ## Mistakes in the original
 

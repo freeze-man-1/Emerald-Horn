@@ -33,8 +33,8 @@ CONTROLS
            Y screenshot, X mark.
 
 IN-GAME MENU (F1)
-  Widescreen, fullscreen, FPS display, display style, volume of music, voices and
-  effects, loading speed, walking speed, random
+  Widescreen, fullscreen, FPS display, collision boxes, display style,
+  volume of music, voices and effects, loading speed, walking speed, random
   battles, damage, enemy strength, EXP and more, changed while you play. Mods
   are switched on here too and count from the next start. Gamepad: Back + Start.
   Your choices are kept in mods\menu-choices.txt. Delete it to forget them.

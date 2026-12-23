@@ -398,15 +398,16 @@ index 6780f71..7f61889 100644
                                         const std::vector<MenuOverlayRow>& rows,std::uint64_t refresh) {
      auto& p=*impl_;
 diff --git a/runtime/src/headless.cpp b/runtime/src/headless.cpp
-index fb99e29..eae5e8c 100644
+index fb99e29..953cd83 100644
 --- a/runtime/src/headless.cpp
 +++ b/runtime/src/headless.cpp
-@@ -22,6 +22,13 @@
+@@ -22,6 +22,14 @@
  #include <algorithm>
  #include "sector_internal.hpp"
  #include <fstream>
 +#ifdef ED_PORT
 +#include "port/live_rules.hpp"
++#include "port/renderer.hpp"
 +#include "port/picture.hpp"
 +#include "port/system_card.hpp"
 +#endif
@@ -415,7 +416,7 @@ index fb99e29..eae5e8c 100644
  #include <filesystem>
  #include <iostream>
  #include <limits>
-@@ -354,6 +361,11 @@ int main(int argc, char** argv) {
+@@ -354,6 +362,11 @@ int main(int argc, char** argv) {
          }
          const char* bram_path=nullptr;
          const char* bram_out_path=nullptr;
@@ -427,7 +428,7 @@ index fb99e29..eae5e8c 100644
          const char* frame_path=nullptr;
          const char* toc_path=nullptr;
          const char* disc_path=nullptr;
-@@ -462,6 +474,19 @@ int main(int argc, char** argv) {
+@@ -462,6 +475,19 @@ int main(int argc, char** argv) {
              else if(name=="--boot-state-out" && !boot_state_out) boot_state_out=argv[option+1];
              else if(name=="--bram" && !bram_path) bram_path=argv[option+1];
              else if(name=="--bram-out" && !bram_out_path) bram_out_path=argv[option+1];
@@ -447,7 +448,7 @@ index fb99e29..eae5e8c 100644
              else if(name=="--toc" && !toc_path) toc_path=argv[option+1];
              else if(name=="--frame-out" && !frame_path) frame_path=argv[option+1];
              else if(name=="--disc" && !disc_path) disc_path=argv[option+1];
-@@ -700,6 +725,16 @@ int main(int argc, char** argv) {
+@@ -700,6 +726,16 @@ int main(int argc, char** argv) {
          if(vdc_access && std::string(vdc_access)!="queued" && std::string(vdc_access)!="immediate")
              throw pce::Fault("--vdc-access requires queued or immediate");
  #ifdef PCE_DESKTOP
@@ -464,7 +465,7 @@ index fb99e29..eae5e8c 100644
          if(output_mode!="continuous") throw pce::Fault("desktop requires continuous video output");
          const auto scale=window_scale ? number(window_scale):3;
          if(scale<1 || scale>6) throw pce::Fault("--window-scale requires 1..6");
-@@ -838,7 +873,7 @@ int main(int argc, char** argv) {
+@@ -838,7 +874,7 @@ int main(int argc, char** argv) {
          const auto load=reset_boot ? 0:number(argv[2]), pc=reset_boot ? 0:number(argv[3]);
          const auto max_steps=number(argv[reset_boot ? 4:5]), tick_allowance=number(argv[reset_boot ? 5:6]);
          auto deadline=tick_allowance;
@@ -473,7 +474,7 @@ index fb99e29..eae5e8c 100644
          const std::string tier=argv[reset_boot ? 6:7];
          if(tier!="native" && tier!="hybrid") throw pce::Fault("tier must be native or hybrid");
          pce::Cpu s;
-@@ -883,7 +918,22 @@ int main(int argc, char** argv) {
+@@ -883,7 +919,22 @@ int main(int argc, char** argv) {
              bus.enable_interrupts();bus.enable_psg();
          }
          std::string boot_card_data_sha256;  // For --boot-state-out: the card data this BIOS gives.
@@ -497,7 +498,7 @@ index fb99e29..eae5e8c 100644
              std::ifstream firmware(std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(bios_path))),std::ios::binary|std::ios::ate);
              if(!firmware) throw pce::Fault("cannot open System Card ROM");
              if(firmware.tellg()!=262144) throw pce::Fault("System Card ROM must be a raw 256 KiB image");
-@@ -969,6 +1019,9 @@ int main(int argc, char** argv) {
+@@ -969,6 +1020,9 @@ int main(int argc, char** argv) {
                  bus.joypad.set_type(slot,buttons); bus.joypad.set_pressed(slot,pressed[slot]);
              }
          }
@@ -507,7 +508,7 @@ index fb99e29..eae5e8c 100644
          if(card_boot) {
              const auto boot=pce::read_boot_state(boot_state_path);
              if(boot.header.card_data_sha256!=pce::image_sha256(card_data_path))
-@@ -983,6 +1036,12 @@ int main(int argc, char** argv) {
+@@ -983,6 +1037,12 @@ int main(int argc, char** argv) {
              // capture refuses --bram, so never a player's save). A loaded save
              // replaces it, as it would have been in BRAM from power-on.
              if(initial_bram) bus.load(0xF7u<<13,initial_bram->data(),initial_bram->size());
@@ -520,7 +521,7 @@ index fb99e29..eae5e8c 100644
          } else if(reset_boot) bus.power_on_cpu(s);
          else {
              for(unsigned bank=0x80; bank<=0x87; ++bank) bus.kind[bank]=pce::BankKind::ram;
-@@ -1092,6 +1151,13 @@ int main(int argc, char** argv) {
+@@ -1092,6 +1152,13 @@ int main(int argc, char** argv) {
              if(title_adapter_enabled && firmware_verify_path)
                  throw pce::Fault("firmware verification is evidence: verify on a build without a title adapter");
          }
@@ -534,7 +535,7 @@ index fb99e29..eae5e8c 100644
          if(firmware_verify_path && !firmware.any())throw pce::Fault("--firmware-verify requires --firmware-services");
          if(card_data_path && (!firmware.any() || firmware_verify_path || (system_card_boot && !card_boot) || hucard_boot || bios_path))
              throw pce::Fault("card data replaces --bios in a payload sandbox or a --card-data-boot and requires --firmware-services (no --firmware-verify: there is no card to compare)");
-@@ -1131,7 +1197,7 @@ int main(int argc, char** argv) {
+@@ -1131,7 +1198,7 @@ int main(int argc, char** argv) {
              }
              json<<"]}";
          };
@@ -543,7 +544,7 @@ index fb99e29..eae5e8c 100644
          // The reviewed context binds unshipped source/module manifests. The host
          // independently fingerprints the executable, adjacent DLLs, boot inputs
          // and normalized machine recipe; a TCP request cannot supply identity.
-@@ -1145,6 +1211,8 @@ int main(int argc, char** argv) {
+@@ -1145,6 +1212,8 @@ int main(int argc, char** argv) {
          std::string checkpoint_identity;
          std::vector<std::filesystem::path> checkpoint_binaries;
          const auto compute_checkpoint_identity=[&](const char* context=nullptr,bool memory_card=true) {
@@ -552,7 +553,7 @@ index fb99e29..eae5e8c 100644
              pce::checkpoint::Writer identity;
              identity.string("pce-host-checkpoint-identity-v1");identity.string(context ? context:checkpoint_context);
              for(const auto& path:checkpoint_binaries) {
-@@ -1154,6 +1222,7 @@ int main(int argc, char** argv) {
+@@ -1154,6 +1223,7 @@ int main(int argc, char** argv) {
                  // A quick state keeps the current BRAM on load, so it is not bound
                  // to the session's seed (which changes every launch of a save session).
                  if(path==bram_path && !memory_card) {identity(false);continue;}
@@ -560,7 +561,7 @@ index fb99e29..eae5e8c 100644
                  identity(bool(path));if(path) identity.string(pce::image_sha256(path));
              }
              if(card_data_path) {identity.string("card_data");identity.string(pce::image_sha256(card_data_path));}
-@@ -1353,11 +1422,18 @@ int main(int argc, char** argv) {
+@@ -1353,11 +1423,18 @@ int main(int argc, char** argv) {
          std::uint64_t next_poll=0;
  #ifdef PCE_DESKTOP
          pce::DesktopHost host({
@@ -579,7 +580,7 @@ index fb99e29..eae5e8c 100644
              .display_filter=filter=="linear" ? pce::DisplayFilter::linear:pce::DisplayFilter::nearest,
              .fullscreen=fullscreen && std::string(fullscreen)=="on",
              .display_shader=shader,
-@@ -1384,6 +1460,9 @@ int main(int argc, char** argv) {
+@@ -1384,6 +1461,9 @@ int main(int argc, char** argv) {
          }
          // In-game menu (#172): only when the input profile binds a menu hotkey.
          pce::DesktopMenu menu;
@@ -589,7 +590,7 @@ index fb99e29..eae5e8c 100644
          pce::VideoFrame menu_background,menu_image;
          std::uint64_t menu_refresh=0,menu_opens=0,menu_changes=0;
          std::chrono::steady_clock::time_point menu_drawn{};
-@@ -1398,8 +1477,14 @@ int main(int argc, char** argv) {
+@@ -1398,8 +1478,14 @@ int main(int argc, char** argv) {
                  if(port_menu_arg)menu.items=pce::parse_port_menu(port_menu_arg,port_settings);
                  {   // Widescreen is host-owned: offered live, including off.
                      pce::DesktopMenuItem view;view.id="host.port_view";view.section="Video";view.label="Widescreen";
@@ -604,7 +605,7 @@ index fb99e29..eae5e8c 100644
                      view.help="Off shows the original picture";
                      menu.items.push_back(view);
                  }
-@@ -1414,6 +1499,31 @@ int main(int argc, char** argv) {
+@@ -1414,6 +1500,31 @@ int main(int argc, char** argv) {
                  preset.value=static_cast<std::int64_t>(shader);preset.next_launch=true;
                  preset.help="Applies the next time the game starts";
                  menu.items.push_back(preset);
@@ -636,7 +637,7 @@ index fb99e29..eae5e8c 100644
                  const auto action=[&](const char* id,const char* label) {
                      pce::DesktopMenuItem item;item.kind=pce::DesktopMenuItem::Kind::action;
                      item.id=id;item.section="System";item.label=label;menu.items.push_back(item);
-@@ -1549,6 +1659,9 @@ int main(int argc, char** argv) {
+@@ -1549,6 +1660,9 @@ int main(int argc, char** argv) {
              // A restored machine may legitimately precede its first completed
              // raster frame. Texture invalidation is not a guest frame event.
              if(!bus.vdc.video.sequence())return;
@@ -646,7 +647,21 @@ index fb99e29..eae5e8c 100644
              const auto* frame=&bus.vdc.video.completed();
  #ifdef PCE_PORT_RENDERER
              if(port_view) {
-@@ -1579,7 +1692,7 @@ int main(int argc, char** argv) {
+@@ -1563,6 +1677,13 @@ int main(int argc, char** argv) {
+                     port_last_width=frame->width;port_last_height=frame->height;
+                 }
+             }
++#endif
++#if defined(ED_PORT) && defined(PCE_PORT_RENDERER)
++            if(live_rules.extra().show_boxes) {
++                if(!bus.vdc.video.capturing())bus.vdc.video.capture_state(true);
++                if(frame!=&port_frame) {port_frame=*frame;frame=&port_frame;}
++                ed::draw_collision_boxes({bus,pce::PortView::four_three,host.drawable_size(),presentation_epoch,s.ticks,&port_settings},port_frame);
++            }
+ #endif
+             // Completed RGB time stays fixed while CPU-only partial-frame
+             // steps advance s.ticks. Redraws must never decay temporal effects.
+@@ -1579,7 +1700,7 @@ int main(int argc, char** argv) {
                  display_newest=(display_newest+1)%3;
                  auto& slot=display_frames[display_newest];
                  slot.snapshot.capture(bus,presentation_epoch);
@@ -655,7 +670,7 @@ index fb99e29..eae5e8c 100644
                  slot.image.rgb.assign(frame->rgb.begin(),frame->rgb.end());
                  slot.stamp=stamp;
                  display_count=std::min(display_count+1,3u);
-@@ -1794,7 +1907,15 @@ int main(int argc, char** argv) {
+@@ -1794,7 +1915,15 @@ int main(int argc, char** argv) {
              state.firmware_suspensions=saved_suspensions();
              return state;
          };
@@ -671,7 +686,7 @@ index fb99e29..eae5e8c 100644
              const auto slot=quick_root/"quick.pcec",fresh=quick_root/"quick-new.pcec";
              std::error_code ignored;std::filesystem::remove(fresh,ignored);  // A stale half-write.
              (void)pce::save_checkpoint_file(fresh,quick_identity,bus,s,quick_host_state());
-@@ -1827,6 +1948,9 @@ int main(int argc, char** argv) {
+@@ -1827,6 +1956,9 @@ int main(int argc, char** argv) {
              const auto old_frame=bus.vdc.video.sequence();
              if(dev)dev->restore_input_masks(file.host.remote);
              bus=std::move(file.machine->bus);s=file.machine->cpu;
@@ -681,7 +696,7 @@ index fb99e29..eae5e8c 100644
              firmware=std::move(services);
              if(!card.empty() && bus.cd.enabled)bus.load(0xF7u<<13,card.data(),card.size());
              if(title_adapter_enabled)title_adapter.commit_restore(file.host.adapter->state);
-@@ -2198,12 +2322,27 @@ int main(int argc, char** argv) {
+@@ -2198,12 +2330,27 @@ int main(int argc, char** argv) {
          };
          const auto menu_apply=[&](const pce::DesktopMenuItem& item) {
              ++menu_changes;
@@ -709,7 +724,7 @@ index fb99e29..eae5e8c 100644
                  ++presentation_epoch;
              } else port_settings.values[item.id]=item.value;
  #endif
-@@ -2554,6 +2693,7 @@ int main(int argc, char** argv) {
+@@ -2554,6 +2701,7 @@ int main(int argc, char** argv) {
  #ifdef PCE_DESKTOP
                  if(paused()) host.reset_pacing();
  #endif
@@ -717,7 +732,7 @@ index fb99e29..eae5e8c 100644
                  while(paused() && !host_quit && !wall_expired) {
                      pump();
                      std::this_thread::sleep_for(std::chrono::milliseconds(1));
-@@ -2575,6 +2715,47 @@ int main(int argc, char** argv) {
+@@ -2575,6 +2723,47 @@ int main(int argc, char** argv) {
                          return false;
                      }
                  }
@@ -765,7 +780,7 @@ index fb99e29..eae5e8c 100644
                  if(code_capture && (!capture_start_frame || bus.vdc.video.sequence()>=observation_start)) {
                      if(!capture_started) {
                          capture_started=true;capture_actual_frame=bus.vdc.video.sequence();capture_actual_ticks=s.ticks;
-@@ -2638,8 +2819,43 @@ int main(int argc, char** argv) {
+@@ -2638,8 +2827,43 @@ int main(int argc, char** argv) {
              // time, so a crash or kill loses at most that much.
              auto residual_due=std::chrono::steady_clock::now()+std::chrono::seconds(30);
              std::uint64_t residual_poll=0;  // Loop passes; the clock is read every 4096.
@@ -810,7 +825,7 @@ index fb99e29..eae5e8c 100644
                  if(residual_log_path && (++residual_poll&4095)==0 && std::chrono::steady_clock::now()>=residual_due) {
                      code_capture->write_residual(utf8_path(residual_log_path));
                      residual_due=std::chrono::steady_clock::now()+std::chrono::seconds(30);
-@@ -2886,6 +3102,10 @@ int main(int argc, char** argv) {
+@@ -2886,6 +3110,10 @@ int main(int argc, char** argv) {
              std::copy_n(bus.bytes->data()+(0xF7u<<13),snapshot.size(),snapshot.begin());
              pce::export_bram_new(std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(bram_out_path))),snapshot);
          }

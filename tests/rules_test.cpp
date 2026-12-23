@@ -1,6 +1,7 @@
 // Checks that need no game data, so they can run anywhere. Everything else is
 // compared with the original code; see the other tests.
 #include "../src/port/settings.hpp"
+#include "../src/rules/backup_memory.hpp"
 #include "../src/rules/casino.hpp"
 #include "../src/rules/engine.hpp"
 #include "../src/rules/map.hpp"
@@ -73,6 +74,15 @@ int main() {
         MenuChoices choices; CHECK(!choices.load(folder / "menu-choices.txt")); CHECK(choices.set("exp_percent", 200)); MenuChoices again; CHECK(again.load(folder / "menu-choices.txt") && again.values["exp_percent"] == 200);
         std::ofstream(folder / "enabled.txt") << "../x\n"; ModFolders bad; bad.load(folder); CHECK(!bad.problem.empty());
         std::filesystem::remove_all(folder);
+    }
+    {   // The console's backup memory: new files, longer ones, no room, damage.
+        BackupMemory::Bytes bytes{}; const std::uint8_t start[] = {'H', 'U', 'B', 'M', 0, 0x88, 0x10, 0x80}; std::copy(std::begin(start), std::end(start), bytes.begin());
+        BackupMemory m(bytes); CHECK(m.formatted() && m.files().empty() && m.room() == 2048 - 16 - 18);
+        const std::vector<std::uint8_t> small(10, 7), large(500, 9), huge(1600, 1);
+        CHECK(m.write("FIRST FILE..", small) && m.write("SECOND FILE.", large) && m.files().size() == 2); CHECK(!m.write("THIRD FILE..", huge) && m.files().size() == 2);
+        CHECK(m.write("FIRST FILE..", large)); for (const auto& f : m.files()) CHECK(f.intact && f.length == 500 && m.contents(f)[499] == 9);
+        CHECK(!m.write("SECOND FILE.", huge)); const auto f = m.find("SECOND FILE."); CHECK(f && f->length == 500);
+        m.bytes[std::size_t(f->at)] ^= 1; CHECK(!m.find("SECOND FILE.")->intact && m.find("FIRST FILE..")->intact); m.bytes[0] = 0; CHECK(!m.formatted() && !m.write("FIRST FILE..", small));
     }
     std::puts(failures ? "some checks failed" : "all checks passed");
     return failures != 0;
