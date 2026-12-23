@@ -3,11 +3,14 @@
 //   native:   the C++ rules replace it, with optional tuning
 //   verify:   the game's code decides, and the C++ answer is checked against it
 #pragma once
+#include <bitset>
 #include "party_routines.hpp"
 #include "walking_routines.hpp"
 #include "save_routines.hpp"
 #include "settings.hpp"
 #include "own_music.hpp"
+#include "direction_routines.hpp"
+#include "film_routines.hpp"
 #include "story_memory.hpp"
 #include "turn_player.hpp"
 #include "pce/runtime.hpp"
@@ -139,11 +142,14 @@ public:
         if (mode == Mode::native && turns_.native(bus, cpu, tuning)) return;
         if (cpu.mpr[3] == 0x6E && (cpu.pc == story::next_command || cpu.pc == story::prepare_checked || cpu.pc == story::prepare_unchecked) && tell_story(bus, cpu)) return;
         if (cpu.pc == main_menu && extra_.sort_bags && mode == Mode::native && cpu.mpr[3] == 0x6A) tidy_bags(bus);
-        const auto& here = lookup()[cpu.pc & 0x3FFF];            // $4000-$7fff
-        if (!here || (cpu.pc >> 14) != 1) return;
+        if ((cpu.pc >> 14) != 1) return;                         // $4000-$7fff
+        if (mode == Mode::native && draw_and_move(bus, cpu)) return;
+        const auto here = lookup()[cpu.pc & 0x3FFF];
+        if (!here) return;
         if (turns_.watching() && cpu.mpr[3] == 0x6B && cpu.pc >= 0x6F00 && cpu.pc < 0x7090) return;      // covered by checking the whole turn
         for (std::size_t i = here - 1; i < routine_count && routine(i).address == cpu.pc; ++i)
-            if (cpu.mpr[cpu.pc >> 13] == routine(i).bank) { enter(i, bus, cpu); return; }
+            // A film's program and the ordinary one share banks, so the code decides.
+            if (cpu.mpr[cpu.pc >> 13] == routine(i).bank && code_matches(routine(i), view(bus))) { enter(i, bus, cpu); return; }
     }
 
     // A move the C++ rules are playing can't be saved halfway: the plan isn't in
@@ -156,6 +162,7 @@ public:
         std::ostringstream out; std::uint64_t total = 0;
         out << "rules:";
         for (std::size_t i = 0; i < routine_count; ++i) if (calls_[i]) { out << ' ' << routine(i).name << ' ' << calls_[i] << ','; total += calls_[i]; }
+        for (std::size_t i = 0; i < live_count; ++i) if (live_calls_[i]) { out << ' ' << live(i).name << ' ' << live_calls_[i] << ','; total += live_calls_[i]; }
         out << " script commands " << calls_[script_index] << ", texts " << calls_[text_index] << ",";
         out << " total " << total << ", turns " << turns_.passes << " (" << turns_.mismatches << " differ, " << turns_.cues_played << " cues played), mismatches " << mismatches_ << ", unchecked " << pending_.size() + dropped_;
         if (std::getenv("ED_SOAK")) { out << "\nactions played:"; for (int i = 0; i < 256; ++i) if (turns_.actions_done[i]) out << ' ' << std::hex << i << 'x' << std::dec << turns_.actions_done[i]; }
@@ -163,6 +170,22 @@ public:
     }
 
 private:
+    // Routines that work on the graphics chip as well as on memory.
+    static constexpr std::size_t live_count = std::size(direction_live_table) + std::size(film_live_table);
+    static const LiveRoutine& live(std::size_t i) { return i < std::size(direction_live_table) ? direction_live_table[i] : film_live_table[i - std::size(direction_live_table)]; }
+    bool draw_and_move(pce::Bus& bus, pce::Cpu& cpu) {
+        static const auto places = [] {                          // address -> the routines there, as bits
+            std::vector<std::bitset<live_count>> t(0x4000);
+            for (std::size_t i = 0; i < live_count; ++i) t[live(i).address & 0x3FFF].set(i);
+            return t;
+        }();
+        const auto& here = places[cpu.pc & 0x3FFF];
+        if (here.none() || cpu.mpr[1] != 0xF8 || cpu.mpr[7] != 0x87) return false;
+        for (std::size_t i = 0; i < live_count; ++i)
+            if (here[i] && cpu.mpr[cpu.pc >> 13] == live(i).bank && code_matches(live(i), bus.bytes->data()) && live(i).run({bus, cpu})) { ++live_calls_[i]; return true; }
+        return false;
+    }
+    std::uint64_t live_calls_[live_count]{};
     // The script engine and the text decoder. Returns whether the C++ took over.
     bool tell_story(pce::Bus& bus, pce::Cpu& cpu) {
         const std::span<std::uint8_t> game{bus.bytes->data(), bus.bytes->size()};
@@ -223,7 +246,7 @@ private:
 
     struct Pending { std::size_t routine; std::uint16_t return_pc; std::uint8_t return_sp; Effects effects; };
     std::vector<Pending> pending_;
-    static constexpr std::size_t routine_count = std::size(rewritten) + std::size(party_table) + std::size(walking_table) + std::size(save_table);
+    static constexpr std::size_t routine_count = std::size(rewritten) + std::size(party_table) + std::size(walking_table) + std::size(save_table) + std::size(direction_table) + std::size(film_table);
     static constexpr std::size_t script_index = routine_count, text_index = routine_count + 1;
     static const char* name_of(std::size_t i) { return i == script_index ? "script command" : i == text_index ? "text" : routine(i).name; }
     std::uint64_t calls_[routine_count + 2]{}, mismatches_ = 0, dropped_ = 0;
@@ -232,16 +255,17 @@ private:
     static const Routine& routine(std::size_t i) {
         static const auto all = [] {
             std::array<Routine, routine_count> r{};
-            std::copy(std::begin(save_table), std::end(save_table), std::copy(std::begin(walking_table), std::end(walking_table), std::copy(std::begin(party_table), std::end(party_table), std::copy(std::begin(rewritten), std::end(rewritten), r.begin()))));
+            auto to = r.begin(); const auto add = [&](const auto& table) { to = std::copy(std::begin(table), std::end(table), to); };
+            add(rewritten); add(party_table); add(walking_table); add(save_table); add(direction_table); add(film_table);
             std::stable_sort(r.begin(), r.end(), [](const auto& a, const auto& b) { return a.address < b.address; });
             return r;
         }();
         return all[i];
     }
-    static const std::vector<std::uint8_t>& lookup() {           // address -> first routine there, plus one
+    static const std::vector<std::uint16_t>& lookup() {           // address -> first routine there, plus one
         static const auto table = [] {
-            std::vector<std::uint8_t> t(0x4000);
-            for (std::size_t i = routine_count; i-- > 0;) t[routine(i).address & 0x3FFF] = std::uint8_t(i + 1);
+            std::vector<std::uint16_t> t(0x4000);
+            for (std::size_t i = routine_count; i-- > 0;) t[routine(i).address & 0x3FFF] = std::uint16_t(i + 1);
             return t;
         }();
         return table;
@@ -261,7 +285,7 @@ private:
         if (mode == Mode::verify) {
             const auto stack = [&](unsigned sp) { return game[memory::work_ram | 0x100 | (sp & 0xFF)]; };
             // The console stirs the random numbers at any moment; this check isn't part of a watched turn.
-            if (routine.run == routines::check_encounter || routine.run == routines::slot_machine) std::erase_if(effects->writes, [](const auto& w) { return w.address >= memory::random_low && w.address <= memory::random_entropy; });
+            if (routine.bank != 0x6B) std::erase_if(effects->writes, [](const auto& w) { return w.address >= memory::random_low && w.address <= memory::random_entropy; });
             if (pending_.size() >= 16) { pending_.erase(pending_.begin()); ++dropped_; }
             pending_.push_back({index, next ? next : std::uint16_t((stack(cpu.sp + 1) | stack(cpu.sp + 2) << 8) + 1), std::uint8_t(next ? cpu.sp : cpu.sp + 2), *effects});
             return;

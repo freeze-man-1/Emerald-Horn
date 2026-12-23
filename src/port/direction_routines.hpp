@@ -1,0 +1,931 @@
+// Connects the stage directions to the original's memory and task switch.
+//
+// `direction_table`: routines that only change memory. `direction_live_table`:
+// those that wait, look at the picture or draw. One that waits leaves its place
+// in the task, exactly like the original, so a saved game fits both.
+#pragma once
+#include "../rules/stage_directions.hpp"
+#include "live_routine.hpp"
+#include "map_memory.hpp"
+#include "walking_routines.hpp"
+
+namespace ed {
+namespace stage_memory {
+
+using memory::work, memory::stats, memory::in_code;
+using Ram = std::span<const std::uint8_t>;
+
+inline constexpr std::uint32_t
+    now = work(0x202C), latest_task = work(0x202D), position = work(0x2093), thread = work(0x2097), result = work(0x2099), acting_as = work(0x20A4), waiting_scripts = work(0x20A1),
+    fades_running = work(0x20AD), map_marks = work(0x2080), modes = work(0x2081), windows = work(0x2082), pauses = work(0x2083), quiet = work(0x2084), picture_modes = work(0x20F3), options = work(0x2088),
+    on_map_x = work(0x206C), on_map_y = work(0x206D),          // the leader's place in blocks, for scripts
+    colours_changed = work(0x221F), open_windows = work(0x3121), new_habit = work(0x3238), errand_speed = in_code(0x6E, 0x6FD6),
+    manner = in_code(0x6D, 0x7199), money = stats(0xE7AE), amount = work(0x3471), bags = stats(0xEA05), chest = stats(0xE7BD);
+
+// Calls visit(address, byte) for everything the stage keeps, to read or to write.
+template <class S, class Visit> void each_byte(S& s, Visit visit) {
+    const auto halves = [&](std::uint32_t low, int apart, auto& v) { visit(low, v.low); visit(low + apart, v.high); };
+    for (int i = 0; i < most_tasks; ++i) {
+        auto& t = s.tasks[i]; const auto at = [&](int column) { return work(std::uint32_t(column + i)); };
+        visit(at(0x266C), t.priority); visit(at(0x2706), t.sleep); visit(at(0x29FE), t.asked_by); visit(at(0x2A24), t.answer); visit(at(0x26E0), t.next.bank);
+        visit(at(0x272C), t.note); halves(at(0x2752), 0x26, t.x); halves(at(0x279E), 0x26, t.y); visit(at(0x27EA), t.width); visit(at(0x2810), t.height);
+        visit(at(0x2836), t.home_x); visit(at(0x2B08), t.home_y); visit(at(0x285C), t.cover); visit(at(0x2882), t.look); visit(at(0x28A8), t.stride);
+        visit(at(0x28CE), t.habit); visit(at(0x28F4), t.way); visit(at(0x291A), t.pixels_left); visit(at(0x2940), t.speed); visit(at(0x2966), t.rest); visit(at(0x298C), t.figure);
+        halves(at(0x29B2), 0x26, t.go_back); visit(at(0x2A4A), t.stride_so_far); visit(at(0x2A70), t.pose); visit(at(0x2A96), t.patience); visit(at(0x2B2E), t.patience_so_far);
+        visit(at(0x2ABC), t.timer); visit(at(0x2AE2), t.phase);
+    }
+    for (std::size_t i = 0; i < s.next_task.size(); ++i) visit(std::uint32_t(work(0x2644) + i), s.next_task[i]);
+    for (int i = 0; i < most_figures; ++i) {
+        auto& f = s.figures[i]; const auto at = [&](int column) { return work(std::uint32_t(column + i)); }; const auto outline = [&](int column) { return stats(std::uint32_t(column + i)); };
+        visit(at(0x2C7F), f.layer); visit(at(0x2CA1), f.picture); visit(at(0x2CC1), f.flags); visit(at(0x2CE1), f.spare); visit(at(0x2D81), f.set);
+        halves(at(0x2D01), 0x20, f.x); halves(at(0x2D41), 0x20, f.y);
+        visit(outline(0xE338), f.first_piece); visit(outline(0xE3D8), f.covered); halves(outline(0xE358), 0x20, f.cover_x); halves(outline(0xE398), 0x20, f.cover_y);
+    }
+    for (std::size_t i = 0; i < s.next_figure.size(); ++i) visit(std::uint32_t(work(0x2C5D) + i), s.next_figure[i]);
+    visit(work(0x2BE8), s.figure_count); visit(work(0x2BEC), s.newest_set);
+    for (std::uint32_t i = 0; i < s.sets.size(); ++i) { auto& set = s.sets[i]; visit(work(0x2BC8 + i), set.users); visit(work(0x2BD8 + i), set.number); visit(work(0x2C3D + i), set.palette); halves(work(0x2BED + i), 0x10, set.tiles); }
+    for (std::uint32_t i = 0; i < s.pieces.size(); ++i) {
+        auto& p = s.pieces[i];
+        visit(stats(0xE3F8 + i), p.next); visit(stats(0xE518 + i), p.shape); visit(stats(0xE6F8 + i), p.empty); visit(stats(0xE578 + i), p.dx); visit(stats(0xE638 + i), p.dy); halves(stats(0xE458 + i), 0x60, p.mask);
+    }
+    for (std::uint32_t i = 0; i < s.old_masks.size(); ++i) visit(stats(0xE758 + i), s.old_masks[i]);
+    for (std::uint32_t i = 0; i < s.sheets.size(); ++i) { visit(work(0x30B7 + i), s.sheets[i].at); visit(work(0x30C7 + i), s.sheets[i].used); }
+    for (std::uint32_t i = 0; i < s.cast.size(); ++i) visit(stats(0xED54 + i), s.cast[i]);
+    for (std::uint32_t i = 0; i < s.party.size(); ++i) visit(work(0x2FEF + i), s.party[i]);
+    for (std::uint32_t i = 0; i + 1 < s.crowd.size(); ++i) visit(stats(0xE300 + i), s.crowd[i]);
+    visit(work(0x2FE8), s.crowd_size); visit(work(0x2FEB), s.facing);
+    visit(work(0x2025), s.camera.fine_x); visit(work(0x2026), s.camera.fine_y); visit(work(0x2210), s.camera.scroll_y);
+    const auto word = [&](std::uint32_t at, auto& v) { Halves h; h = v; halves(at, 1, h); v = h; };
+    word(work(0x2046), s.camera.x); word(work(0x2048), s.camera.y); word(work(0x220C), s.camera.scroll_x); word(work(0x30D7), s.mask_blocks); word(work(0x2068), s.leader_x); word(work(0x206A), s.leader_y);
+}
+
+struct Shelves {                                                 // used entries first, the others are `none`
+    std::uint32_t from, end; int count, none;
+    void read(Ram ram, Shelf& shelf) const {
+        shelf.count = count; shelf.spaces.reserve(std::size_t(count) + 1);
+        for (int i = 0; i < count && ram[from + i] && !(none & ram[from + i] & 0x80); ++i) shelf.spaces.push_back({ram[from + i], ram[end + i]});
+    }
+    template <class Put> void write(Ram ram, const Shelf& shelf, Put put) const {
+        const int used = int(shelf.spaces.size());
+        for (int i = 0; i < used; ++i) { put(from + i, shelf.spaces[i].from); put(end + i, shelf.spaces[i].end); }
+        for (int i = used; i < count && ram[from + i] && !(none & ram[from + i] & 0x80); ++i) { put(from + i, std::uint8_t(none)); put(end + i, std::uint8_t(none)); }
+    }
+};
+inline constexpr Shelves tile_shelf{work(0x2DA1), work(0x2E01), 96, 0}, palette_shelf{work(0x2E85), work(0x2E95), 16, 0xFF};
+
+class Book : public SceneBook {
+public:
+    explicit Book(Ram ram) : ram(ram) {}
+    std::uint8_t picture(std::uint8_t pose) const override { return ram[in_code(0x6D, 0x6763) + pose]; }
+    std::uint8_t cover(std::uint8_t number) const override { return ram[in_code(0x6D, 0x66AE) + number]; }
+    std::vector<CoverPart> cover_parts(int cover) const override {
+        const auto entry = in_code(0x6B, 0x65FA + std::uint32_t(cover * 2) % 256);
+        const int at = memory::word(ram, entry);
+        std::vector<CoverPart> parts;
+        for (int i = 0; i < ram[in_code(0x6B, at)]; ++i) { const auto* p = &ram[in_code(0x6B, at + 1 + i * 5)]; parts.push_back({std::int8_t(p[1]), std::int8_t(p[0]), p[2]}); }
+        return parts;
+    }
+    std::optional<std::vector<CoverPart>> own_outline(const Figure& f) const override {
+        const auto set = [&](std::uint32_t column) { return ram[work(column + f.set)]; };
+        if (f.set >= 16 || f.picture >= set(0x2C4D) || !set(0x2C1D)) return std::nullopt;
+        const auto byte = [&](int at) { return ram[(std::uint32_t(set(0x2C2D)) << 13) + (at & 0x3FFF)]; };
+        const int entry = (set(0x2C0D) | set(0x2C1D) << 8) + 1 + f.picture * 2, at = entry + (byte(entry) | byte(entry + 1) << 8);
+        std::vector<CoverPart> parts;
+        for (int i = 0; i < byte(at); ++i) {
+            constexpr std::uint8_t shapes[8] = {0, 1, 2, 3, 4, 5, 4, 5};          // by height and width of the sprite
+            const int p = at + 1 + i * 5, look = byte(p + 4);
+            parts.push_back({std::int8_t(byte(p + 1)), std::int8_t(byte(p)), shapes[(look >> 3 & 6) | (look & 1)]});
+        }
+        return parts;
+    }
+private:
+    Ram ram;
+};
+
+// The stage as it is now, and what has changed when we are done with it.
+class Loaded : public Scene {
+public:
+    explicit Loaded(Ram ram) : ram(ram), paper(ram) {
+        each_byte(*this, [&](std::uint32_t at, auto& v) { v = std::remove_reference_t<decltype(v)>(ram[at]); });
+        for (int i = 0; i < most_tasks; ++i) tasks[i].next.address = std::uint16_t(memory::word(ram, resume(i)));
+        crowd.back() = ram[stats(0xE318)];
+        tile_shelf.read(ram, tiles); tiles.last = 0x80; tiles.in_use = ram[work(0x2E64)];
+        palette_shelf.read(ram, figure_palettes); figure_palettes.last = 0x10;
+        now = ram[stage_memory::now]; book = &paper;
+        camera.first_x = memory::word(ram, work(0x2F53)); camera.last_x = memory::word(ram, work(0x2F51)); camera.first_y = memory::word(ram, work(0x2F57)); camera.last_y = memory::word(ram, work(0x2F55));
+        camera.crossed = ram[map_marks] & 4; frozen = ram[quiet] & 1; showing = ram[picture_modes] & 0x40;
+        walk_speed = ram[work(0x322D)]; leader_speed = ram[work(0x322E)];
+        const auto n = [&](int at) { return ram[work(std::uint32_t(at))]; };
+        newcomer = {n(0x2FE7), n(0x3230), n(0x3235), n(0x3236), n(0x3237), n(new_habit & 0x1FFF), n(0x3239), n(0x323A), n(0x3240), {n(0x3231), n(0x3232)}, {n(0x3233), n(0x3234)}};
+    }
+    Loaded(const Loaded&) = delete;
+    // Two bytes per task, in two tables that take turns.
+    static std::uint32_t resume(int task) { return work(std::uint32_t(task & 1 ? 0x26B9 : 0x2694) + task); }
+    template <class Put> void changes(Put put) {
+        const auto changed = [&](std::uint32_t at, auto v) { if (ram[at] != std::uint8_t(v)) put(at, std::uint8_t(v)); };
+        each_byte(*this, changed);
+        for (int i = 0; i < most_tasks; ++i) { changed(resume(i), tasks[i].next.address); changed(resume(i) + 1, tasks[i].next.address >> 8); }
+        tile_shelf.write(ram, tiles, changed); changed(work(0x2E64), tiles.in_use);
+        palette_shelf.write(ram, figure_palettes, changed);
+        changed(map_marks, (ram[map_marks] & 0xFB) | (camera.crossed ? 4 : 0));
+    }
+    Task& me() { return tasks[now]; }
+private:
+    Ram ram; Book paper;
+};
+
+// The map around the camera as a walker who isn't the leader sees it.
+class Surroundings : public Ground {
+public:
+    explicit Surroundings(Ram ram) : ram(ram), people(ram) {}
+    std::uint8_t tile(int x, int y, bool look) const { return ram[(std::uint32_t(ram[work(0x2042)]) << 13) + (look ? 0x1000 : 0) + (y & 63) * 64 + (x & 63)]; }
+    bool wall(int x, int y) const override {
+        const auto near = [](int at) { return at >= -8 && at < 40; };
+        return (near(x) && near(y) ? tile(memory::word(ram, memory::camera_x) + x, memory::word(ram, memory::camera_y) + y, true) : ram[work(0x2F5A)]) & 0x0C;
+    }
+    std::optional<int> person(int x, int y) const override { return people.person(x, y); }
+private:
+    Ram ram; MapGround people;
+};
+
+inline int background_cell(Ram ram, int column, int row) {       // where the picture has this tile, scrolling included
+    return (((memory::word(ram, work(0x2210)) >> 3) + row) & 31) * 64 + (((memory::word(ram, work(0x220C)) >> 3) + column) & 63);
+}
+
+class Picture : public Backdrop {
+public:
+    explicit Picture(Machine& m) : m(m), ram(m.bus.bytes->data(), m.bus.bytes->size()) {}
+    Scenery at(std::uint8_t x, std::uint8_t y) const override {
+        Scenery s;
+        if (y >= 30 && !(ram[modes] & 0x40)) { s.kind = Scenery::beyond_the_screen; return s; }
+        const int cell = (*m.bus.vdc.vram)[std::size_t(background_cell(ram, x, y))];
+        const int number = ((cell & 0xFFF) - memory::word(ram, work(0x2054)) % 256 - (ram[work(0x2056)] << 8)) & 0xFFFF;
+        if (number >= memory::word(ram, work(0x2057))) { s.kind = Scenery::window; return s; }
+        const auto entry = stats(0xF400 + std::uint32_t(number) * 2); const auto shape = ram[entry + 1];
+        s.look = ram[entry];
+        for (std::uint32_t i = 0; i < 8; ++i) s.solid[i] = s.look & 0x20 ? shape : ram[stats(0xF800 + shape * 8u + i)];
+        return s;
+    }
+    void draw_mask(int place, const std::array<std::uint16_t, 16>& rows) override {
+        begin_drawing(m, place);
+        for (const auto row : rows) m.video_word(row);
+        for (int i = 0; i < 48; ++i) m.video_word(0);
+    }
+    static void begin_drawing(Machine& m, int place) {
+        m.put(0x20F7, 0); m.video(0, 0); m.video_word(place);
+        m.put(0x20F7, 2); m.video(0, 2);
+    }
+private:
+    Machine& m; Ram ram;
+};
+
+} // namespace stage_memory
+
+namespace directions {
+using namespace stage_memory;
+
+// ---------------------------------------------------------------- routines that only change memory
+
+inline Effects changes(Loaded& stage) { Effects out; stage.changes([&](std::uint32_t at, std::uint8_t v) { out.writes.push_back({at, v}); }); return out; }
+
+// Reads the operands of the command that is running.
+struct Script {
+    Ram ram; std::uint32_t bank; int at;
+    explicit Script(Ram ram) : ram(ram), bank(ram[work(0x2ABC) + ram[thread]]), at(memory::word(ram, position)) {}
+    std::uint8_t operand(int number = 1) const { return ram[((bank + ((at + number) >> 13 & 1)) << 13) | ((at + number) & 0x1FFF)]; }
+    int amount() const { return ram[result] | ram[result + 1] << 8; }
+    static void next(Effects& out, Ram ram, int length) { const int to = memory::word(ram, position) + length; out.writes.push_back({position, std::uint8_t(to)}); out.writes.push_back({position + 1, std::uint8_t(to >> 8)}); }
+    void push(Effects& out, int value) const {
+        const auto used = ram[work(0x2092)];
+        out.writes.push_back({work(0x2100) + used, std::uint8_t(value)}); out.writes.push_back({work(0x2100) + used + 1u, std::uint8_t(value >> 8)}); out.writes.push_back({work(0x2092), std::uint8_t(used + 2)});
+    }
+    bool valid() const { return ram[thread] < most_tasks && at >= 0x8000 && at < 0xBFF8 && ram[work(0x2092)] < 0xF0; }
+};
+inline std::optional<Effects> done(Effects out, Ram ram, int length) { Script::next(out, ram, length); return out; }
+
+// Someone comes on, played by the newcomer the script has described.
+inline std::optional<Effects> enter(Ram ram, Registers, const Tuning&) {
+    Loaded stage(ram); const auto habit = ram[new_habit];
+    stage.newcomer.habit = habit & 0xBF;
+    if (!stage.enter(ram[acting_as], {0x6D, 0x6DDC})) return std::nullopt;
+    const int task = stage.cast[ram[acting_as]];
+    if (habit & 0x40) stage.figures[stage.tasks[task].figure].flags &= std::uint8_t(~figure_flag::masked);
+    auto out = changes(stage);
+    out.writes.push_back({new_habit, std::uint8_t(habit & 0xBF)}); out.writes.push_back({latest_task, std::uint8_t(task)});
+    return done(std::move(out), ram, 1);
+}
+inline std::optional<Effects> leave(Ram ram, Registers, const Tuning&) {
+    Loaded stage(ram); const auto who = ram[acting_as]; const auto task = who < stage.cast.size() ? stage.cast[who] : no_one;
+    if (!stage.leave(who)) return std::nullopt;
+    auto out = changes(stage);
+    if (!(task & 0x80)) out.writes.push_back({latest_task, task});
+    return done(std::move(out), ram, 1);
+}
+inline std::optional<Effects> join_party(Ram ram, Registers, const Tuning&) {
+    Loaded stage(ram); const auto place = stage.join_party({0x6D, 0x6DB6});
+    if (!place) return std::nullopt;
+    auto out = changes(stage);
+    if (*place != no_one) { out.writes.push_back({work(0x2FEE), std::uint8_t(*place)}); out.writes.push_back({latest_task, stage.party[*place]}); }
+    return done(std::move(out), ram, 1);
+}
+inline std::optional<Effects> leave_party(Ram ram, Registers, const Tuning&) {
+    Loaded stage(ram); std::uint8_t last = no_one;
+    for (const auto task : stage.party) if (!(task & 0x80)) last = task;
+    if (!stage.leave_party()) return std::nullopt;
+    auto out = changes(stage);
+    if (last != no_one) out.writes.push_back({latest_task, last});
+    return done(std::move(out), ram, 1);
+}
+
+inline std::optional<Effects> face(Ram ram, Registers, const Tuning&) {
+    const Script script(ram); Loaded stage(ram);
+    const auto task = stage.person(script.operand(1), ram[acting_as]); const auto way = script.operand(2);
+    if (!script.valid() || !task || stage.tasks[*task].figure >= most_figures) return std::nullopt;
+    auto& t = stage.tasks[*task];
+    if (*task == stage.party[0]) stage.facing = way;
+    t.patience = std::uint8_t(way << 5 | (t.patience & 31));
+    if (t.habit != 0x15) stage.turn(t, way);
+    return done(changes(stage), ram, 3);
+}
+
+// Pictures of someone who is here already. Loading new ones is left to the original.
+inline std::optional<Effects> borrow_pictures(Ram ram, Registers, const Tuning&) {
+    const Script script(ram); const auto number = script.operand();
+    if (!script.valid()) return std::nullopt;
+    int set = 0;
+    if (number != 0xFF) { for (set = 15; set >= 0 && ram[work(0x2BD8) + set] != number; --set) {} }
+    else for (; set < 16 && !(ram[work(0x2BD8) + set] & 0x80); ++set) {}
+    if (number == 0xFF || set < 0 || set > 15) return std::nullopt;
+    Effects out;
+    const auto put = [&](int at, int value) { out.writes.push_back({work(std::uint32_t(at)), std::uint8_t(value)}); };
+    put(0x2BEC, set); put(0x2BC8 + set, ram[work(0x2BC8) + set] + 1);
+    // Someone ordinary, unless the next commands say otherwise.
+    put(0x2FE7, 0x80); put(0x3230, 0x21); put(0x3237, 0x10); put(0x3236, 0); put(0x3235, 0x20); put(0x3239, 4); put(0x3240, 12);
+    return done(std::move(out), ram, 2);
+}
+
+// Another block of 2 x 2 tiles on the map, such as an opened chest.
+inline std::optional<Effects> change_map(Ram ram, Registers in, const Tuning&) {
+    const auto place = [&](std::uint32_t at) { return std::uint8_t(memory::word(ram, at) >> 1); };
+    const auto x = place(memory::own_tile_x), y = place(memory::own_tile_y); const int count = ram[work(0x205D)];
+    if (count > 31 || (memory::word(ram, memory::own_tile_x) | memory::word(ram, memory::own_tile_y)) & 0x8000) return std::nullopt;
+    int slot = count - 1;
+    while (slot >= 0 && (ram[work(0x2F5D) + slot] != x || ram[work(0x2F7D) + slot] != y)) --slot;
+    Effects out; std::vector<std::uint8_t> changed;
+    const auto put = [&](std::uint32_t at, int value) { out.writes.push_back({at, std::uint8_t(value)}); };
+    if (slot < 0) { slot = count; put(work(0x205D), count + 1); put(work(0x2F5D) + slot, x); put(work(0x2F7D) + slot, y); }
+    put(work(0x2F9D) + slot, in.x); put(work(0x2FBD) + slot, in.a);
+    if (!(ram[picture_modes] & 0x80)) return out;
+    // On the part that is unpacked? Then once more with the change.
+    const auto near = [&](std::uint32_t at, std::uint32_t camera) { const int far = std::int16_t(memory::word(ram, at) - memory::word(ram, camera)); return far >= -16 && far < 48; };
+    if (!near(memory::own_tile_x, memory::camera_x) || !near(memory::own_tile_y, memory::camera_y)) return out;
+    const auto list = [](int column, int i) { return in_code(0x69, std::uint32_t(column + i)); };
+    const auto square = [](int column, int row) { return (row & 3) * 4 + (column & 3); };
+    std::array<std::uint8_t, 16> xs, ys;
+    for (int i = 0; i < 16; ++i) { xs[i] = ram[list(0x620B, i)]; ys[i] = ram[list(0x621B, i)]; }
+    const auto column = std::uint8_t(memory::word(ram, memory::own_tile_x) >> 4), row = std::uint8_t(memory::word(ram, memory::own_tile_y) >> 4);
+    xs[square(column, row)] = column | 0x80; ys[square(column, row)] = row;
+    auto map = map_in_memory([&](std::uint32_t at) { return ram[at & 0x1FFFFF]; });
+    const MapPatch patch{x, y, std::uint16_t(in.x | (in.a & 1) << 8)};
+    if (slot < int(map.patches.size())) map.patches[slot] = patch; else map.patches.push_back(patch);
+    const auto bank = std::uint32_t(ram[work(0x2042)]) << 13; int turn = ram[in_code(0x69, 0x622B)];
+    if (turn > 15) return std::nullopt;
+    for (int found = 1; found;) {
+        found = 0;
+        for (int i = 0; i < 16 && !found; ++i) {
+            turn = (turn + 1) & 15;
+            if (!(xs[turn] & 0x80)) continue;
+            found = 1; xs[turn] &= 0x7F;
+            const auto tiles = unpack_square(map, xs[turn], ys[turn]);
+            const auto start = bank | (turn >> 2) << 10 | (turn & 3) << 4;
+            for (int t = 0; t < 256; ++t) { const auto at = start + (t >> 4) * 64u + (t & 15); put(at, tiles[t].number); put(at | 0x1000, tiles[t].look); }
+        }
+    }
+    put(in_code(0x69, 0x622B), turn);
+    for (int i = 0; i < 16; ++i) { put(list(0x620B, i), xs[i]); put(list(0x621B, i), ys[i]); }
+    return out;
+}
+
+// Starts the change to another area; the next command waits for nothing.
+inline std::optional<Effects> change_area(Ram ram, Registers, const Tuning&) {
+    Loaded stage(ram); const auto task = stage.start_task(0x20, {0x69, 0x668D});
+    if (!task) return std::nullopt;
+    auto out = changes(stage);
+    out.writes.push_back({latest_task, std::uint8_t(*task)}); out.writes.push_back({work(0x263D), 0}); out.writes.push_back({windows, std::uint8_t(ram[windows] | 0x10)});
+    return done(std::move(out), ram, 1);
+}
+
+// Moves the picture at once.
+inline std::optional<Effects> nudge_camera(Ram ram, Registers, const Tuning&) {
+    const Script script(ram); Loaded stage(ram); const int way = script.operand(1) >> 1, pixels = script.operand(2);
+    if (!script.valid() || way > 3 || !pixels || pixels > 0x7F) return std::nullopt;
+    const auto go = ways[way * 2];
+    stage.shift_figures(-go.x * pixels, -go.y * pixels);
+    auto& c = stage.camera;
+    if (go.x) { c.scroll_x = (c.scroll_x + go.x * pixels) & 0xFFFF; c.fine_x = c.scroll_x & 7; } else { c.scroll_y = std::uint8_t(c.scroll_y + go.y * pixels); c.fine_y = c.scroll_y & 7; }
+    auto out = changes(stage);
+    if (go.y) { const int before = memory::word(ram, work(0x2210)); out.writes.push_back({work(0x2211), std::uint8_t((before + go.y * pixels) >> 8)}); }
+    return done(std::move(out), ram, 3);
+}
+
+// All colours of the picture as in a photographic negative, and back.
+inline std::optional<Effects> negative(Ram ram, Registers, const Tuning&) {
+    Effects out;
+    for (std::uint32_t i = 0; i < 0x400; ++i) out.writes.push_back({work(0x3600 + i), std::uint8_t(ram[work(0x3600 + i)] ^ (i & 1 ? 1 : 0xFF))});
+    out.writes.push_back({colours_changed, 2}); out.writes.push_back({fades_running, std::uint8_t(ram[fades_running] ^ 0x80)});
+    return done(std::move(out), ram, 1);
+}
+
+// One step of a fade: colours at $F000 -> what is shown.
+inline std::optional<Effects> fade_with(Ram ram, Registers in, int table) {
+    if (in.x >= most_tasks || ram[now] != in.x) return std::nullopt;
+    Loaded stage(ram); const ColourFade fade(stage.tasks[in.x]);
+    if (fade.level > 7) return std::nullopt;
+    const auto row = ram.subspan(in_code(0x69, std::uint32_t(table)) + fade.level * 8u, 8);
+    Effects out;
+    for (std::uint32_t palette = 0; palette < 32; ++palette) if (fade.palettes[palette / 8] >> palette % 8 & 1)
+        for (std::uint32_t i = palette * 32; i < palette * 32 + 32; i += 2) {
+            const auto colour = faded(std::uint16_t(memory::word(ram, stats(0xF000 + i))), row);
+            out.writes.push_back({work(0x3600 + i), std::uint8_t(colour)}); out.writes.push_back({work(0x3601 + i), std::uint8_t(colour >> 8)});
+        }
+    return out;
+}
+
+inline std::optional<Effects> fade_colours(Ram ram, Registers in, const Tuning&) { return fade_with(ram, in, memory::word(ram, in_code(0x69, 0x6D58))); }
+
+// --- bags and money
+
+inline std::optional<int> bag_owner(Ram ram, int who) { for (int i = 4; i >= 0; --i) if (ram[stats(0xE80A) + i] == who) return i; return std::nullopt; }
+inline bool in_party(Ram ram, int i) { const auto type = ram[stats(0xE80A) + i]; return type && !(type & 0x80); }
+
+inline std::optional<Effects> count_room(Ram ram, Registers, const Tuning&) {
+    const Script script(ram); const auto who = ram[work(0x3280)]; int room = 0, last = 0;
+    const auto count = [&](int i) { for (int k = 0; k < bag_size; ++k) room += !ram[bags + i * bag_size + k]; last = i; };
+    if (!who) { for (int i = 4; i >= 0; --i) if (in_party(ram, i)) count(i); last = 0xFF; }
+    else if (const auto i = bag_owner(ram, who)) count(*i);
+    Effects out; script.push(out, room);
+    if (!who || bag_owner(ram, who)) out.writes.push_back({work(0x3225), std::uint8_t(who ? last : 0)});
+    return done(std::move(out), ram, 1);
+}
+// Puts an item into the first free place (`wanted` 0), or looks for one.
+template <bool give> std::optional<Effects> item(Ram ram, Registers, const Tuning&) {
+    const Script script(ram); const auto who = ram[work(0x3280)], thing = ram[work(0x327D)], wanted = give ? std::uint8_t(0) : thing;
+    Effects out; int answer = 0, asked = -1;
+    for (int i = 0; i < 5 && !answer; ++i) {
+        if (who ? bag_owner(ram, who) != i : false) continue;
+        if (!who) asked = i;
+        if (!who && !in_party(ram, i)) continue;
+        asked = i;
+        for (int k = 0; k < bag_size; ++k) if (ram[bags + i * bag_size + k] == wanted) {
+            if (give) out.writes.push_back({std::uint32_t(bags + i * bag_size + k), thing});
+            out.writes.push_back({work(0x3281), std::uint8_t(i * bag_size + k)}); answer = ram[stats(0xE80A) + i]; break;
+        }
+    }
+    if (asked >= 0) out.writes.push_back({work(0x3225), std::uint8_t(asked)});
+    script.push(out, answer);
+    return done(std::move(out), ram, 1);
+}
+inline int three_bytes(Ram ram, std::uint32_t at) { return ram[at] | ram[at + 1] << 8 | ram[at + 2] << 16; }
+template <int sign> std::optional<Effects> change_money(Ram ram, Registers, const Tuning&) {
+    const int gold = std::clamp(three_bytes(ram, money) + sign * three_bytes(ram, amount), 0, 0xFFFFFF);
+    Effects out; for (int i = 0; i < 3; ++i) out.writes.push_back({money + i, std::uint8_t(gold >> 8 * i)});
+    out.go_on = sign < 0 ? 0x6E21 : 0x6E59;                      // the original shows it, should the amount be on the screen
+    return out;
+}
+inline std::optional<Effects> enough_money(Ram ram, Registers, const Tuning&) {
+    const Script script(ram); Effects out; script.push(out, three_bytes(ram, money) >= three_bytes(ram, amount));
+    return done(std::move(out), ram, 1);
+}
+// The chest things are left in.
+inline std::optional<Effects> chest_room(Ram ram, Registers, const Tuning&) {
+    const Script script(ram); Effects out; script.push(out, int(std::count(ram.begin() + chest, ram.begin() + chest + 64, 0)));
+    return done(std::move(out), ram, 1);
+}
+inline std::optional<Effects> chest_put(Ram ram, Registers, const Tuning&) {
+    const Script script(ram); Effects out; const int place = int(std::find(ram.begin() + chest, ram.begin() + chest + 64, 0) - (ram.begin() + chest)), told = place < 64 ? place : 0xFF;
+    if (place < 64) out.writes.push_back({chest + place, ram[work(0x327D)]});
+    out.writes.push_back({work(0x3281), std::uint8_t(told)}); script.push(out, told);
+    return done(std::move(out), ram, 1);
+}
+inline std::optional<Effects> chest_take(Ram ram, Registers, const Tuning&) {
+    Effects out; const int place = ram[work(0x3281)];
+    if (place > 63) return std::nullopt;
+    for (int i = place; i < 63; ++i) out.writes.push_back({std::uint32_t(chest + i), ram[chest + i + 1]});
+    out.writes.push_back({chest + 63, 0});
+    return done(std::move(out), ram, 1);
+}
+
+// "Close the window" when there is none.
+inline std::optional<Effects> nothing_to_close(Ram ram, Registers, const Tuning&) {
+    const Script script(ram); const auto how = script.operand();
+    if (!script.valid() || ram[open_windows]) return std::nullopt;
+    Effects out;
+    if (how == 1 || (how == 2 && ram[windows] & 8)) out.writes.push_back({quiet, std::uint8_t(ram[quiet] | 0x40)});
+    return done(std::move(out), ram, 2);
+}
+
+// "Speak": with voices switched off there is nothing to do. "Load the music of this area": it may be loaded already.
+inline std::optional<Effects> stay_silent(Ram ram, Registers, const Tuning&) {
+    if (ram[options] & 1) return std::nullopt;
+    Effects out; out.writes.push_back({modes, std::uint8_t(ram[modes] | 0x80)});
+    return done(std::move(out), ram, 5);
+}
+inline std::optional<Effects> music_is_loaded(Ram ram, Registers, const Tuning&) {
+    if (ram[work(0x2643)] != ram[work(0x2642)]) return std::nullopt;
+    return done({}, ram, 1);
+}
+
+// --- parts of other routines
+
+inline std::optional<Effects> add_figure(Ram ram, Registers in, const Tuning&) {
+    Loaded stage(ram); const auto figure = stage.add_figure(in.a);
+    if (!figure || !in.a || in.a == 0xFF) return std::nullopt;
+    auto out = changes(stage); out.a = std::uint8_t(*figure); out.carry = false; return out;
+}
+inline std::optional<Effects> remove_figure(Ram ram, Registers in, const Tuning&) {
+    Loaded stage(ram); if (!stage.remove_figure(in.a)) return std::nullopt;
+    return changes(stage);
+}
+inline std::optional<Effects> sort_figures(Ram ram, Registers, const Tuning&) { Loaded stage(ram); stage.sort_figures(); return changes(stage); }
+inline std::optional<Effects> old_masks(Ram ram, Registers, const Tuning&) { Loaded stage(ram); if (!stage.forget_old_masks()) return std::nullopt; return changes(stage); }
+inline std::optional<Effects> end_task(Ram ram, Registers in, const Tuning&) {
+    if (in.x >= most_tasks) return std::nullopt;
+    Loaded stage(ram); if (!stage.tasks[in.x].priority) return std::nullopt;
+    stage.end_task(in.x);
+    auto out = changes(stage); out.writes.push_back({latest_task, in.x}); out.carry = false; return out;
+}
+inline std::optional<Effects> reserve_tiles(Ram ram, Registers in, const Tuning&) {
+    Loaded stage(ram); const auto from = in.a && in.a < 0x70 ? stage.tiles.take(in.a, 0x10, ram[windows] & 2) : std::nullopt;
+    if (!from) return std::nullopt;
+    auto out = changes(stage); out.writes.push_back({windows, std::uint8_t(ram[windows] & 0xFD)}); out.a = std::uint8_t(*from); out.carry = false; return out;
+}
+inline std::optional<Effects> release_tiles(Ram ram, Registers in, const Tuning&) {
+    Loaded stage(ram); if (in.a && !stage.tiles.give_back(in.a)) return std::nullopt;
+    auto out = changes(stage); out.carry = false; return out;
+}
+
+} // namespace directions
+
+// ---------------------------------------------------------------- routines that wait or draw
+
+namespace directions {
+
+inline std::span<std::uint8_t> game(Machine& m) { return {m.bus.bytes->data(), m.bus.bytes->size()}; }
+inline void keep(Machine& m, Loaded& stage) { auto ram = game(m); std::vector<Effects::Write> all; stage.changes([&](std::uint32_t at, std::uint8_t v) { all.push_back({at, v}); }); for (const auto& w : all) ram[w.address] = w.value; }
+
+// Ends this turn; the task goes on at `address` in its next one.
+inline bool wait(Machine& m, Loaded& stage, int address, unsigned cycles, int frames = 0) {
+    stage.yield(std::uint16_t(address), frames); keep(m, stage); m.go_back(); m.spend(cycles);
+    return true;
+}
+inline bool my_turn(Machine& m) { const auto ram = game(m); return ram[now] < most_tasks && m.cpu.mpr[1] == 0xF8 && m.cpu.mpr[2] == 0x68 && m.cpu.mpr[7] == 0x87; }
+
+// A script command that waits puts the script's place and the return address
+// into the task, since the stack is shared by all tasks.
+inline bool set_script_aside(Machine& m, Loaded& stage) {
+    const auto ram = game(m);
+    if (ram[thread] != stage.now || m.cpu.x > 0xFE) return false;
+    auto& t = stage.me();
+    t.go_back.low = pce::pop(m.bus, m.cpu); t.go_back.high = pce::pop(m.bus, m.cpu);
+    t.pose = ram[position]; t.patience = ram[position + 1]; t.timer = m.cpu.mpr[4]; t.patience_so_far = ram[acting_as];
+    return true;
+}
+inline bool script_goes_on(Machine& m, Loaded& stage, int length, unsigned cycles) {
+    const auto t = stage.me(); keep(m, stage);
+    auto ram = game(m); const int to = (t.pose | t.patience << 8) + length;
+    ram[thread] = stage.now; ram[position] = std::uint8_t(to); ram[position + 1] = std::uint8_t(to >> 8); ram[acting_as] = t.patience_so_far;
+    m.cpu.mpr[4] = t.timer; m.cpu.mpr[5] = std::uint8_t(t.timer + 1);
+    m.cpu.pc = std::uint16_t(t.go_back + 1); m.spend(cycles);
+    return true;
+}
+inline bool script_ready(Machine& m) { const auto ram = game(m); return my_turn(m) && ram[thread] == ram[now] && Script(ram).valid(); }
+
+// --- pauses
+
+inline bool pause(Machine m) {
+    if (!script_ready(m)) return false;
+    const auto ram = game(m); const Script script(ram); Loaded stage(ram);
+    const auto frames = script.operand(1), times = script.operand(2);
+    if (!set_script_aside(m, stage)) return false;
+    if (frames & 0x80 && !(ram[options] & 1)) return script_goes_on(m, stage, 3, 200);       // only with slow text
+    Pause p(stage.me()); p.frames = frames & 0x7F; p.times = times;
+    return wait(m, stage, 0x6F24, 250, p.frames);
+}
+inline bool pause_more(Machine m) {
+    if (!my_turn(m)) return false;
+    Loaded stage(game(m)); Pause p(stage.me());
+    return --p.times ? wait(m, stage, 0x6F24, 60, p.frames) : script_goes_on(m, stage, 3, 150);
+}
+
+// --- people walking for a script
+
+// Gives whoever is meant the next step once the last one is done.
+inline bool errand(Machine& m, Loaded& stage, unsigned cycles) {
+    Errand e(stage.me());
+    if (e.who >= most_tasks) return false;
+    auto& walker = stage.tasks[e.who]; const auto speed = game(m)[errand_speed];
+    if (walker.way & 0x80) {
+        if (e.steps) { walker.way = e.way; walker.speed = speed; --e.steps; }
+        else { walker.speed = e.old_speed; return script_goes_on(m, stage, e.length, cycles + 100); }
+    }
+    return !(walker.way & 0x80) && wait(m, stage, 0x6FC8, cycles);
+}
+inline bool walk_on(Machine m) { if (!my_turn(m)) return false; Loaded stage(game(m)); return errand(m, stage, 80); }
+
+enum class Walk { steps, steps_at_speed, until };
+template <Walk kind> bool walk(Machine m) {
+    if (!script_ready(m)) return false;
+    auto ram = game(m); const Script script(ram); Loaded stage(ram);
+    const auto who = stage.person(script.operand(1), ram[acting_as]);
+    if (!who || script.operand(2) > 7 || ram[acting_as] >= stage.cast.size() || *who == stage.now) return false;
+    auto& walker = stage.tasks[*who]; const int way = script.operand(2), before = walker.speed;
+    int steps = script.operand(3), speed = 0x18;
+    if (kind == Walk::steps_at_speed) speed = std::min(0x18 * ram[work(0x3283)] >> 4, 0xFF);
+    if (kind == Walk::until) steps = steps_to(way, walker.x, walker.y, script.operand(3) | script.operand(4) << 8);
+    if (!set_script_aside(m, stage)) return false;
+    ram[errand_speed] = std::uint8_t(speed);
+    Errand e(stage.me()); e.who = std::uint8_t(*who); e.way = std::uint8_t(way | way_order::scripted); e.steps = std::uint8_t(steps); e.old_speed = std::uint8_t(before); e.length = kind == Walk::until ? 5 : 4;
+    return errand(m, stage, 400);
+}
+
+// --- waiting for speech to end
+
+inline bool wait_for_voice(Machine m) {
+    if (!script_ready(m)) return false;
+    auto ram = game(m); Loaded stage(ram);
+    if (!set_script_aside(m, stage)) return false;
+    ram[in_code(0x6E, 0x72DF)] = 0;
+    return wait(m, stage, 0x72DA, 200);
+}
+inline bool voice_over(Machine m) {
+    if (!my_turn(m)) return false;
+    auto ram = game(m); Loaded stage(ram);
+    if (ram[in_code(0x6E, 0x72DB)]) return wait(m, stage, 0x72DA, 40);
+    if (!ram[in_code(0x6E, 0x72DF)]) ram[modes] &= 0x7F;
+    return script_goes_on(m, stage, 1, 150);
+}
+
+// --- the picture
+
+// Draws a row or column of map tiles beside what was visible so far.
+inline void draw_edge(Machine& m, bool column, int number) {
+    const auto ram = game(m); const Surroundings map(ram);
+    const int left = memory::word(ram, memory::camera_x), top = memory::word(ram, memory::camera_y);
+    const int first_number = memory::word(ram, work(0x2054)) & 0xFF, first_look = ram[work(0x2055)];
+    const int count = column ? 32 : 34;
+    for (int i = 0; i < count; ++i) {
+        const int x = column ? number : i - 1, y = column ? i - 1 : number;
+        const int tile = map.tile(left + x, top + y, false) + first_number, look = (map.tile(left + x, top + y, true) & ram[in_code(0x69, 0x63B1)]) | ram[in_code(0x69, 0x63B3)];
+        Picture::begin_drawing(m, background_cell(ram, x, y));
+        m.video_word((tile & 0xFF) | ((look + first_look + (tile >> 8)) & 0xFF) << 8);
+    }
+}
+inline bool edges_ready(Machine& m) { const auto ram = game(m); return !ram[in_code(0x69, 0x6398)]; }      // no debug view
+// Squares of the map that come near are put on the list for the unpacker.
+inline void order_squares(Machine& m, bool column, int beside) {
+    auto ram = game(m); const int left = memory::word(ram, memory::camera_x), top = memory::word(ram, memory::camera_y);
+    int x = std::uint16_t(left + (column ? beside : -8)) >> 4, y = std::uint16_t(top + (column ? -8 : beside)) >> 4;
+    for (int i = 0; i < 4; ++i, ++(column ? y : x)) {
+        const auto slot = std::uint32_t((y & 3) * 4 + (x & 3));
+        ram[in_code(0x69, 0x620B) + slot] = std::uint8_t(x | 0x80); ram[in_code(0x69, 0x621B) + slot] = std::uint8_t(y);
+    }
+}
+
+// Moves the camera one way and draws what comes into view.
+inline void scroll(Machine& m, Loaded& stage, int way, int pixels) {
+    if (!pixels) return;
+    const bool level = way == 0 || way == 4, ahead = way < 4;
+    const bool crossed = way == 0 ? stage.scroll_right(pixels) : way == 2 ? stage.scroll_down(pixels) : way == 4 ? stage.scroll_left(pixels) : stage.scroll_up(pixels);
+    if (!crossed) return;
+    keep(m, stage);
+    if (((level ? stage.camera.x : stage.camera.y) & 15) == (ahead ? 8 : 7)) order_squares(m, level, ahead ? 0x30 : -16);
+    draw_edge(m, level, ahead ? (level ? 0x20 : 0x1E) : -1);
+}
+// A diagonal is two straight moves; the original starts with the one that isn't level, except towards up and right.
+inline void scroll_with(Machine& m, Loaded& stage, int way, const Figure* followed, int pixels) {
+    constexpr int parts[8][2] = {{0, -1}, {2, 0}, {2, -1}, {4, 2}, {4, -1}, {6, 4}, {6, -1}, {0, 6}}, by_script[8][2] = {{0, -1}, {0, 2}, {2, -1}, {4, 2}, {4, -1}, {4, 6}, {6, -1}, {0, 6}};
+    for (const int part : followed ? parts[way & 7] : by_script[way & 7]) if (part >= 0)
+        scroll(m, stage, part, followed ? Scene::too_far((part & 2 ? followed->y : followed->x).signed_value(), part < 4) : pixels);
+}
+
+inline bool turn_camera(Machine m) {                             // a script moves the camera; its own task does the work
+    if (!script_ready(m)) return false;
+    const auto ram = game(m); const Script script(ram); Loaded stage(ram); const auto way = script.operand(1), steps = script.operand(2);
+    const auto task = stage.start_task(stage.me().priority, {0x6D, 0x61EC});
+    if (!task || way > 7 || !set_script_aside(m, stage)) return false;
+    auto& t = stage.tasks[*task]; t.speed = 0x18; t.way = way; t.stride_so_far = steps; t.asked_by = stage.now; stage.me().answer = 0;
+    game(m)[latest_task] = std::uint8_t(*task);
+    return wait(m, stage, 0x717A, 600);
+}
+template <int again, int length> bool wait_for_answer(Machine m) {
+    if (!my_turn(m)) return false;
+    Loaded stage(game(m));
+    return stage.me().answer ? script_goes_on(m, stage, length, 150) : wait(m, stage, again, 40);
+}
+
+inline int pixels_now(Machine& m, Task& t) {
+    auto ram = game(m); Motion motion{t.speed, t.rest, t.pixels_left};
+    const int pixels = advance(motion, t.way & 1, ram[modes] & 1, ram[in_code(0x6D, 0x6458)]);
+    t.rest = motion.rest; t.pixels_left = motion.pixels_left; ram[memory::pixels_moved] = std::uint8_t(pixels);
+    return pixels;
+}
+template <bool start> bool camera_moves(Machine m) {
+    if (!my_turn(m) || !edges_ready(m)) return false;
+    Loaded stage(game(m)); auto& t = stage.me();
+    if (start) { t.rest = 0; t.pixels_left = 8; }
+    for (int guard = 0; guard < 256; ++guard) {
+        if (const int pixels = pixels_now(m, t)) scroll_with(m, stage, t.way, nullptr, pixels);
+        if (t.pixels_left) return wait(m, stage, 0x61F9, 700);
+        if (!--t.stride_so_far) break;                           // here: how many tiles are left
+        t.pixels_left = 8;
+    }
+    if (t.asked_by < most_tasks) stage.tasks[t.asked_by].answer = 1;
+    stage.end_task(stage.now); keep(m, stage); game(m)[latest_task] = stage.now;
+    m.go_back(); m.spend(700);
+    return true;
+}
+
+// --- fades
+
+inline bool fade_step(Machine m) {
+    if (!my_turn(m)) return false;
+    auto ram = game(m); if (ram[now] >= most_tasks) return false;
+    const int table = ram[work(0x2836) + ram[now]] ? 0x6DED : 0x6DAD;               // towards white or black
+    const auto colours = fade_with(ram, {0, ram[now], 0}, table);
+    if (!colours) return false;
+    for (const std::uint32_t at : {0x6D58, 0x6D6B, 0x6D78}) { ram[in_code(0x69, at)] = std::uint8_t(table); ram[in_code(0x69, at + 1)] = std::uint8_t(table >> 8); }
+    for (const auto& w : colours->writes) ram[w.address] = w.value;
+    ram[colours_changed] = 2;
+    if (ram[pauses] & 0x80) { ram[pauses] &= 0x7F; ram[picture_modes] |= 0xC0; }
+    Loaded stage(ram); ColourFade fade(stage.me());
+    if (fade.advance()) return wait(m, stage, 0x6CA8, 9000, fade.frames);
+    --ram[fades_running]; stage.end_task(stage.now); keep(m, stage); ram[latest_task] = stage.now;
+    m.go_back(); m.spend(9000);
+    return true;
+}
+
+// ---------------------------------------------------------------- walking
+
+// Arrived: the place follows from where the figure stands on the screen.
+inline void land(Machine& m, Loaded& stage, Task& t) {
+    const auto [x, y] = stage.tile_of(t); auto ram = game(m);
+    t.x = stage.camera.x + x; t.y = stage.camera.y + y;
+    ram[memory::own_tile_x] = t.x.low; ram[memory::own_tile_x + 1] = t.x.high; ram[memory::own_tile_y] = t.y.low; ram[memory::own_tile_y + 1] = t.y.high;
+}
+// Eight pixels, in as many turns as the speed needs. True when done.
+inline bool step_goes_on(Machine& m, Loaded& stage) {
+    auto& t = stage.me();
+    if (const int pixels = pixels_now(m, t)) { stage.move(t, t.way, pixels); stage.animate(t, pixels); }
+    if (t.pixels_left) return false;
+    land(m, stage, t);
+    return true;
+}
+inline bool set_off(Machine& m, Loaded& stage) {
+    auto& t = stage.me(); Picture picture(m);
+    stage.step_ahead(t);
+    if (!stage.cover(t, t.way & 7, picture)) return false;
+    stage.turn(t, t.way); t.pixels_left = 8;
+    return true;
+}
+inline bool walker_valid(Loaded& stage) { return stage.me().figure < most_figures; }
+
+template <bool only_way> bool start_step(Machine m) {
+    if (!my_turn(m)) return false;
+    Loaded stage(game(m)); auto& t = stage.me();
+    if (!walker_valid(stage)) return false;
+    t.way = only_way ? m.cpu.a & 7 : m.cpu.a;
+    if (!set_off(m, stage)) return false;
+    const auto low = m.get(0x2100 | std::uint8_t(m.cpu.sp + 1)), high = m.get(0x2100 | std::uint8_t(m.cpu.sp + 2));
+    t.go_back.low = low; t.go_back.high = high;
+    if (step_goes_on(m, stage)) { keep(m, stage); m.go_back(); m.spend(3000); return true; }
+    m.cpu.sp = std::uint8_t(m.cpu.sp + 2);
+    return wait(m, stage, 0x6731, 3000);
+}
+inline bool next_step_frame(Machine m) {
+    if (!my_turn(m)) return false;
+    Loaded stage(game(m));
+    if (!walker_valid(stage)) return false;
+    if (!step_goes_on(m, stage)) return wait(m, stage, 0x6731, 500);
+    keep(m, stage); m.cpu.pc = std::uint16_t(stage.me().go_back + 1); m.spend(600);
+    return true;
+}
+
+// --- everybody but the party
+
+inline bool idle(Machine m) {
+    if (!my_turn(m)) return false;
+    auto ram = game(m);
+    if (ram[pauses] & 1 || ram[map_marks] & 0x10 || ram[windows] & 0x10) { m.go_back(); m.spend(30); return true; }
+    Loaded stage(ram); auto& t = stage.me();
+    if (!walker_valid(stage)) return false;
+    const Surroundings ground(ram); Random random{ram[memory::random_low], ram[memory::random_high], ram[memory::random_entropy]};
+    std::uint8_t manner = ram[stage_memory::manner]; Passerby me(stage, t, ground, random, manner);
+    const auto remember = [&] { ram[memory::random_low] = random.low; ram[memory::random_high] = random.high; ram[stage_memory::manner] = manner; };
+    if (t.way & 0x80 && (t.habit == 0x11 || !(ram[modes] & 1)) && !me.act()) return false;
+    if (t.way & 0x80) {
+        if (t.habit & 0x80) { t.pixels_left = 8; stage.animate(t, pixels_now(m, t)); t.pixels_left = 0; }                 // marks time
+        if (!((ram[work(0x2639)] - stage.now) & 3)) { Picture picture(m); if (!stage.cover(t, 8, picture)) return false; }
+        keep(m, stage); remember(); m.go_back(); m.spend(900);
+        return true;
+    }
+    if (t.way & way_order::react) { keep(m, stage); remember(); m.cpu.pc = 0x6E29; m.spend(900); return true; }        // a script of theirs
+    if (!(t.way & way_order::scripted)) {
+        if (!t.width || !t.height || t.width > 8 || t.height > 8) return false;
+        int way = t.way & 7; bool free = me.free(way);
+        ram[memory::asked_way] = std::uint8_t(way);
+        if (!free) {
+            stage.turn(t, t.way); const auto another = me.other_way();
+            if (!another) return false;
+            if (*another) { way = t.way & 7; free = me.free(way); ram[memory::asked_way] = std::uint8_t(way); }
+        }
+        if (!free) { remember(); t.way = waiting; return wait(m, stage, 0x6DF4, 2500); }
+    }
+    t.way &= 7;
+    if (!set_off(m, stage)) return false;
+    remember();
+    t.go_back = 0x6EC7;
+    if (!step_goes_on(m, stage)) return wait(m, stage, 0x6731, 3500);
+    t.way = waiting;
+    return wait(m, stage, 0x6DF4, 3500);
+}
+inline bool idle_again(Machine m) { if (!my_turn(m)) return false; Loaded stage(game(m)); stage.me().way = waiting; return wait(m, stage, 0x6DF4, 60); }
+
+inline bool come_on(Machine m) {
+    if (!my_turn(m)) return false;
+    auto ram = game(m); Loaded stage(ram); auto& t = stage.me();
+    if (!walker_valid(stage) || stage.crowd_size > 23) return false;
+    const Surroundings ground(ram); Random random{ram[memory::random_low], ram[memory::random_high], ram[memory::random_entropy]};
+    std::uint8_t manner = 0; Passerby(stage, t, ground, random, manner).arrive();
+    stage.crowd[stage.crowd_size++] = stage.now;
+    Picture picture(m); if (!stage.cover(t, 8, picture)) return false;
+    ram[memory::random_low] = random.low; ram[memory::random_high] = random.high;
+    return wait(m, stage, 0x6DEA, 3000);
+}
+
+// --- the party
+
+inline void note_place(std::span<std::uint8_t> ram, const Task& t) {      // the leader's, for the figures on the main menu
+    ram[in_code(0x6D, 0x75BA)] = t.x.low; ram[in_code(0x6D, 0x75C1)] = t.x.high; ram[in_code(0x6D, 0x759E)] = t.y.low; ram[in_code(0x6D, 0x75A5)] = t.y.high;
+}
+inline bool leader_waits(Machine& m, Loaded& stage, unsigned cycles) { auto& t = stage.me(); t.way = waiting; t.speed = stage.leader_speed; return wait(m, stage, 0x6838, cycles); }
+
+inline bool leader_step_goes_on(Machine& m, Loaded& stage, unsigned cycles) {
+    auto& t = stage.me(); auto ram = game(m);
+    if (const int pixels = pixels_now(m, t)) {
+        stage.move(t, t.way, pixels);
+        const Figure figure = stage.figures[t.figure];
+        scroll_with(m, stage, t.way, &figure, 0);
+        stage.animate(t, pixels);
+    }
+    if (t.pixels_left) return wait(m, stage, 0x6897, cycles);
+    land(m, stage, t);
+    stage.leader_x = t.x; stage.leader_y = t.y;
+    ram[on_map_x] = std::uint8_t((t.x & 0x1FF) >> 3); ram[on_map_y] = std::uint8_t((t.y & 0x1FF) >> 3);
+    if (!(ram[modes] & 1) && ram[memory::switches] & 2) { keep(m, stage); m.cpu.pc = 0x68E2; m.spend(cycles); return true; }     // a script for every step
+    return leader_waits(m, stage, cycles);
+}
+inline bool leader_sets_off(Machine& m, Loaded& stage) {
+    auto ram = game(m); auto& t = stage.me();
+    // The camera draws as it goes, so everything that can fail comes first.
+    Picture picture(m); stage.step_ahead(t);
+    if (!stage.cover(t, t.way & 7, picture)) return false;
+    note_place(ram, t);
+    auto trail = routines::read_trail(ram); trail.add(t.x.low, t.y.low);
+    for (const auto& w : routines::write_trail(ram, trail).writes) ram[w.address] = w.value;
+    stage.turn(t, t.way); t.pixels_left = 8;
+    return leader_step_goes_on(m, stage, 3500);
+}
+inline bool leader_ready(Machine& m) { return my_turn(m) && edges_ready(m); }
+inline bool leader_walks(Machine m) {                            // the way in A has been checked
+    if (!leader_ready(m) || m.cpu.a > 7) return false;
+    Loaded stage(game(m)); if (!walker_valid(stage)) return false;
+    stage.me().way = stage.facing = m.cpu.a;
+    return leader_sets_off(m, stage);
+}
+inline bool leader_step_frame(Machine m) { if (!leader_ready(m)) return false; Loaded stage(game(m)); return walker_valid(stage) && leader_step_goes_on(m, stage, 900); }
+inline bool leader_idle(Machine m) {
+    if (!leader_ready(m)) return false;
+    auto ram = game(m); Loaded stage(ram); auto& t = stage.me();
+    if (!walker_valid(stage)) return false;
+    if (ram[pauses] & 1) { m.go_back(); m.spend(20); return true; }
+    if (!(t.way & 0x80)) {
+        if (!(t.way & way_order::scripted)) return false;        // the pad's way: checked by the original's next lines and leader_step
+        t.way &= 7;
+        return leader_sets_off(m, stage);
+    }
+    if (ram[modes] & 1) return wait(m, stage, 0x6838, 40);
+    stage.stand(t); keep(m, stage); m.go_back(); m.spend(100);
+    return true;
+}
+inline bool party_member_idle(Machine m) {
+    if (!my_turn(m)) return false;
+    auto ram = game(m); Loaded stage(ram); auto& t = stage.me();
+    if (!walker_valid(stage)) return false;
+    bool go = !(t.way & 0x80);
+    std::optional<Effects> step;
+    if (!go) {
+        step = routines::follow_leader(ram, {0, stage.now, 0}, {});
+        if (!step) return false;
+        go = *step->carry;
+        for (const auto& w : step->writes) if (w.address == memory::task.speed + stage.now) t.speed = w.value; else if (w.address == memory::task.way + stage.now) t.way = w.value;
+        if (go && ram[waiting_scripts]) t.way |= way_order::scripted;
+    }
+    if (go) {
+        if (!set_off(m, stage)) return false;
+        t.go_back = 0x642E;
+        if (!step_goes_on(m, stage)) return wait(m, stage, 0x6731, 3500);
+        t.way = waiting; t.speed = 0x20;
+        return wait(m, stage, 0x641E, 3500);
+    }
+    stage.stand(t); keep(m, stage); m.go_back(); m.spend(400);
+    return true;
+}
+inline bool party_member_waits(Machine m) { if (!my_turn(m)) return false; Loaded stage(game(m)); auto& t = stage.me(); t.way = waiting; t.speed = 0x20; return wait(m, stage, 0x641E, 60); }
+
+// The command that puts the party where the leader is.
+inline bool leader_arrives(Machine m) {
+    if (!script_ready(m)) return false;
+    auto ram = game(m); Effects camera = *routines::place_camera(ram, {}, {});
+    const auto trail = routines::line_up_party(ram, {}, {});
+    Loaded stage(ram);
+    if (!trail || stage.party[0] >= most_tasks) return false;
+    for (const auto p : stage.party) if (!(p & 0x80) && (p >= most_tasks || stage.tasks[p].figure >= most_figures)) return false;
+    const auto written = [&](std::uint32_t at) { for (const auto& w : camera.writes) if (w.address == at) return int(w.value); return 0; };
+    stage.camera.x = written(memory::camera_x) | written(memory::camera_x + 1) << 8; stage.camera.y = written(memory::camera_y) | written(memory::camera_y + 1) << 8;
+    auto& leader = stage.tasks[stage.party[0]];
+    leader.x = stage.leader_x; leader.y = stage.leader_y;
+    stage.put_on_screen(leader); stage.figures[leader.figure].flags &= std::uint8_t(~figure_flag::absent);
+    Picture picture(m); if (!stage.cover(leader, 8, picture)) return false;
+    for (const auto p : stage.party) if (!(p & 0x80) && stage.tasks[p].habit != 0x15) stage.turn(stage.tasks[p], stage.facing);
+    for (const auto& w : trail->writes) ram[w.address] = w.value;
+    note_place(ram, leader); keep(m, stage);
+    Effects out; Script::next(out, ram, 1); for (const auto& w : out.writes) ram[w.address] = w.value;
+    m.go_back(); m.spend(5000);
+    return true;
+}
+
+} // namespace directions
+
+inline constexpr Routine direction_table[] = {
+    {"leave",            0x6E, 0x6AD7, {0xA5,0xA4,0x20,0x6F,0x48,0x2C,0x7A,0x75}, directions::leave},
+    {"enter",            0x6E, 0x6AB1, {0xAD,0x38,0x32,0x48,0xA9,0x40,0x1C,0x38}, directions::enter},
+    {"join party",       0x6E, 0x6A9F, {0x20,0x6F,0x48,0x2C,0x01,0x6D,0x4C,0x63}, directions::join_party},
+    {"leave party",      0x6E, 0x6AA8, {0x20,0x6F,0x48,0x2C,0x94,0x6D,0x4C,0x63}, directions::leave_party},
+    {"face",             0x6E, 0x6EF7, {0xB1,0x93,0x20,0x97,0x66,0xA0,0x02,0xB1}, directions::face},
+    {"borrow pictures",  0x6E, 0x6A5C, {0xB1,0x93,0x20,0xB0,0x4B,0x44,0x03,0x4C}, directions::borrow_pictures},
+    {"change map",       0x69, 0x6AE7, {0x48,0xDA,0xA5,0x4D,0x4A,0xA5,0x4C,0x6A}, directions::change_map},
+    {"change area",      0x6E, 0x6999, {0x20,0x57,0x48,0x2C,0x7F,0x66,0x4C,0x63}, directions::change_area},
+    {"nudge camera",     0x6E, 0x7444, {0xB1,0x93,0x4A,0xAA,0xC8,0xB1,0x93,0x22}, directions::nudge_camera},
+    {"negative",         0x6E, 0x7455, {0x20,0x57,0x48,0x2C,0x2D,0x6E,0xA9,0x02}, directions::negative},
+    {"fade colours",     0x69, 0x6CE3, {0xBD,0xC4,0x27,0x8D,0x75,0x6D,0x0A,0x0A}, directions::fade_colours},
+    {"count room",       0x6E, 0x6BE6, {0xAD,0x80,0x32,0xF0,0x14,0x20,0x37,0x6C}, directions::count_room},
+    {"give item",        0x6E, 0x6C42, {0xAD,0x80,0x32,0xF0,0x24,0x20,0x37,0x6C}, directions::item<true>},
+    {"find item",        0x6E, 0x6CA3, {0xAD,0x80,0x32,0xF0,0x21,0x20,0x37,0x6C}, directions::item<false>},
+    {"pay",              0x6E, 0x6E1F, {0x44,0x09,0x20,0x5D,0x48,0x2C,0xB2,0x68}, directions::change_money<-1>},
+    {"earn",             0x6E, 0x6E56, {0x20,0xEC,0x48,0x20,0x5D,0x48,0x2C,0xB2}, directions::change_money<1>},
+    {"enough money",     0x6E, 0x6E49, {0x20,0x0D,0x49,0x62,0x90,0x01,0x1A,0x20}, directions::enough_money},
+    {"chest room",       0x6E, 0x76D4, {0x20,0x63,0x48,0x2C,0x4C,0x67,0x20,0x71}, directions::chest_room},
+    {"chest put",        0x6E, 0x76E0, {0xAD,0x7D,0x32,0x20,0x63,0x48,0x2C,0x59}, directions::chest_put},
+    {"chest take",       0x6E, 0x76F2, {0xAE,0x81,0x32,0x20,0x63,0x48,0x2C,0x72}, directions::chest_take},
+    {"no window",        0x6E, 0x6B8B, {0xB1,0x93,0xF0,0x0D,0xC9,0x01,0xF0,0x07}, directions::nothing_to_close},
+    {"stay silent",      0x6E, 0x7185, {0xF7,0x81,0x0F,0x88,0x76,0x4C,0xF7,0x7E}, directions::stay_silent},
+    {"music is loaded",  0x6E, 0x72EA, {0x20,0x57,0x48,0x2C,0x84,0x67,0x4C,0x63}, directions::music_is_loaded},
+    {"add figure",       0x68, 0x5BD4, {0xDA,0x5A,0xAE,0xE8,0x2B,0xE0,0x20,0xB0}, directions::add_figure},
+    {"remove figure",    0x68, 0x5C11, {0xC9,0xFF,0xF0,0x25,0xDA,0x5A,0x85,0x37}, directions::remove_figure},
+    {"sort figures",     0x68, 0x4CCF, {0xA2,0x20,0xBC,0x5D,0x2C,0x02,0xBD,0x7F}, directions::sort_figures},
+    {"old masks",        0x6B, 0x6053, {0x8F,0x84,0x15,0xC2,0xBE,0x58,0xE7,0x30}, directions::old_masks},
+    {"end task",         0x68, 0x54E3, {0x86,0x2D,0xA0,0x26,0xB9,0x44,0x26,0xC5}, directions::end_task},
+    {"reserve tiles",    0x68, 0x570A, {0xDA,0x5A,0x8D,0x61,0x2E,0x18,0x6D,0x64}, directions::reserve_tiles},
+    {"release tiles",    0x68, 0x5777, {0xDA,0x5A,0xAA,0xF0,0x3D,0x82,0xDD,0xA1}, directions::release_tiles},
+};
+
+inline constexpr LiveRoutine direction_live_table[] = {
+    {"pause",            0x6E, 0x6F09, {0x20,0xDC,0x66,0xB1,0x93,0x10,0x05,0x0F}, directions::pause},
+    {"pause goes on",    0x6E, 0x6F24, {0xDE,0x52,0x27,0xD0,0xF5,0x20,0x0A,0x67}, directions::pause_more},
+    {"walk",             0x6E, 0x6F8F, {0xA9,0x18,0x8D,0xD6,0x6F,0x20,0xDC,0x66}, directions::walk<directions::Walk::steps>},
+    {"walk at a speed",  0x6E, 0x6F6E, {0x5A,0xA9,0x18,0xAC,0x83,0x32,0x20,0xBB}, directions::walk<directions::Walk::steps_at_speed>},
+    {"walk until",       0x6E, 0x6F2F, {0xA9,0x18,0x8D,0xD6,0x6F,0x20,0xDC,0x66}, directions::walk<directions::Walk::until>},
+    {"walk goes on",     0x6E, 0x6FC8, {0x80,0xF3,0xBD,0x78,0x27,0xF0,0x10,0xBD}, directions::walk_on},
+    {"wait for voice",   0x6E, 0x72D0, {0x62,0x8D,0xDF,0x72,0x20,0xDC,0x66,0x20}, directions::wait_for_voice},
+    {"voice over",       0x6E, 0x72DA, {0xA9,0x00,0xD0,0xF9,0xA9,0x00,0xD0,0x02}, directions::voice_over},
+    {"turn camera",      0x6E, 0x7166, {0x20,0xDC,0x66,0xB1,0x93,0xAA,0xC8,0xB1}, directions::turn_camera},
+    {"camera answers",   0x6E, 0x717A, {0xBD,0x24,0x2A,0xF0,0xF8,0x20,0x0A,0x67}, directions::wait_for_answer<0x717A, 3>},
+    {"fade answers",     0x6E, 0x7367, {0xBD,0x24,0x2A,0xF0,0xF8,0x20,0x0A,0x67}, directions::wait_for_answer<0x7367, 2>},
+    {"leader arrives",   0x6E, 0x698A, {0x20,0x6F,0x48,0x2C,0x14,0x63,0x20,0x6F}, directions::leader_arrives},
+    {"camera sets off",  0x6D, 0x61EC, {0x9E,0x66,0x29,0xA9,0x08,0x9D,0x1A,0x29}, directions::camera_moves<true>},
+    {"camera moves",     0x6D, 0x61F9, {0x20,0x32,0x64,0xF0,0x05,0x20,0x10,0x62}, directions::camera_moves<false>},
+    {"step",             0x6D, 0x670A, {0xA6,0x2C,0x9D,0xF4,0x28,0x68,0x9D,0xB2}, directions::start_step<false>},
+    {"step one way",     0x6D, 0x6708, {0x29,0x07,0xA6,0x2C,0x9D,0xF4,0x28,0x68}, directions::start_step<true>},
+    {"step goes on",     0x6D, 0x6731, {0x20,0x32,0x64,0xF0,0x08,0x20,0xC1,0x64}, directions::next_step_frame},
+    {"comes on",         0x6D, 0x6DDC, {0x20,0xB7,0x73,0x20,0xA5,0x62,0xA6,0x2C}, directions::come_on},
+    {"idle again",       0x6D, 0x6DEA, {0xA6,0x2C,0xA9,0xFF,0x9D,0xF4,0x28,0x20}, directions::idle_again},
+    {"idle",             0x6D, 0x6DF4, {0x8F,0x83,0x31,0xCF,0x80,0x2E,0xCF,0x82}, directions::idle},
+    {"follower waits",   0x6D, 0x640F, {0xA6,0x2C,0xA9,0xFF,0x9D,0xF4,0x28,0xA9}, directions::party_member_waits},
+    {"follower",         0x6D, 0x641E, {0xBD,0xF4,0x28,0x10,0x09,0x20,0xF2,0x65}, directions::party_member_idle},
+    {"leader idle",      0x6D, 0x6838, {0x8F,0x83,0x0B,0xBD,0xF4,0x28,0x10,0x07}, directions::leader_idle},
+    {"leader walks",     0x6D, 0x686F, {0xA6,0x2C,0x9D,0xF4,0x28,0x8D,0xEB,0x2F}, directions::leader_walks},
+    {"leader goes on",   0x6D, 0x6897, {0x20,0x32,0x64,0xF0,0x0D,0x20,0xC1,0x64}, directions::leader_step_frame},
+    {"fade",             0x69, 0x6CA8, {0xBD,0xC4,0x27,0x20,0x8B,0x6D,0x20,0xE3}, directions::fade_step},
+};
+
+} // namespace ed
