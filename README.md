@@ -2,7 +2,7 @@
 
 A PC port of *Emerald Dragon* (PC Engine Super CD-ROM2, 1994). The game's own code is
 recompiled to native code, and its systems are being rewritten in readable C++ one at a
-time. No game data is included: you need your own disc image and System Card.
+time. No game data is included: you need your own disc image. A System Card is not needed.
 
 | Folder | What it holds |
 |---|---|

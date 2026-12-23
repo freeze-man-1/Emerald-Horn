@@ -1,13 +1,18 @@
-EMERALD DRAGON - PC PORT (static recompilation, ninth build: widescreen, an in-game settings menu, mods and more speed)
+EMERALD DRAGON - PC PORT (static recompilation, tenth build: no System Card needed, sound settings, your own music)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
    Setup needs about 1 GB free.
 2. Copy into the same folder:
      - Emerald Dragon (Japan)(Rev 1).bin   (the whole file, not the halves)
-     - syscard3u.pce                       (or your Super CD 3.1 file)
 3. Run EmeraldDragon.exe. It applies the English patch and starts the game.
 Windows may warn about an unknown app, because the program is not signed.
+
+SYSTEM CARD
+  Not needed any more. Without one, a few instruments of the sound chip are
+  this port's own and sound slightly different. To use yours, copy it (Super
+  System Card 3.0 USA, or Super CD 3.1) into this folder before setup.
+  Quick saves only load with the same choice. In-game saves always do.
 
 CONTROLS
   Arrows  move            Z  button I  (talk, confirm)
@@ -23,7 +28,8 @@ CONTROLS
            Y screenshot, X mark.
 
 IN-GAME MENU (F1)
-  Widescreen, fullscreen, display style, loading speed, walking speed, random
+  Widescreen, fullscreen, display style, volume of music, voices and
+  effects, loading speed, walking speed, random
   battles, damage, enemy strength, EXP and more, changed while you play. Mods
   are switched on here too and count from the next start. Gamepad: Back + Start.
   Your choices are kept in mods\menu-choices.txt. Delete it to forget them.
@@ -80,5 +86,5 @@ CREDITS
   English translation: Stargood Translations (Supper, cccmar, Oddoai-sama).
   Recompiler and runtime: PC Engine Recomp by rages4calm (MIT). SDL3 (zlib).
   xdelta3 by Joshua MacDonald.
-  The game and System Card are not included. The game program is compiled from
+  The game is not included. The game program is compiled from
   the game's own code, so keep this build private.

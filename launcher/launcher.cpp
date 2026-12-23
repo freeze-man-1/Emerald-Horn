@@ -155,7 +155,7 @@ void setup(const fs::path& root,const fs::path& data){
         if(tool.empty()&&p.filename()=="xdelta3")tool=p;
 #endif
     });
-    if(bios.empty())fail("System Card not found. Copy syscard3u.pce (or your Super CD 3.1 file) into this folder.");
+    if(bios.empty())std::cout<<"  System Card: none here, and none needed\n";
     if(bin.empty())fail("Disc image not found. Copy \"Emerald Dragon (Japan)(Rev 1).bin\" (the whole file, not the two halves) into this folder.");
     if(patch.empty()||tool.empty())fail("The English patch was not found. Open the translation's zip and copy its auto_patch folder into this folder.");
     std::cout<<"  Disc image:  "<<bin.filename().string()<<"\n  Reading game data...\n"<<std::flush;
@@ -171,7 +171,7 @@ void setup(const fs::path& root,const fs::path& data){
     std::cout<<"  Copying the soundtrack...\n"<<std::flush;
     copy_range(in,0,DATA0*SECT,data/"ed_en_01.bin");copy_range(in,AUDIO*SECT,SECTORS*SECT,data/"ed_en_audio.bin");
     fs::rename(en,data/"ed_en_02.iso");fs::remove(jp,e);
-    {std::ofstream(data/"syscard.pce",std::ios::binary).write(bios.data(),std::streamsize(bios.size()));}
+    if(!bios.empty()){std::ofstream(data/"syscard.pce",std::ios::binary).write(bios.data(),std::streamsize(bios.size()));}
     if(!fs::exists(data/"save.bram")){std::array<char,2048> b{'H','U','B','M',0,char(0x88),0x10,char(0x80)};std::ofstream(data/"save.bram",std::ios::binary).write(b.data(),2048);}
     {std::ofstream(data/"ed_en.cue",std::ios::binary)<<CUE;}   // written last: marks setup as complete
     std::cout<<"\nSetup finished. The disc image in this folder is no longer needed.\n\n";
@@ -194,7 +194,7 @@ int main(int argc,char** argv){
         fs::create_directories(root/"playlogs");
         unsigned n=1;char name[32];do std::snprintf(name,sizeof name,"play-%04u.jsonl",n++);while(fs::exists(root/"playlogs"/name));
 #endif
-        std::vector<fs::path> a{"--system-card-reset","super",data/"syscard.pce","9000000000000000","9000000000000000000","hybrid",
+        std::vector<fs::path> a{"--system-card-reset","super",fs::exists(data/"syscard.pce")?data/"syscard.pce":fs::path("free"),"9000000000000000","9000000000000000000","hybrid",
             "--disc",data/"ed_en.cue","--bram",data/"save.bram","--bram-live",data/"save.bram","--joypad","2","--joypad-region","usa",
             "--video-output","continuous","--audio-output","on","--cd-unknown-status","gear-good",
             "--input-profile",root/"input.json","--quick-state-dir",data/"quicksave","--screenshot-dir",root/"screenshots",

@@ -1,18 +1,23 @@
 EMERALD HORN - a PC version of Emerald Dragon (PC Engine, 1994)
 
-This package has no part of the game in it. It needs your own disc image, your
-own System Card file and the free English translation patch.
+This package has no part of the game in it. It needs your own disc image and
+the free English translation patch.
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
    Setup needs about 1 GB free.
 2. Copy into the same folder:
      - Emerald Dragon (Japan)(Rev 1).bin   (the whole file)
-     - syscard3u.pce                       (or your Super CD 3.1 file)
      - the auto_patch folder from the zip of the English translation
        (version 1.0 by Stargood Translations)
 3. Run EmeraldDragon.exe. It applies the English patch and starts the game.
 Windows may warn about an unknown app, because the program is not signed.
+
+SYSTEM CARD
+  Not needed any more. Without one, a few instruments of the sound chip are
+  this port's own and sound slightly different. To use yours, copy it (Super
+  System Card 3.0 USA, or Super CD 3.1) into this folder before setup.
+  Quick saves only load with the same choice. In-game saves always do.
 
 CONTROLS
   Arrows  move            Z  button I  (talk, confirm)
@@ -28,7 +33,8 @@ CONTROLS
            Y screenshot, X mark.
 
 IN-GAME MENU (F1)
-  Widescreen, fullscreen, display style, loading speed, walking speed, random
+  Widescreen, fullscreen, display style, volume of music, voices and
+  effects, loading speed, walking speed, random
   battles, damage, enemy strength, EXP and more, changed while you play. Mods
   are switched on here too and count from the next start. Gamepad: Back + Start.
   Your choices are kept in mods\menu-choices.txt. Delete it to forget them.
@@ -78,5 +84,5 @@ IF SOMETHING GOES WRONG
 CREDITS
   English translation: Stargood Translations (Supper, cccmar, Oddoai-sama).
   Recompiler and runtime: PC Engine Recomp by rages4calm (MIT). SDL3 (zlib).
-  The game and System Card are not included. Parts of the game that have not
+  The game is not included. Parts of the game that have not
   been rewritten in C++ yet are read from your disc and interpreted.
