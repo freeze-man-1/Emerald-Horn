@@ -8,6 +8,7 @@
 #include "../src/rules/menu.hpp"
 #include "../src/rules/save_file.hpp"
 #include "../src/rules/script.hpp"
+#include "../src/rules/smooth.hpp"
 #include "../src/rules/text.hpp"
 #include "../src/rules/walking.hpp"
 #include <cstdio>
@@ -83,6 +84,19 @@ int main() {
         CHECK(m.write("FIRST FILE..", large)); for (const auto& f : m.files()) CHECK(f.intact && f.length == 500 && m.contents(f)[499] == 9);
         CHECK(!m.write("SECOND FILE.", huge)); const auto f = m.find("SECOND FILE."); CHECK(f && f->length == 500);
         m.bytes[std::size_t(f->at)] ^= 1; CHECK(!m.find("SECOND FILE.")->intact && m.find("FIRST FILE..")->intact); m.bytes[0] = 0; CHECK(!m.formatted() && !m.write("FIRST FILE..", small));
+    }
+    {   // The smooth picture: flat parts and boxes stay as they are, staircases don't, and only changed rows are drawn.
+        const int wide = 24, high = 20; std::vector<std::uint8_t> dots(wide * high * 3), out, again; SmoothPicture picture;
+        const auto set = [&](int x, int y, int v) { for (int i = 0; i < 3; ++i) dots[std::size_t((y * wide + x) * 3 + i)] = std::uint8_t(v); };
+        const auto blocks = [&](int n) { int same = 0; for (int y = 0; y < high * n; ++y) for (int x = 0; x < wide * n; ++x) same += out[std::size_t((y * wide * n + x) * 3)] == dots[std::size_t((y / n * wide + x / n) * 3)]; return same == wide * high * n * n; };
+        for (int y = 5; y < 15; ++y) for (int x = 6; x < 18; ++x) set(x, y, 200);
+        for (int n = 2; n <= 4; ++n) { picture.draw(dots, wide, high, n, out); CHECK(out.size() == dots.size() * std::size_t(n * n) && blocks(n)); }
+        for (int y = 0; y < high; ++y) for (int x = 0; x < wide; ++x) set(x, y, x > y ? 255 : 0);
+        picture.draw(dots, wide, high, 4, out); CHECK(!blocks(4)); const auto dot = [&](int x, int y) { return int(out[std::size_t((y * wide * 4 + x) * 3)]); };
+        CHECK(dot(4 * 10 + 1, 4 * 10 + 2) == 0 && dot(4 * 10 + 3, 4 * 10) == 255 && dot(4 * 11, 4 * 10 + 3) == 0);        // the corners at the step are cut
+        picture.draw(dots, wide, high, 4, out); CHECK(picture.rows_drawn() == 0);
+        set(3, 9, 77); picture.draw(dots, wide, high, 4, out); CHECK(picture.rows_drawn() == 5); SmoothPicture other; other.draw(dots, wide, high, 4, again); CHECK(out == again);
+        std::vector<std::uint8_t> one{1, 2, 3}; other.draw(one, 1, 1, 3, again); CHECK(again.size() == 27 && again[24] == 1 && again[26] == 3);
     }
     std::puts(failures ? "some checks failed" : "all checks passed");
     return failures != 0;
