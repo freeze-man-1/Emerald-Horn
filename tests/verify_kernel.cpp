@@ -36,7 +36,7 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 128; ++i) set(work(0x2EA6 + i), g());
         for (int i = 0; i < 256; ++i) set(0x87u << 13 | (0xC54 + i), g());
         const int cell = int(below(0x800)); set(work(0x203A), unsigned(cell)); set(work(0x203B), unsigned(cell >> 8));
-        set(work(0x203C), below(20)); set(work(0x202C), below(38)); set(work(0x208C), 4 + below(40)); set(work(0x3251), below(100));
+        set(work(0x203C), 3 + below(20)); set(work(0x202C), below(38)); set(work(0x208C), 4 + below(40)); set(work(0x3251), below(100));
         set(memory::in_code(0x68, 0x41A8), below(4) ? 0 : below(29)); set(memory::in_code(0x68, 0x52BE), 1 + below(3)); set(memory::in_code(0x68, 0x52BF), 1 + below(3)); set(memory::in_code(0x68, 0x4157), below(2));
         // Free places in the tables, and tasks that rest.
         for (int i = 0; i < 38; ++i) if (!below(3)) set(work(0x2706 + i), below(3) ? below(20) : 0xFF);
@@ -46,14 +46,17 @@ int main(int argc, char** argv) {
         if (is("two cells") || is("row") || is("column")) cpu.a = std::uint8_t(1 + below(is("column") ? 32 : 64));
         if (is("write words") || is("read words")) { cpu.x = std::uint8_t(1 + below(40)); cpu.y = std::uint8_t(2 * below(20)); bus.vdc.selected = 2; }
         if (is("figure at choice")) cpu.y = std::uint8_t(below(32));
+        if (is("digits")) cpu.y = std::uint8_t(1 + below(8));
         if (is("choice")) cpu.a = std::uint8_t(below(20));
         // Texts and colours: somewhere in a page of our own.
-        const int page = 0x3A00; for (int i = 0; i < 0x300; ++i) set(work(page + i), below(12) ? (below(3) ? '0' + below(12) : g()) : 0);
+        const int page = 0x3700; for (int i = 0; i < 0x300; ++i) set(work(page + i), below(12) ? (below(3) ? '0' + below(12) : g()) : 0);
         for (const int at : {0x207C, 0x207E, 0x2010}) { const int to = page + int(below(200)) + (at == 0x207E ? 0x200 : 0); set(work(at), unsigned(to)); set(work(at + 1), unsigned(to >> 8)); if (at == 0x2010) set(work(to), 1 + below(4)); }
         if (is("skip texts")) { const int to = page + int(below(100)); cpu.x = std::uint8_t(to); cpu.y = std::uint8_t(to >> 8); cpu.a = std::uint8_t(below(9)); set(work(page + 0x2FF), 0); }
         if (is("colours")) cpu.a = std::uint8_t(is("take") ? 1 + below(3) : is("give") ? 0x80 | g() : below(32));
+        if (is("start") && !is("text")) { int task = 0; for (int i = 0; i < 38; ++i) if (ram[work(0x266C + i)]) task = i; set(work(0x202C), unsigned(task)); if (r.address == 0x547C) cpu.a = std::uint8_t(1 + below(254)); }
         if (is("disc interrupt") || is("timer interrupt") || is("frame interrupt begins")) { pce::push(bus, cpu, 0x41); pce::push(bus, cpu, 0x9B); pce::push(bus, cpu, 0); }
         else { const int from = page + 0x280; for (int i = 0; i < 3; ++i) for (const auto v : {0x2C, 0x00, 0x60}) set(work(from + 1 + i * 3 + (v == 0x2C ? 0 : v ? 2 : 1)), unsigned(v)); 
+            if (is("start task here")) for (const auto& [i, v] : {std::pair{1, 0x93u}, std::pair{2, 1 + below(254)}, std::pair{3, 0x34u}, std::pair{4, 0x60u}}) set(work(from + i), v);
             if (is("back")) { pce::push(bus, cpu, 0x68); pce::push(bus, cpu, 0x69); pce::push(bus, cpu, 0x6A); pce::push(bus, cpu, 0x6B); }
             pce::push(bus, cpu, std::uint8_t(from >> 8)); pce::push(bus, cpu, std::uint8_t(from)); }
         if (is("interrupt ends") || is("interrupt, pads")) for (const auto v : {0x41, 0x9B, 0, 1, 2, 3}) pce::push(bus, cpu, std::uint8_t(v));

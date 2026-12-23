@@ -197,6 +197,12 @@ inline bool disc_interrupt_begins(Core& m) {
 }
 inline bool leave_card(Core& m) { m.cpu.mpr[7] = m.pop(); m.cpu.a = m.pop(); m.spend(13); return leave_interrupt(m); }
 
+// Jumps to one of several places, whose addresses follow the call.
+inline bool choose_place(Core& m) {
+    const int table = word_on_stack(m); m.pop(); m.pop(); m.cpu.x = std::uint8_t(m.cpu.a * 2 + 1); m.flag(pce::C, m.cpu.a & 0x80); m.word(0x4A82, table); m.result(table >> 8);
+    return m.jump(m.word(table + m.cpu.x), 45);
+}
+
 // --- waiting for the next picture
 
 inline constexpr int waiting = 0x419B;
@@ -322,13 +328,13 @@ inline bool multiply(Core& m) {                                      // a * y: h
     return m.done(200);
 }
 // Numbers of up to three bytes at $00, lowest first. The rest of a division by ten in a.
-inline int take_digit(Core& m) {
-    const int bytes = m.get(0x2002) ? 3 : m.get(0x2001) ? 2 : 1; int number = 0;
+inline int take_digit(Core& m, int most = 3) {
+    const int bytes = most > 2 && m.get(0x2002) ? 3 : most > 1 && m.get(0x2001) ? 2 : 1; int number = 0;
     for (int i = 0; i < bytes; ++i) number |= m.get(0x2000 + i) << 8 * i;
     for (int i = 0; i < bytes; ++i) m.put(0x2000 + i, (number / 10) >> 8 * i);
     m.cpu.x = 0; m.flag(pce::C, number / 10 & 1); return number % 10;
 }
-inline bool divide_by_ten(Core& m) { m.cpu.a = std::uint8_t(take_digit(m)); m.cpu.nz(0); return m.done(400); }
+template <int Bytes> bool divide_by_ten(Core& m) { m.cpu.a = std::uint8_t(take_digit(m, Bytes)); m.cpu.nz(0); return m.done(400); }
 inline bool times_ten(Core& m) {
     const int number = m.get(0x2000) | m.get(0x2001) << 8 | m.get(0x2002) << 16, eight = number * 8 & 0xFFFFFF, two = number * 2 & 0xFFFFFF;
     for (int i = 0; i < 3; ++i) m.put(0x2000 + i, (eight + two) >> 8 * i);
@@ -373,6 +379,17 @@ inline void find_kind(Core& m, int kind) {
     m.put(0x2040, m.get(entry) + base); m.put(0x2043, m.get(entry + 1)); m.put(0x2044, show_data(m, m.get(entry + 2), m.get(0x2040)));
 }
 inline bool find_kind(Core& m) { find_kind(m, m.cpu.a); return m.done(130, m.get(0x2040)); }
+// The table's entry number `entry` leads to another table, which begins with offsets.
+inline bool find_in_kind(Core& m) {
+    const int entry = m.cpu.a; find_kind(m, 5); m.cpu.a = std::uint8_t(entry); m.cpu.nz(m.cpu.a);
+    int bank = m.cpu.mpr[4]; if (entry) m.put(0x47EF, bank);
+    for (int i = 0; i < entry; ++i) {
+        const int at = m.word(0x2043), sum = at + m.word(at), high = sum >> 8 & 0xFF; const int banks = bank + (((high - 0x80) & 0xFF) >> 5);
+        m.put(0x2043, sum); m.put(0x2044, (high & 0x1F) | 0x80); m.cpu.x = std::uint8_t(high); m.cpu.y = 1;
+        bank = banks & 0xFF; m.put(0x47EF, bank); m.cpu.mpr[4] = std::uint8_t(bank); m.cpu.mpr[5] = std::uint8_t(bank + 1); m.cpu.a = std::uint8_t(bank + 1); m.flag(pce::C, banks > 0xFF);
+    }
+    m.put(0x47C7, 0); m.cpu.nz(0); return m.done(unsigned(150 + entry * 110));
+}
 inline bool find_entry(Core& m) {                                    // y: where in the current table; $10: the entry
     const int before = m.cpu.mpr[4], table = m.word(0x2043), offset = m.word(table + m.cpu.y), sum = table + offset, high = sum >> 8;
     m.put(0x484A, before); m.put(0x2010, sum); m.put(0x2011, (high & 0x1F) | 0x80);
@@ -385,6 +402,27 @@ inline bool flag_place(Core& m) { const int n = m.cpu.a; m.cpu.x = std::uint8_t(
 inline bool flag_place_in_row(Core& m) {
     const int n = m.cpu.a, row = m.cpu.x << 5 & 0xFF, at = (n >> 3) + row; m.put(0x4AED, row); m.flag(pce::C, at > 0xFF); m.cpu.x = std::uint8_t(at); m.cpu.nz(m.cpu.x); m.cpu.a = m.get(0x422C + (n & 7));
     return m.done(95);
+}
+
+// --- places of figures and map cells
+
+// 16-bit places plus a step whose sign the caller has just looked at.
+template <int From, int To, bool ByFigure = false> bool add_step(Core& m) {
+    const int step = m.cpu.a, low = m.get(From + (ByFigure ? m.cpu.y : 0)), high = m.get((ByFigure ? From + 0x20 : From + 1) + (ByFigure ? m.cpu.y : 0)), first = low + step;
+    const int second = high + (m.cpu.p & pce::N ? 0xFF : 0) + (first >> 8); m.put(To, first); m.put(To + 1, second); m.flag(pce::C, second > 0xFF); return m.done(30, second);
+}
+template <int From, int Within, int To> bool to_tiles(Core& m) {     // of 8 dots
+    const int sum = (m.word(From) + m.get(Within)) & 0xFFFF, tiles = std::int16_t(sum) >> 3; m.word(To, tiles); m.flag(pce::C, sum & 4); m.cpu.a = std::uint8_t(tiles >> 8); m.cpu.nz(std::uint8_t(tiles)); return m.done(70);
+}
+template <int From, int Within, int To> bool to_dots(Core& m) {
+    const int dots = std::int8_t(m.get(From)) * 8, low = (dots & 0xFF) - m.get(Within);
+    m.word(To, dots - m.get(Within)); m.result(low); m.flag(pce::C, low >= 0); if (low < 0) m.cpu.nz(m.get(To + 1));
+    return m.done(90);
+}
+inline bool place_figure(Core& m) {
+    const int figure = m.get(at::task_figure + m.cpu.x); m.cpu.y = std::uint8_t(figure);
+    for (const auto& [from, to] : {std::array{0x205E, 0x2D01}, std::array{0x205F, 0x2D21}, std::array{0x2060, 0x2D41}, std::array{0x2061, 0x2D61}}) m.put(to + figure, m.get(from));
+    return m.done(70, m.get(0x2061));
 }
 
 // --- texts in memory
@@ -415,12 +453,14 @@ inline bool copy_text(Core& m, int to) {
 inline bool copy_text_to_buffer(Core& m) { return copy_text(m, text_buffer); }
 inline bool append_text(Core& m) { return copy_text(m, m.word(0x207E)); }
 inline bool copy_text_here(Core& m) { const int from = word_on_stack(m); m.word(at::call_place, from); m.word(0x207C, m.word(from + 2)); m.cpu.x = m.cpu.sp; m.cpu.y = 3; m.go_back(); m.come_back_to(m.cpu.pc); return copy_text(m, text_buffer); }
-// Three digits at $7e, and a zero.
-template <bool TwoBytes> bool write_number(Core& m) {
-    m.put(0x2000, m.cpu.a); m.put(0x2001, TwoBytes ? m.cpu.x : 0); m.put(0x2002, 0); const int to = m.word(0x207E); m.put(to + 3, 0);
-    for (int i = 3; i-- > 0;) { m.cpu.a = std::uint8_t(take_digit(m) | '0'); m.put(to + i, m.cpu.a); }
+// The number at $00 with y digits, at $7e, and a zero.
+inline bool write_digits(Core& m) {
+    if (m.cpu.y > 10) return false;
+    const int to = m.word(0x207E); m.put(to + m.cpu.y, 0);
+    for (int i = m.cpu.y; i-- > 0;) { m.cpu.a = std::uint8_t(take_digit(m) | '0'); m.put(to + i, m.cpu.a); }
     m.cpu.y = 0xFF; m.cpu.nz(0xFF); return m.done(1000);
 }
+template <bool TwoBytes> bool write_number(Core& m) { m.put(0x2000, m.cpu.a); m.put(0x2001, TwoBytes ? m.cpu.x : 0); m.put(0x2002, 0); m.cpu.y = 3; return write_digits(m); }
 template <int Instead> bool hide_zeros(Core& m) {                    // those at the start
     m.put(0x51E7, Instead); const int to = m.word(0x207E); const auto digit = [&](int i) { const int c = m.get(to + i); return c >= '0' && c <= '9'; };
     int i = 0; while (digit(i + 1) && m.get(to + i) == '0') m.put(to + i++, Instead);
@@ -429,6 +469,11 @@ template <int Instead> bool hide_zeros(Core& m) {                    // those at
 }
 inline bool find_text_end(Core& m) { int at = m.word(0x207E); while (m.get(at)) ++at; m.word(0x207E, at); return m.done(60, 0); }
 inline bool append_letter(Core& m) { const int at = m.word(0x207E); m.put(at, m.cpu.a); m.word(0x207E, at + 1); m.put(at + 1, 0); m.cpu.a = 0; m.cpu.nz(std::uint8_t((at + 1) & 0xFF ? at + 1 : (at + 1) >> 8)); return m.done(35); }
+// Texts that are shown as they are typed; the text itself is named in the caller's code or is the one in the buffer.
+inline bool show_text(Core& m, int speed) { m.cpu.a = std::uint8_t(speed); return m.jump(0x504D, 5); }
+inline bool show_text_here(Core& m) { m.word(at::call_place, word_on_stack(m)); m.word(0x207C, m.word(word_on_stack(m) + 2)); return show_text(m, 0); }
+inline bool show_text_at_once(Core& m) { return show_text(m, 0); }
+inline bool show_buffer(Core& m) { m.word(0x207C, text_buffer); return show_text(m, 0); }
 // Where a menu's hand is, in tiles from the window's corner.
 inline void find_choice(Core& m) {
     const int entry = m.cpu.a * 2 + 1 + m.get(0x3251); m.cpu.y = std::uint8_t(entry); m.put(0x2073, m.get(0xEC54 + (entry & 0xFF))); m.result(m.get(0xEC55 + (entry & 0xFF))); m.put(0x2074, m.cpu.a);
@@ -507,6 +552,52 @@ template <bool Figures> bool load_colours(Core& m) {
     const auto place = take_colours<Figures>(m, m.get(from)); if (!place) return false;
     m.put(0x2F28, *place); unpack_colours(m, *place | (Figures ? 16 : 0)); if (m.get(at::video_control) & (Figures ? 0x40 : 0x80)) m.put(at::colours_waiting, 2);
     return m.done(300, *place);
+}
+
+// --- packed data
+
+// One byte for original code that unpacks: a bit says whether it comes as it is
+// or repeats what came up to 256 bytes ago. Pictures use two such memories.
+template <int Code, int Memory> bool unpack_byte(Core& m) {          // Code: how many bytes are still to be repeated
+    constexpr int bits_left = 0x2035, bits = 0x2033, input = 0x2031, half_used = 0x551D, two_counts = 0x5535, from = Code + 0x35, to = Code + 0x3E;
+    // While data comes straight from the disc, its code is changed.
+    for (const int place : {0x5520, Code + 0x09, Code + 0x17, Code + 0x21}) if (m.get(place) != 0xB2) return false;
+    const auto next = [&] { const int at = m.word(input), value = m.get(at); m.word(input, at + 1); return value; };
+    int left = m.get(Code), value;
+    bool copy = left;
+    if (!copy) {
+        const int markers = m.get(bits_left); if (markers & 1) { m.put(bits_left, 0x80 | markers >> 2); m.put(bits, next()); } else m.put(bits_left, markers >> 1);
+        copy = !(m.get(bits) & 0x80); m.put(bits, m.get(bits) << 1);
+        if (copy) {
+            m.put(from, next());
+            if (!m.get(half_used)) { m.put(two_counts, next()); m.put(half_used, 1); left = m.get(two_counts) >> 4; } else { m.put(half_used, 0); left = m.get(two_counts) & 15; }
+            left += 2; m.put(Code, left);
+        }
+    }
+    if (copy) { value = m.get(Memory + m.get(from)); m.put(from, m.get(from) + 1); m.put(Code, left - 1); } else value = next();
+    m.put(Memory + m.get(to), value); m.put(to, m.get(to) + 1); m.cpu.a = std::uint8_t(value); m.cpu.nz(m.get(to)); return m.done(90);
+}
+// How high every tile of the map is, and which of its dots hide what is behind.
+inline bool load_tile_heights(Core& m) {
+    const auto ram = directions::game(m); const int number = m.get(0x2FE3); auto byte = directions::bytes_from(ram, directions::contents(ram, number));
+    const int low = byte(), size = low | byte() << 8; if (!size || size > 0xC00 || number & 0x80) return false;
+    m.cpu.a = std::uint8_t(number); m.come_back_to(0x6121); if (!directions::point_at_data(m)) { m.pop(); m.pop(); return false; }
+    m.ram(memory::in_code(0x6B, 0x64F8)) = 0xF8; m.ram(memory::in_code(0x6B, 0x64F1)) = 0; PictureReader reader(byte);
+    for (int i = 0; i < size; ++i) m.ram(memory::stats(0xF400 + std::uint32_t(i))) = reader.next();
+    m.word(at::result_high, 0); m.cpu.y = std::uint8_t(size); return m.done(unsigned(size) * 60, 0);
+}
+// All colours, to the copy that fades start from or back.
+inline bool copy_colours(Core& m) {
+    const int from = m.cpu.a, to = from ^ 0xC6; if (m.cpu.pc != 0x6C77) return false;
+    m.cpu.x = m.cpu.y = 0; for (int i = 0; i < 0x400; ++i) { m.cpu.a = m.get((from << 8) + i); m.put((to << 8) + i, m.cpu.a); }
+    m.ram(memory::in_code(0x69, 0x6C84)) = std::uint8_t(from + 4); m.ram(memory::in_code(0x69, 0x6C87)) = std::uint8_t(to + 4); m.cpu.nz(0); return m.done(1500);
+}
+template <int From> bool copy_colours(Core& m) { m.cpu.a = From; m.cpu.pc = 0x6C77; return copy_colours(m); }
+
+// The window with an item's details waits for another item to be chosen.
+inline bool details_wait(Core& m) {
+    const int wanted = m.ram(memory::in_code(0x69, 0x7C49)); if (wanted != m.ram(memory::in_code(0x69, 0x7C4B))) return false;
+    return rest(m, field_tasks, 0x7C42);
 }
 
 // --- the films' own core, which is older
@@ -635,7 +726,7 @@ inline constexpr LiveRoutine live_table[] = {
     {"call bank 71", 0x68, 0x4887, {0x08,0x48,0xA9,0x71,0xDA,0x5A,0x48,0xBA}, live<call_bank<0x71>>},
     {"multiply", 0x68, 0x45BB, {0x85,0x00,0x84,0x01,0x62,0xA0,0x08,0x0A}, live<multiply>},
     {"multiply, by number", 0x68, 0x4075, {0x4C,0xBB,0x45,0x4C,0x81,0x40,0x4C,0x81}, live<multiply>},
-    {"divide by ten", 0x68, 0x45FC, {0xA5,0x02,0xF0,0xE4,0x62,0xA2,0x18,0x06}, live<divide_by_ten>},
+    {"divide by ten", 0x68, 0x45FC, {0xA5,0x02,0xF0,0xE4,0x62,0xA2,0x18,0x06}, live<divide_by_ten<3>>},
     {"times ten", 0x68, 0x4616, {0x06,0x00,0x26,0x01,0x26,0x02,0xA5,0x02}, live<times_ten>},
     {"random byte", 0x68, 0x4A94, {0xDA,0x5A,0x20,0x1E,0x3B,0x2C,0xBA,0xE0}, live<random_byte>},
     {"random byte there", 0x68, 0x4A9C, {0x7A,0xFA,0x60,0xA5,0x73,0xF0,0x06,0x20}, live<random_byte_there>},
@@ -701,6 +792,29 @@ inline constexpr LiveRoutine live_table[] = {
     {"film: pads", 0x68, 0x5E98, {0xA9,0x1F,0x8D,0x27,0x22,0xA9,0x01,0x8D}, live<film_pads>, true},
     {"film: pads, elsewhere", 0x68, 0x5C83, {0xA9,0x1F,0x8D,0x27,0x22,0xA9,0x01,0x8D}, live<film_pads>, true},
     {"film: sprites", 0x68, 0x5A8F, {0x9C,0x16,0x22,0xA9,0x00,0x85,0xF7,0x03}, live<film_sprites>},
+    {"unpack byte", 0x68, 0x5552, {0xA9,0x00,0xD0,0x31,0x46,0x35,0x90,0x0C}, live<unpack_byte<0x5553, 0xE000>>, false, 1},
+    {"unpack second byte", 0x68, 0x5627, {0xA9,0x00,0xD0,0x31,0x46,0x35,0x90,0x0C}, live<unpack_byte<0x5628, 0xE100>>, false, 1},
+    {"tile heights", 0x69, 0x611B, {0xAD,0xE3,0x2F,0x20,0xFE,0x47,0xA2,0x00}, live<load_tile_heights>},
+    {"save colours", 0x69, 0x6C75, {0xA9,0x36,0x8D,0x84,0x6C,0x49,0xC6,0x8D}, live<copy_colours<0x36>>},
+    {"bring colours back", 0x69, 0x6C71, {0xA9,0xF0,0x80,0x02,0xA9,0x36,0x8D,0x84}, live<copy_colours<0xF0>>},
+    {"details wait", 0x69, 0x7C42, {0x44,0x04,0xD0,0xAC,0x80,0xF7,0xA9,0x00}, live<details_wait>},
+    {"find in kind", 0x68, 0x47BE, {0x8D,0xC7,0x47,0xA9,0x05,0x20,0x9A,0x47}, live<find_in_kind>, false, 1},
+    {"divide short by ten", 0x68, 0x45E4, {0xA5,0x01,0xF0,0xEA,0x62,0xA2,0x10,0x06}, live<divide_by_ten<2>>},
+    {"divide byte by ten", 0x68, 0x45D2, {0x62,0xA2,0x08,0x06,0x00,0x2A,0xC9,0x0A}, live<divide_by_ten<1>>},
+    {"camera plus x", 0x68, 0x4D95, {0x30,0x16,0x18,0x65,0x46,0x85,0x4C,0x62}, live<add_step<0x2046, 0x204C>>},
+    {"camera plus y", 0x68, 0x4DCB, {0x30,0x0B,0x18,0x65,0x48,0x85,0x4E,0x62}, live<add_step<0x2048, 0x204E>>},
+    {"figure plus x", 0x68, 0x4EB4, {0x30,0x0D,0x18,0x79,0x01,0x2D,0x85,0x5E}, live<add_step<0x2D01, 0x205E, true>>},
+    {"figure plus y", 0x68, 0x4ED1, {0x30,0x0D,0x18,0x79,0x41,0x2D,0x85,0x60}, live<add_step<0x2D41, 0x2060, true>>},
+    {"tiles from x", 0x68, 0x4EEE, {0xA5,0x5E,0x18,0x65,0x25,0x85,0x62,0xA5}, live<to_tiles<0x205E, 0x2025, 0x2062>>},
+    {"tiles from y", 0x68, 0x4F0B, {0xA5,0x60,0x18,0x65,0x26,0x85,0x64,0xA5}, live<to_tiles<0x2060, 0x2026, 0x2064>>},
+    {"x from tiles", 0x68, 0x4F28, {0xA5,0x62,0x85,0x5E,0x62,0x10,0x01,0x3A}, live<to_dots<0x2062, 0x2025, 0x205E>>},
+    {"y from tiles", 0x68, 0x4F47, {0xA5,0x64,0x85,0x60,0x62,0x10,0x01,0x3A}, live<to_dots<0x2064, 0x2026, 0x2060>>},
+    {"place figure", 0x68, 0x4F66, {0xBC,0x8C,0x29,0xA5,0x5E,0x99,0x01,0x2D}, live<place_figure>},
+    {"write digits", 0x68, 0x51BA, {0x62,0x91,0x7E,0x80,0x07,0x20,0xFC,0x45}, live<write_digits>},
+    {"show text here", 0x68, 0x500A, {0x62,0x5A,0x48,0xBA,0xBD,0x03,0x21,0x85}, live<show_text_here>},
+    {"show text at once", 0x68, 0x504C, {0x62,0x8C,0x81,0x2B,0x8D,0x57,0x2B,0xBA}, live<show_text_at_once>},
+    {"show buffer", 0x68, 0x5044, {0xA9,0x23,0x85,0x7C,0xA9,0x31,0x85,0x7D}, live<show_buffer>},
+    {"choose place", 0x68, 0x4A76, {0x38,0x2A,0xAA,0x68,0x8D,0x82,0x4A,0x68}, live<choose_place>},
 };
 
 } // namespace ed::kernel

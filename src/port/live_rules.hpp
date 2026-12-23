@@ -157,8 +157,8 @@ public:
             one_piece(bus, cpu);
             if (cpu.pc == pc && cpu.sp == sp && cpu.ticks == ticks) break;
             any = true; bus.begin_instruction(cpu); bus.service_interrupt(cpu);
-            const bool time_for_host = cpu.ticks - start > 20000 || bus.vdc.video.sequence() != frame;
-            if (time_for_host && (cpu.pc == kernel::waiting || cpu.pc == kernel::film_waiting || cpu.ticks - start > 100000)) break;    // best while the game waits: there the original's next instruction is no loss
+            const bool time_for_host = cpu.ticks - start > 100000 || bus.vdc.video.sequence() != frame;
+            if (time_for_host && (cpu.pc == kernel::waiting || cpu.pc == kernel::film_waiting || cpu.ticks - start > 200000)) break;    // best while the game waits: there the original's next instruction is no loss
         }
         return any;
     }

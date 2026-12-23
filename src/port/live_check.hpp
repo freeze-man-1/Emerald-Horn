@@ -70,6 +70,8 @@ private:
     // Written before every use: the last call to another bank, and the search for free colours or pages.
     static bool scratch(std::uint32_t at, const std::string& name) {
         if (name == "film: sprites" && at >> 13 == 0xF8) { const int a = at & 0x1FFF; if (a < 8 || a == 0x10 || a == 0x11 || a == 0x8F || a == 0x217 || a == 0x218 || a == 0x21D) return true; }
+        // The unpacker's memory of the last 256 bytes, and where it was.
+        if (name == "tile heights" && ((at >= 0x10E000 && at < 0x10E100) || (at >= 0x1F0031 && at <= 0x1F0035) || at == 0xD07A0 || at == 0xD07EF || at == 0xD1588 || at == 0xD1591 || at == 0xD1535 || at == 0xD151D || at == 0xD1553)) return true;
         return at == 0xD08B7 || at == 0xD08B8 || at == 0x1F003D || at == 0x1F003E || at == 0xD17E6 || at == 0xD17E7 || (at >= 0x1F0E61 && at <= 0x1F0E63);
     }
     struct Tally { bool known = false, chosen = false; long seen = 0, compared = 0, left = 0; std::uint64_t time_original = 0, time_ours = 0; std::map<std::string, long> wrong; };
