@@ -223,17 +223,22 @@
     },
     {
       "name": "Menus and saves",
-      "about": "The screens you use between fights.",
+      "about": "Saves are done, and so are the rules behind the menus. Drawing them comes with the graphics work.",
       "items": [
         [
-          "todo",
-          "Main menu screens",
-          "Equipment, items, info, status, party and system."
+          "done",
+          "Save file format",
+          "Every bit is known. Packing, reading and the checksum are in C++."
         ],
         [
-          "todo",
-          "Save file format",
-          "Needed for a save editor or for sharing saves."
+          "done",
+          "Menu cursor and choices",
+          "Moving between options, in every menu."
+        ],
+        [
+          "part",
+          "Main menu screens",
+          "Equipment, items, party order and saving use the C++ rules. The windows are still drawn by the original code."
         ]
       ]
     },
@@ -274,6 +279,11 @@
       "items": [
         [
           "done",
+          "Save editor",
+          "A page that works offline: gold, stats, EXP, bags and storage."
+        ],
+        [
+          "done",
           "Damage, criticals and hit chance",
           "Edit mods/battle-rules.txt."
         ],
@@ -296,6 +306,11 @@
           "done",
           "Walking speed and encounter rate",
           "25% to 400% speed. No random battles, fewer or more."
+        ],
+        [
+          "done",
+          "Sorted bags",
+          "Optional. Sorts every bag when the menu opens."
         ],
         [
           "done",
@@ -379,8 +394,8 @@
   "next": [
     [
       "Rewrite next",
-      "Main menu screens and the save file",
-      "Gives a save editor, sorting for the bag, and is a first step to an in-game mod menu."
+      "Graphics: maps, sprites and text drawing",
+      "The biggest piece. Opens the door to widescreen maps, sharper text and an in-game mod menu."
     ],
     [
       "Needs your recordings",
@@ -395,16 +410,16 @@
   ],
   "proof": [
     [
+      "20,000",
+      "saves written by the original, read and rewritten byte for byte"
+    ],
+    [
       "240,000",
       "random steps, crowds and encounter checks run by both versions, no differences"
     ],
     [
       "434,556",
       "random script commands run by both versions, no differences"
-    ],
-    [
-      "11,246",
-      "lines of text prepared by both versions, all identical"
     ],
     [
       "1,400,000",

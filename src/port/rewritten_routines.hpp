@@ -19,6 +19,7 @@ struct Effects {
     std::optional<bool> carry;               // results returned in registers
     std::optional<std::uint8_t> a, x, y;
     std::optional<bool> zero;
+    std::uint16_t go_on = 0;                 // where the original continues; 0 = as the routine says
 };
 
 struct Routine {

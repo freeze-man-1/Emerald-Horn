@@ -319,3 +319,10 @@ The C++ in `src/rules/` has been compared with the original turn by turn. Where 
 - 6d:6314 camera on arrival. Scrolling itself: 6d:6092-61d3.
 - Speeds: $322d normal, $40 with button I held. The English patch removed the debug check in front of that (6a:60af), so running works for everyone.
 - 6e:7c93 steps since the last battle; $35a9 ground, $35a8 rank.
+
+## 7. Save file and menus
+- 6b:72a4 packs the game at A:X, 6b:7324 unpacks it (carry = checksum right). Tables of fields: 6b:7427 (whole bytes) and 6b:7481 (few bits each).
+- Files in backup memory: EMEDORA.01 to .05, 274 bytes each, and EMEDORA.0Z for options ($2085-$2088: last file, switches, $88 text and walking speed).
+- $348d is the place name shown in the file list (names at 71:6bcf), $2635 the minutes played.
+- Menus: 6d:763c waits for a choice; the list of places is at $ec54 + $3251. 6d:76bc moves the cursor, up to 63 tiles, wrapping at 64.
+- Main menu 6a:6256. Holding button II while the game starts opens a menu of saves.

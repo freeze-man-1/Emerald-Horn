@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Emerald Dragon save editor</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1512);--ink:light-dark(#10201a,#e9f3ee);--soft:light-dark(#4b5f56,#a3b8ae);--line:light-dark(#c6d3cc,#2c3f37);--field:#00573f;--ring:light-dark(#00573f,#19c37d);--bad:light-dark(#a3261b,#ff9b8f)}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Segoe UI",sans-serif}
+.in{max-width:1080px;margin:auto;padding:0 20px}header{background:var(--field);color:#fff;padding:26px 0 30px}
+h1{font:700 32px/1.1 Georgia,serif;margin:0}h2{font:700 22px/1.2 Georgia,serif;margin:0 0 14px}header p{margin:8px 0 18px;color:#d3ebe0;max-width:62ch}
+button,.file{font:600 16px/1 inherit;font-family:inherit;border:0;border-radius:6px;padding:12px 18px;cursor:pointer;display:inline-block}
+.file,.main{background:#fff;color:#00573f}.file input{position:absolute;opacity:0;width:1px}.main[disabled]{opacity:.45;cursor:default}
+.quiet{background:none;color:inherit;border:1px solid currentColor;padding:9px 13px;font-size:15px}
+:focus-visible,.file:focus-within{outline:3px solid var(--ring);outline-offset:2px}header :focus-visible,header .file:focus-within{outline-color:#fff}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center}#note{min-height:1.5em;margin:12px 0 0}.bad{color:var(--bad)}header .bad{color:#ffd9d3}
+.slots{display:flex;flex-wrap:wrap;gap:10px;margin:26px 0}.slots button{background:none;color:inherit;border:1px solid var(--line);text-align:left;line-height:1.35;font-weight:400}.slots b{display:block}
+.slots [aria-pressed=true]{border:2px solid var(--ring);padding:11px 17px}
+section{border-top:1px solid var(--line);padding:24px 0}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px 16px}
+label{display:block;font-size:14px;color:var(--soft)}input,select{font:16px/1.2 inherit;font-family:inherit;width:100%;margin-top:3px;padding:8px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink)}
+input:invalid{border-color:var(--bad)}.people{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px}h3{margin:0 0 8px;font-size:18px}.people .grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+.hint{color:var(--soft);margin:-6px 0 14px;max-width:70ch}h4{margin:16px 0 6px;font-size:15px}
+</style></head><body>
+<header><div class="in"><h1>Emerald Dragon save editor</h1>
+<p>Open <b>save.bram</b> from the game's data folder. Everything stays on your computer. Close the game first, and keep a copy of the file.</p>
+<div class="bar"><label class="file">Open save.bram<input type="file" id="open" accept=".bram,.sav,.brm"></label><button class="main" id="save" disabled>Save the changed file</button></div>
+<p id="note" role="status"></p></div></header>
+<main class="in" id="main"></main>
+<script id="core">
+// ---- the format; the same as src/rules/save_file.cpp ----
+const NAMES = /*NAMES*/null/*END*/;
+const SAVE_SIZE = 274, HEAD = 16;
+class Bits {
+  constructor(bytes) { this.bytes = bytes; this.at = 0; this.sum = 0; }
+  check(bit) { const carry = this.sum & 128; this.sum = (this.sum << 1 | bit) & 255; if (carry) this.sum ^= 0xA1; }
+  get(n) { let v = 0; while (n--) { const bit = this.bytes[this.at >> 3] >> (7 - this.at % 8) & 1; this.check(bit); v = v << 1 | bit; this.at++; } return v; }
+  put(v, n) { while (n--) { const bit = v >> n & 1; this.check(bit); if (bit) this.bytes[this.at >> 3] |= 128 >> this.at % 8; this.at++; } }
+}
+const zeros = n => Array(n).fill(0);
+function empty() {
+  return { order: [0,1,2,3,4], roster: zeros(5), formationX: zeros(5), formationY: zeros(5), hp: zeros(5), maxHp: zeros(2), exp: zeros(2), attack: zeros(2), defense: zeros(2),
+    intelligence: zeros(2), agility: zeros(2), flags: zeros(96), bags: zeros(5).map(() => zeros(8)), storage: zeros(64), spare: zeros(4), boosts: zeros(2), place: zeros(1), gold: zeros(1),
+    equipment: zeros(4).map(() => zeros(5)), area: zeros(1), room: zeros(1), entrance: zeros(1), x: zeros(1), y: zeros(1), facing: zeros(1), minutes: zeros(1), auto: zeros(1) };
+}
+// go(list, index, shift, bits) for every piece, in file order
+function pieces(s, go) {
+  const all = (list, bits, shift = 0) => list.forEach((_, i) => go(list, i, shift, bits));
+  const number = (list, bits) => { for (let at = 0; at < bits; at += 8) go(list, 0, at, Math.min(8, bits - at)); };
+  all(s.roster, 6); all(s.formationX, 5); all(s.formationY, 4); all(s.hp, 3, 8); all(s.maxHp, 3, 8); all(s.exp, 6, 16); all(s.attack, 5, 8); all(s.defense, 5, 8); all(s.intelligence, 1, 8); all(s.agility, 1, 8);
+  all(s.flags, 8); s.bags.forEach(b => all(b, 8)); all(s.storage, 8);
+  for (let i = 0; i < 3; i++) go(s.spare, i, 0, 6);
+  all(s.boosts, 6); go(s.spare, 3, 0, 6); number(s.place, 8); number(s.gold, 24);
+  all(s.hp, 8); all(s.maxHp, 8); all(s.exp, 8); all(s.exp, 8, 8); all(s.attack, 8); all(s.defense, 8); all(s.intelligence, 8); all(s.agility, 8);
+  s.equipment.forEach(e => all(e, 8)); number(s.area, 7); number(s.room, 6); number(s.entrance, 8); number(s.x, 9); number(s.y, 9); number(s.facing, 3); number(s.minutes, 16); number(s.auto, 1);
+}
+function orderNumber(order) {
+  const o = [...order]; let n = 0;
+  for (let last = 4; last > 0; last--) { let big = last; for (let i = 0; i < last; i++) if (o[i] >= o[big]) big = i; [o[big], o[last]] = [o[last], o[big]]; n = n * (last + 1) + big; }
+  return n;
+}
+function orderFrom(n) {
+  const o = [0,1,2,3,4];
+  for (let last = 1; last < 5; last++) { const i = n % (last + 1); [o[i], o[last]] = [o[last], o[i]]; n = n / (last + 1) | 0; }
+  return o;
+}
+function unpack(bytes) {
+  const b = new Bits(bytes), s = empty();
+  s.order = orderFrom(b.get(7));
+  pieces(s, (list, i, shift, bits) => { list[i] |= b.get(bits) << shift; });
+  const sum = b.sum; s.good = b.get(8) === sum; return s;
+}
+function pack(s) {
+  const bytes = new Uint8Array(SAVE_SIZE), b = new Bits(bytes);
+  b.put(orderNumber(s.order), 7);
+  pieces(s, (list, i, shift, bits) => b.put(list[i] >> shift & (1 << bits) - 1, bits));
+  b.put(b.sum, 8); return bytes;
+}
+// The console's backup memory: "HUBM", then files one after the other.
+function files(memory) {
+  if (String.fromCharCode(...memory.slice(0, 4)) !== 'HUBM') throw Error('This is not a PC Engine save file.');
+  const out = [];
+  for (let at = 16; at + HEAD < memory.length;) {
+    const size = memory[at] | memory[at + 1] << 8;
+    if (size < HEAD || at + size > memory.length) break;
+    out.push({ at, size, name: String.fromCharCode(...memory.slice(at + 6, at + 16)) }); at += size;
+  }
+  return out;
+}
+function seal(memory, file) {
+  let sum = 0; for (let i = file.at + 4; i < file.at + file.size; i++) sum += memory[i];
+  sum = -sum & 0xFFFF; memory[file.at + 2] = sum & 255; memory[file.at + 3] = sum >> 8;
+}
+const slotOf = file => /^EMEDORA\.0[1-5]$/.test(file.name) && file.size === SAVE_SIZE + HEAD ? +file.name[9] : 0;
+</script>
+<script id="page">
+const $ = id => document.getElementById(id); let memory, saves, current, fileName = 'save.bram';
+const note = (text, bad) => { $('note').textContent = text; $('note').className = bad ? 'bad' : ''; };
+const nameOf = (list, i, word) => NAMES?.[list]?.[i] || `${word} ${i}`;
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const clock = m => `${m / 60 | 0} hr ${m % 60} min`;
+$('open').onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  try {
+    memory = new Uint8Array(await file.arrayBuffer()); fileName = file.name;
+    saves = files(memory).filter(slotOf).map(f => ({ file: f, slot: slotOf(f), data: unpack(memory.slice(f.at + HEAD, f.at + f.size)) }));
+    if (!saves.length) throw Error('There is no Emerald Dragon save in this file yet. Save once in the game.');
+    current = saves[0]; $('save').disabled = false; draw();
+    const broken = saves.filter(s => !s.data.good).map(s => s.slot);
+    note(broken.length ? `Save ${broken.join(', ')} is damaged. Its numbers may be wrong.` : `Opened ${file.name}.`, broken.length);
+  } catch (problem) { memory = 0; $('save').disabled = true; $('main').replaceChildren(); note(problem.message, true); }
+  e.target.value = '';
+};
+$('save').onclick = () => {
+  const wrong = document.querySelector('input:invalid'); if (wrong) { wrong.focus(); note('One number is outside its limits. It is marked in red.', true); return; }
+  const out = memory.slice();
+  for (const s of saves) if (s.changed) { out.set(pack(s.data), s.file.at + HEAD); seal(out, s.file); }
+  const link = el('a', { href: URL.createObjectURL(new Blob([out])), download: fileName }); link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  note('Saved. Put the new file in the data folder in place of the old one.');
+};
+function field(label, list, i, max, min = 0) {
+  const input = el('input', { type: 'number', min, max, step: 1, value: list[i], required: true });
+  input.oninput = () => { if (input.validity.valid) { list[i] = +input.value; current.changed = true; } };
+  return el('label', {}, label, input);
+}
+function item(where, list, i) {
+  const label = `${i + 1}`, pick = el('select', { ariaLabel: `${where} ${i + 1}` }); const count = 101;
+  for (let n = 0; n < count; n++) pick.append(el('option', { value: n, textContent: n ? nameOf('items', n, 'Item') : 'Nothing' }));
+  if (list[i] >= count) pick.append(el('option', { value: list[i], textContent: `Unknown ${list[i]}` }));
+  pick.value = list[i]; pick.onchange = () => { list[i] = +pick.value; current.changed = true; };
+  return el('label', {}, label, pick);
+}
+const grid = (...kids) => el('div', { className: 'grid' }, ...kids);
+function draw() {
+  const s = current.data, place = nameOf('places', s.place[0], 'Place');
+  const slots = el('div', { className: 'slots' }, ...saves.map(x => { const b = el('button', { onclick: () => { current = x; draw(); } }, el('b', { textContent: `Save ${x.slot}: ${nameOf('places', x.data.place[0], 'Place')}` }), clock(x.data.minutes[0])); b.setAttribute('aria-pressed', x === current); return b; }));
+  const people = s.roster.map((who, i) => {
+    if (!who) return null;
+    const hero = i < 2, name = nameOf('people', who & 31, 'Member'), extra = hero ? [field('Max HP', s.maxHp, i, 999, 1), field('EXP', s.exp, i, 4194303), field('Attack', s.attack, i, 999), field('Defense', s.defense, i, 999), field('Intelligence', s.intelligence, i, 511), field('Agility', s.agility, i, 511)] : [];
+    return el('div', {}, el('h3', { textContent: name }), grid(field('HP', s.hp, i, 999), ...extra), el('h4', { textContent: 'Wearing' }), el('div', { textContent: s.equipment.map(e => e[i]).filter(Boolean).map(n => nameOf('items', n, 'Item')).join(', ') || 'Nothing' }), el('h4', { textContent: 'Bag' }), grid(...s.bags[i].map((_, n) => item(`${name}'s bag`, s.bags[i], n))));
+  }).filter(Boolean);
+  $('main').replaceChildren(slots,
+    el('section', {}, el('h2', { textContent: place }), grid(field('Gold', s.gold, 0, 16777215), field('Minutes played', s.minutes, 0, 65535))),
+    el('section', {}, el('h2', { textContent: 'Party' }), el('p', { className: 'hint', textContent: 'The level follows from EXP when you load, but the other numbers stay as they are here. Change equipment in the game, because putting it on also changes attack and defense.' }), el('div', { className: 'people' }, ...people)),
+    el('section', {}, el('h2', { textContent: 'Storage' }), grid(...s.storage.map((_, n) => item('Storage', s.storage, n)))));
+}
+</script></body></html>

@@ -33,6 +33,7 @@ int main(int argc, char** argv) {
         return false;
     };
     std::map<std::string, std::array<long, 3>> tally; std::map<std::string, long> results; long wrong = 0;
+    for (const auto& routine : walking_table) if (!code_matches(routine, clean)) { std::printf("%s: this isn't the original's code\n", routine.name); return 2; }
     for (long n = 0; n < cases; ++n) for (const auto& routine : walking_table) {
         std::copy(clean.begin(), clean.end(), ram); const std::string name = routine.name;
         // A map with walls of all sizes around the camera.

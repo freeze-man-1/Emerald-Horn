@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, seventh build: walking and encounters now in C++ too)
+EMERALD DRAGON - PC PORT (static recompilation, eighth build: saves now in C++ too, with a save editor)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
@@ -24,6 +24,10 @@ CONTROLS
 SAVES
   In-game saves (Menu > System > Save) are in data\save.bram, written about a
   second after the game saves. The previous version is data\save.bram.bak.
+  Hold X (button II) while the game starts to choose which save to load.
+  save-editor.html changes gold, stats, items and more. Open it in your
+  browser, choose data\save.bram, and put the new file in its place. Close
+  the game first and keep a copy.
   Quick saves only load in the exact build that made them. Use in-game saves
   for anything you want to keep across updates.
 
@@ -37,7 +41,7 @@ MODDING
   Whole battles now run on rewritten C++ rules: attacks, magic, items, enemy
   and party behaviour. Edit mods\battle-rules.txt to change damage, magic,
   hit chance, action points, turn order, escaping, EXP, gold, enemy strength,
-  walking speed or how often random battles happen, then restart.
+  walking speed, sorted bags or how often random battles happen, then restart.
   It can also fix two mistakes in the original game.
   To change single items, enemies or spells, edit mods\game-data.txt.
   mods\game-data-list.txt shows every item and enemy with its number.

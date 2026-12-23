@@ -20,7 +20,7 @@ LENGTH = {
 COMMANDS = {
     0x0F: 'random_battle(ground {0}, area rank {1})',
     0x02: 'change area', 0x14: 'random({0})', 0x21: 'menu_answer', 0x27: 'number for the message, {0} digits',
-    0x29: 'amount = {0} * 10^{1}', 0x4F: 'load program {0}', 0x5F: 'music setting {0}', 0x6A: 'new shop list',
+    0x29: 'amount = {0} * 10^{1}', 0x4F: 'load program {0}', 0x5F: 'place name for saves {0}', 0x6A: 'new shop list',
     0x6B: 'shop sells item {0:#04x}', 0x6C: 'open shop', 0x03: 'leader_at({0}, {1})', 0x04: 'leader_at({w0}, {w1})',
     0x05: 'leader_on_row({w0}, from {w1}, {4})', 0x51: 'leader_on_column({w0}, from {w1}, {4})',
     0x0E: 'leader_inside({0}, {1}, {2}, {3})', 0x81: 'enemy strength {0}, {1}, {2}, {3}, {4}, {5}, {6}, {7}, {8}',

@@ -5,6 +5,7 @@
 #pragma once
 #include "party_routines.hpp"
 #include "walking_routines.hpp"
+#include "save_routines.hpp"
 #include "story_memory.hpp"
 #include "turn_player.hpp"
 #include "pce/runtime.hpp"
@@ -55,6 +56,7 @@ public:
             {"walk_speed_percent", tuning.walking.walk_speed_percent, 25, 400},
             {"encounter_percent", tuning.walking.encounter_percent, 0, 1000},
             {"skip_weak_encounters", tuning.walking.skip_weak_encounters, 0, 1},
+            {"sort_bags", sort_bags_, 0, 1},
             {"debug_menu", debug_menu_, 0, 1},
         };
         std::string line;
@@ -131,6 +133,7 @@ public:
         if (mode == Mode::verify) turns_.verify(bus, cpu);
         if (mode == Mode::native && turns_.native(bus, cpu, tuning)) return;
         if (cpu.mpr[3] == 0x6E && (cpu.pc == story::next_command || cpu.pc == story::prepare_checked || cpu.pc == story::prepare_unchecked) && tell_story(bus, cpu)) return;
+        if (cpu.pc == main_menu && sort_bags_ && mode == Mode::native && cpu.mpr[3] == 0x6A) tidy_bags(bus);
         const auto& here = lookup()[cpu.pc & 0x3FFF];            // $4000-$7fff
         if (!here || (cpu.pc >> 14) != 1) return;
         if (turns_.watching() && cpu.mpr[3] == 0x6B && cpu.pc >= 0x6F00 && cpu.pc < 0x7090) return;      // covered by checking the whole turn
@@ -197,16 +200,26 @@ private:
         cpu.pc = std::uint16_t((low | high << 8) + 1);
         return true;
     }
+    // Every time the main menu opens.
+    static constexpr std::uint16_t main_menu = 0x6256;
+    static void tidy_bags(pce::Bus& bus) {
+        auto* game = bus.bytes->data();
+        if (game[memory::in_code(0x6A, main_menu)] != 0xC7 || game[memory::in_code(0x6A, main_menu + 1)] != 0x80) return;
+        for (int who = 0; who < party_slots; ++who) {
+            std::array<std::uint8_t, bag_size> bag; auto* at = game + memory::stats(0xEA05) + who * bag_size;
+            std::copy_n(at, bag_size, bag.begin()); sort_bag(bag); std::copy(bag.begin(), bag.end(), at);
+        }
+    }
     void expect(std::size_t index, std::uint16_t pc, std::uint8_t sp, Effects effects) {
         if (pending_.size() >= 16) { pending_.erase(pending_.begin()); ++dropped_; }
         pending_.push_back({index, pc, sp, std::move(effects)});
     }
     TextChanges text_changes_;
-    unsigned debug_menu_ = 0;
+    unsigned debug_menu_ = 0, sort_bags_ = 0;
 
     struct Pending { std::size_t routine; std::uint16_t return_pc; std::uint8_t return_sp; Effects effects; };
     std::vector<Pending> pending_;
-    static constexpr std::size_t routine_count = std::size(rewritten) + std::size(party_table) + std::size(walking_table);
+    static constexpr std::size_t routine_count = std::size(rewritten) + std::size(party_table) + std::size(walking_table) + std::size(save_table);
     static constexpr std::size_t script_index = routine_count, text_index = routine_count + 1;
     static const char* name_of(std::size_t i) { return i == script_index ? "script command" : i == text_index ? "text" : routine(i).name; }
     std::uint64_t calls_[routine_count + 2]{}, mismatches_ = 0, dropped_ = 0;
@@ -215,7 +228,7 @@ private:
     static const Routine& routine(std::size_t i) {
         static const auto all = [] {
             std::array<Routine, routine_count> r{};
-            std::copy(std::begin(walking_table), std::end(walking_table), std::copy(std::begin(party_table), std::end(party_table), std::copy(std::begin(rewritten), std::end(rewritten), r.begin())));
+            std::copy(std::begin(save_table), std::end(save_table), std::copy(std::begin(walking_table), std::end(walking_table), std::copy(std::begin(party_table), std::end(party_table), std::copy(std::begin(rewritten), std::end(rewritten), r.begin()))));
             std::stable_sort(r.begin(), r.end(), [](const auto& a, const auto& b) { return a.address < b.address; });
             return r;
         }();
@@ -239,13 +252,14 @@ private:
         if (cpu.mpr[1] != 0xF8 || cpu.mpr[7] != 0x87 || !code_matches(routine, game)) return;
         auto effects = routine.run(game, {cpu.a, cpu.x, cpu.y}, mode == Mode::verify ? Tuning{} : tuning);
         if (!effects) return;
+        const std::uint16_t next = effects->go_on ? effects->go_on : routine.exit;
         ++calls_[index];
         if (mode == Mode::verify) {
             const auto stack = [&](unsigned sp) { return game[memory::work_ram | 0x100 | (sp & 0xFF)]; };
             // The console stirs the random numbers at any moment; this check isn't part of a watched turn.
             if (routine.run == routines::check_encounter) std::erase_if(effects->writes, [](const auto& w) { return w.address >= memory::random_low && w.address <= memory::random_entropy; });
             if (pending_.size() >= 16) { pending_.erase(pending_.begin()); ++dropped_; }
-            pending_.push_back({index, routine.exit ? routine.exit : std::uint16_t((stack(cpu.sp + 1) | stack(cpu.sp + 2) << 8) + 1), std::uint8_t(routine.exit ? cpu.sp : cpu.sp + 2), *effects});
+            pending_.push_back({index, next ? next : std::uint16_t((stack(cpu.sp + 1) | stack(cpu.sp + 2) << 8) + 1), std::uint8_t(next ? cpu.sp : cpu.sp + 2), *effects});
             return;
         }
         for (const auto& write : effects->writes) (*bus.bytes)[write.address] = write.value;
@@ -255,7 +269,7 @@ private:
         if (effects->zero) cpu.p = std::uint8_t(*effects->zero ? cpu.p | pce::Z : cpu.p & ~pce::Z);
         if (effects->carry) cpu.p = std::uint8_t(*effects->carry ? cpu.p | pce::C : cpu.p & ~pce::C);
         cpu.p &= ~pce::T;
-        if (routine.exit) { cpu.pc = routine.exit; return; }
+        if (next) { cpu.pc = next; return; }
         const std::uint16_t low = pce::pop(bus, cpu), high = pce::pop(bus, cpu);
         cpu.pc = std::uint16_t((low | high << 8) + 1);
     }

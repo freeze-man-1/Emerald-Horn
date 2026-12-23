@@ -75,6 +75,11 @@ struct Member {
     bool operator==(const Member&) const = default;
 };
 
+// Same kinds together, empty places last. An extra: the original never sorts.
+inline void sort_bag(std::array<std::uint8_t, bag_size>& bag) {
+    std::sort(bag.begin(), bag.end(), [](int a, int b) { return (a ? a : 256) < (b ? b : 256); });
+}
+
 struct Rewards { std::uint16_t exp = 0, gold = 0; bool operator==(const Rewards&) const = default; };
 
 struct Party {

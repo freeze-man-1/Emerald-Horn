@@ -31,6 +31,7 @@ time. No game data is included: you need your own disc image and System Card.
 | Event scripts: the language itself, conditions, variables, flags | Matches the original |
 | Text: unpacking, control codes, shared phrases | Matches the original |
 | Walking, collisions, followers, random encounters | Matches the original |
+| Save file, menu cursor | Matches the original |
 
 Small routines are run beside the original on 100,000 random cases each
 (`tests/verify_battle.cpp`). Whole turns are compared too, with every stat, random roll and
@@ -108,6 +109,27 @@ The developers left a debug menu in the game (travel, items, walk through walls)
 
 `tests/verify_walking.cpp` builds random maps and crowds and compares all of memory.
 Smooth scrolling is still the original's code.
+
+## The save file
+
+`src/rules/save_file.hpp`. A save is 274 bytes: every value takes only as many bits as it
+needs, highest bit first, with a checksum of the bits at the end (shift left, exclusive or
+with `$A1` when a bit falls out). Only Atrushan's and Tamrin's stats are saved. Everyone
+else is rebuilt from their record, equipment and boosts.
+
+| Part | Bits |
+|---|---|
+| Marching order, one number from 0 to 119 | 7 |
+| Party, battle formation, HP, the two heroes' stats and EXP | the high bits first, the low ones later |
+| Flags for the story, the area and the room | 768 |
+| Bags, storage | 320, 512 |
+| Gold, equipment, place, minutes played | 24, 160, 49, 16 |
+
+`tools/save-editor.html` edits saves in a browser, without sending them anywhere.
+`tools/make_save_editor.py` adds the names from your own disc.
+`tests/save-editor.test.js` checks it against saves packed by the original code.
+
+Drawing the menus is still the original's code; the rules behind them are C++.
 
 ## Mistakes in the original
 
