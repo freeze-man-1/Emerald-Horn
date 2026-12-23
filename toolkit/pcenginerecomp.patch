@@ -816,7 +816,7 @@ index 6e551f7..bfa4cfd 100644
  void Bus::retire_speed(Cpu& cpu,unsigned divisor,bool native) {
      cpu.retire_speed(divisor,native);sync(cpu);
 diff --git a/runtime/src/runtime.cpp b/runtime/src/runtime.cpp
-index c4e8450..0df045f 100644
+index c4e8450..7434a41 100644
 --- a/runtime/src/runtime.cpp
 +++ b/runtime/src/runtime.cpp
 @@ -94,8 +94,10 @@ void Bus::enable_cd_control() {
@@ -847,7 +847,7 @@ index c4e8450..0df045f 100644
      detail::DiscOriginScope origin_scope(bus,s);
      detail::BusTraceScope trace(bus,s);
      const auto result=[&]() {
-+    if(bus.card_routine && s.mpr[7]==0 && s.pc>=0xE000 && s.ticks<deadline && bus.card_routine(bus,s))return Exit::executed;
++    if(bus.card_routine && s.mpr[7]==0 && s.pc>=0xE000 && s.ticks<deadline && bus.card_routine(bus,s)) {bus.service_interrupt(s);return Exit::executed;}
      if(bus.firmware) {
          if(const auto service=bus.firmware->entered(s)) {
              if(s.ticks>=deadline) return Exit::budget;
