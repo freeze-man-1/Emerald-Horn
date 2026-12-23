@@ -29,6 +29,8 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
     const Choices off_on{{"Off", 0}, {"On", 1}};
     const auto volume = percent({0, 10, 25, 50, 75, 100, 125, 150, 200});
     return {
+        {"show_fps", &extra.show_fps, 0, 1, "Video", "Show FPS", "Pictures shown per second, in a corner", off_on},
+        {"all_figures", &extra.all_figures, 0, 1, "Video", "Figures per line", "Off the original's limit, crowds don't flicker", {{"Original", 0}, {"No limit", 1}}},
         {"music_volume", &extra.music_volume, 0, 200, "Sound", "Music", "The music on the disc", volume},
         {"voice_volume", &extra.voice_volume, 0, 200, "Sound", "Voices", "", volume},
         {"effects_volume", &extra.effects_volume, 0, 200, "Sound", "Sound effects", "And the music made by the sound chip", volume},
@@ -36,8 +38,6 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
         {"encounter_percent", &tuning.walking.encounter_percent, 0, 1000, "Game", "Random battles", "How often they happen", {{"None", 0}, {"25%", 25}, {"50%", 50}, {"75%", 75}, {"100%", 100}, {"150%", 150}, {"200%", 200}}},
         {"skip_weak_encounters", &tuning.walking.skip_weak_encounters, 0, 1, "Game", "Skip weak battles", "The original skips them, so On", off_on},
         {"disc_speed", &extra.disc_speed, 1, 16, "Game", "Loading", "How fast the disc is read. Films stay as they were", {{"Original", 1}, {"2x", 2}, {"4x", 4}, {"8x", 8}}},
-        {"show_fps", &extra.show_fps, 0, 1, "Video", "Show FPS", "Pictures shown per second, in a corner", off_on},
-        {"all_figures", &extra.all_figures, 0, 1, "Video", "Figures per line", "Off the original's limit, crowds don't flicker", {{"Original", 0}, {"No limit", 1}}},
         {"sort_bags", &extra.sort_bags, 0, 1, "Game", "Keep bags sorted", "Sorted whenever the main menu opens", off_on},
         {"debug_menu", &extra.debug_menu, 0, 1, "Game", "Developers' menu", "Hold Run, press Select while walking", off_on},
         {"party_damage_percent", &tuning.battle.party_damage_percent, 0, 10000, "Battle", "Your damage", "", damage},
