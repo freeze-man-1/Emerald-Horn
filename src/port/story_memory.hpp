@@ -99,10 +99,13 @@ inline std::optional<Prepared> prepare(std::span<const std::uint8_t> ram, int nu
     auto line = text.prepare(ram[memory::work(0x20AB)], number);
     if (!changes.empty()) if (const auto* other = changes.find(text.plain(line))) line = *other;
     const int to = ram[memory::work(0x207E)] | ram[memory::work(0x207F)] << 8, end = to + int(line.size());
-    if (to < 0x2000 || end >= 0x4000 || (checked && end >= 0x3223)) return std::nullopt;
+    // Names for a message are put at $E200 first.
+    const bool name = to >= 0xE000 && end < 0xE800 && !checked;
+    if (!name && (to < 0x2000 || end >= 0x4000 || (checked && end >= 0x3223))) return std::nullopt;
+    const auto place = [&](int at) { return name ? memory::stats(std::uint32_t(at)) : memory::work(std::uint32_t(at)); };
     Prepared out;
-    for (int i = 0; i < int(line.size()); ++i) out.writes.emplace_back(memory::work(to + i), std::uint8_t(line[i]));
-    out.writes.emplace_back(memory::work(end), 0);
+    for (int i = 0; i < int(line.size()); ++i) out.writes.emplace_back(place(to + i), std::uint8_t(line[i]));
+    out.writes.emplace_back(place(end), 0);
     out.writes.emplace_back(memory::work(0x207E), std::uint8_t(end)); out.writes.emplace_back(memory::work(0x207F), std::uint8_t(end >> 8));
     return out;
 }
