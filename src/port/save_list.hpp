@@ -43,10 +43,12 @@ inline Found look_at(const Screen& s, const BackupMemory& m, int place) {
 // ---- the game in memory
 using Rule = std::optional<Effects> (*)(routines::Ram, Registers, const Tuning&);
 // Runs one of the rules that work on the whole memory.
-inline void apply(Screen& s, Rule rule, Registers in = {}) {
+inline const Tuning* tuning = nullptr;                               // the player's settings
+inline int apply(Screen& s, Rule rule, Registers in = {}) {          // returns A
     std::vector<std::uint8_t> now(s.game_before().begin(), s.game_before().end()); for (const auto& [at, value] : s.changes()) now[at] = value;
-    const auto effects = rule(now, in, {}); if (!effects) { s.give_up(); return; }
+    const auto effects = rule(now, in, tuning ? *tuning : Tuning{}); if (!effects) { s.give_up(); return 0; }
     for (const auto& w : effects->writes) s.put(w.address, w.value);
+    return effects->a.value_or(0);
 }
 inline void put_aside(Screen& s) { apply(s, routines::pack_game, {packed_game >> 8, 0, 0}); }
 inline void bring_back(Screen& s) { apply(s, routines::unpack_game, {packed_game >> 8, 0, 0}); }
