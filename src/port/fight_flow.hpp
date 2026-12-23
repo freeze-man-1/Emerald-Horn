@@ -46,7 +46,7 @@ inline bool next_flash(Screen& s) { s.set(flashes, s.look(flashes) - 1); return 
 // The screen fills up from its edges, by a task of its own.
 inline bool curtain(Screen& s) { s.start_task(s.look(0x266C + s.me()), 0x69, 0x69E0); return s.wait(0x6065); }
 inline bool draw_curtain(Screen& s, int step) {
-    const auto blank = std::uint16_t(s.look16(0x311F) + 1);
+    const auto blank = std::uint16_t(s.look16(0x311F));
     for (int x = 0; x < 32; ++x) { s.set_place(x, step, blank); s.set_place(x, 29 - step, blank); }
     for (int y = 0; y < 30; ++y) { s.set_place(step, y, blank); s.set_place(31 - step, y, blank); }
     s.background_changed = true; s.set(step_of_curtain, step);
