@@ -152,19 +152,20 @@ public:
     bool before_instruction(pce::Bus& bus, pce::Cpu& cpu) {
         if (mode != Mode::native) { one_piece(bus, cpu); return false; }
         const auto start = cpu.ticks, frame = bus.vdc.video.sequence(); bool any = false;
-        for (int i = 0; i < 1000; ++i) {
+        for (int i = 0; i < 1000 || work_time_.waiting(cpu); ++i) {
             const auto pc = cpu.pc; const auto sp = cpu.sp; const auto ticks = cpu.ticks;
             one_piece(bus, cpu);
             if (cpu.pc == pc && cpu.sp == sp && cpu.ticks == ticks) break;
             any = true; bus.begin_instruction(cpu); bus.service_interrupt(cpu);
             const bool time_for_host = cpu.ticks - start > 20000 || bus.vdc.video.sequence() != frame;
-            if (time_for_host && (cpu.pc == kernel::waiting || cpu.pc == kernel::film_waiting || cpu.ticks - start > 200000)) break;    // best while the game waits: there the original's next instruction is no loss
+            if (time_for_host && !work_time_.waiting(cpu) && (cpu.pc == kernel::waiting || cpu.pc == kernel::film_waiting || cpu.ticks - start > 200000)) break;    // best while the game waits: there the original's next instruction is no loss
         }
         return any;
     }
     // True if C++ has done something in the place of the original.
     bool one_piece(pce::Bus& bus, pce::Cpu& cpu) {
         if (mode == Mode::original) return false;
+        if (work_time_.pay(bus, cpu)) return true;
         while (!pending_.empty() && cpu.pc == pending_.back().return_pc && cpu.sp == pending_.back().return_sp) finish_check(bus, cpu);
         if (mode == Mode::verify) turns_.verify(bus, cpu);
         if (mode == Mode::native && turns_.native(bus, cpu, tuning)) return true;
@@ -187,7 +188,7 @@ public:
     // the game's memory. Saving waits for it to finish.
     bool busy() const { return turns_.playing(); }
     // After loading a saved state.
-    void reset() { turns_.reset(); pending_.clear(); text_notes.clear(); }
+    void reset() { turns_.reset(); work_time_.clear(); pending_.clear(); text_notes.clear(); }
 
     std::string report() const {
         std::ostringstream out; std::uint64_t total = 0;
@@ -228,7 +229,10 @@ private:
     bool draw_and_move(pce::Bus& bus, pce::Cpu& cpu) {
         if (cpu.pc >= 0x8000 || cpu.mpr[1] != 0xF8) return false;
         const auto& here = live_here(cpu.pc); if (here.none()) return false;
-        for (std::size_t i = 0; i < live_count; ++i) if (here[i] && fits(i, bus, cpu) && live(i).run({bus, cpu})) { ++live_calls_[i]; return true; }
+        for (std::size_t i = 0; i < live_count; ++i) if (here[i] && fits(i, bus, cpu)) {
+            unsigned cycles = 0; const DirectPicture direct(bus, cpu);
+            if (live(i).run({bus, cpu, &cycles})) { ++live_calls_[i]; work_time_.owe(cpu, cycles); return true; }
+        }
         return false;
     }
     // On copies of the whole machine: once with the C++, once with the original.
@@ -237,6 +241,7 @@ private:
         const auto& here = live_here(cpu.pc); if (here.none()) return;
         for (std::size_t i = 0; i < live_count; ++i) if (here[i] && fits(i, bus, cpu) && live_check_.wants(live(i), bus.vdc.video.sequence())) live_check_(live(i), bus, cpu);
     }
+    WorkTime work_time_;
     LiveCheck live_check_;
     std::uint64_t live_calls_[live_count]{};
     // The script engine and the text decoder. Returns whether the C++ took over.
