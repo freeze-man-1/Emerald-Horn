@@ -34,7 +34,7 @@
     [
      "done",
      "Windows build",
-     "Runs on the player's PC. Build 9 is two to four times faster inside than build 8."
+     "Runs on the player's PC. New builds are now also tested as Windows programs before they are sent."
     ],
     [
      "part",
@@ -414,7 +414,7 @@
  "next": [
   [
    "Needs you",
-   "Play build 12 on Windows",
+   "Play build 13 on Windows",
    "A few hours of normal play would show whether the story works in order. Only separate scenes were tested here."
   ],
   [
@@ -441,6 +441,10 @@
   [
    "150,000",
    "frames of fights drawn by both versions, no differences"
+  ],
+  [
+   "398",
+   "C++ routines checked for values they forget to set, after one forgot what a wall is"
   ],
   [
    "217,000",

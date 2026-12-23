@@ -363,6 +363,8 @@ The C++ in `src/rules/` has been compared with the original turn by turn. Where 
 - Masks: pieces $e3f8-$e6f8, outlines 6b:65fa, tile heights $f400. Drawn by 6b:61bf, freed next frame by 6b:6053.
 - Fade: 69:6ca2, colours $f000 -> $3600, tables 6dad (black), 6ded (white).
 
+- $206e: which bit of the ground means a wall. 6d:6d02 (someone joins the party on the map) sets it to 8 every time; films wipe it.
+
 ## 12. Music and sound effects
 - Driver: System Card bank 2. Timer interrupt e6cc -> e6e8 -> effects cd12, music c2ef. Functions: e0d8, number in $ff, parameters $f8/$f9; the game's wrapper is 3b24.
 - Area header pointer 6 (offset 18: bank, address) leads to six addresses: songs, envelopes, vibratos, bends, drums, waves. Mapped at 8000-bfff (22eb/22ec). Loaded by 6c:79f8; 6c:7a61 plays a song.
