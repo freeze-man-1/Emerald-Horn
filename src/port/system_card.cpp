@@ -177,7 +177,7 @@ void start_disc(pce::Bus& bus, pce::Cpu& cpu, pce::SectorProvider& disc) {
     for (int i = 0; i < 2; ++i) { const auto sector = disc.read(std::uint32_t(first + i)); std::copy(sector.begin(), sector.end(), head.begin() + i * 2048); }
     // The disc's own program compares its label with the card's copy of it.
     const auto label = head.begin() + 0x820;
-    if (!std::equal(label, label + 23, "PC Engine CD-ROM SYSTEM")) throw pce::Fault("this isn't a PC Engine CD-ROM");
+    if (!std::equal(label, label + 23, "PC Engine " "CD-ROM SYSTEM")) throw pce::Fault("this isn't a PC Engine CD-ROM");
     bus.load(0x1F * 0x2000 + 0x1FB6, &*label, 0x4A);
 
     bus.power_on_cpu(cpu);
