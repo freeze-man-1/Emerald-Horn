@@ -16,6 +16,7 @@
 #include "menu_routines.hpp"
 #include "fight_routines.hpp"
 #include "glue_routines.hpp"
+#include "live_check.hpp"
 #include "story_memory.hpp"
 #include "turn_player.hpp"
 #include "pce/runtime.hpp"
@@ -145,15 +146,32 @@ public:
         return {};
     }
 
-    void before_instruction(pce::Bus& bus, pce::Cpu& cpu) {
+    // Runs everything that is C++ from here on, one piece after the other, until
+    // the original has to do something itself. Now and then the host gets a turn.
+    // Returns whether anything ran.
+    bool before_instruction(pce::Bus& bus, pce::Cpu& cpu) {
+        if (mode != Mode::native) { one_piece(bus, cpu); return false; }
+        const auto start = cpu.ticks, frame = bus.vdc.video.sequence(); bool any = false;
+        for (int i = 0; i < 1000; ++i) {
+            const auto pc = cpu.pc; const auto sp = cpu.sp; const auto ticks = cpu.ticks;
+            one_piece(bus, cpu);
+            if (cpu.pc == pc && cpu.sp == sp && cpu.ticks == ticks) break;
+            any = true; bus.begin_instruction(cpu); bus.service_interrupt(cpu);
+            const bool time_for_host = cpu.ticks - start > 20000 || bus.vdc.video.sequence() != frame;
+            if (time_for_host && (cpu.pc == kernel::waiting || cpu.ticks - start > 100000)) break;    // best while the game waits: there the original's next instruction is no loss
+        }
+        return any;
+    }
+    void one_piece(pce::Bus& bus, pce::Cpu& cpu) {
         if (mode == Mode::original) return;
         while (!pending_.empty() && cpu.pc == pending_.back().return_pc && cpu.sp == pending_.back().return_sp) finish_check(bus, cpu);
         if (mode == Mode::verify) turns_.verify(bus, cpu);
         if (mode == Mode::native && turns_.native(bus, cpu, tuning)) return;
         if (cpu.mpr[3] == 0x6E && (cpu.pc == story::next_command || cpu.pc == story::prepare_checked || cpu.pc == story::prepare_unchecked) && tell_story(bus, cpu)) return;
         if (cpu.pc == main_menu && extra_.sort_bags && mode == Mode::native && cpu.mpr[3] == 0x6A) tidy_bags(bus);
-        if ((cpu.pc >> 14) != 1) return;                         // $4000-$7fff
         if (mode == Mode::native && draw_and_move(bus, cpu)) return;
+        if (mode == Mode::verify) check_live(bus, cpu);
+        if ((cpu.pc >> 14) != 1) return;                         // $4000-$7fff
         const auto here = lookup()[cpu.pc & 0x3FFF];
         if (!here) return;
         if (turns_.watching() && cpu.mpr[3] == 0x6B && cpu.pc >= 0x6F00 && cpu.pc < 0x7090) return;      // covered by checking the whole turn
@@ -176,6 +194,7 @@ public:
         out << " script commands " << calls_[script_index] << ", texts " << calls_[text_index] << ",";
         out << " total " << total << ", turns " << turns_.passes << " (" << turns_.mismatches << " differ, " << turns_.cues_played << " cues played), mismatches " << mismatches_ << ", unchecked " << pending_.size() + dropped_;
         if (std::getenv("ED_SOAK")) { out << "\nactions played:"; for (int i = 0; i < 256; ++i) if (turns_.actions_done[i]) out << ' ' << std::hex << i << 'x' << std::dec << turns_.actions_done[i]; }
+        out << live_check_.report();
         return out.str();
     }
 
@@ -191,18 +210,31 @@ private:
         }();
         return all[i];
     }
-    bool draw_and_move(pce::Bus& bus, pce::Cpu& cpu) {
+    static const std::bitset<live_count>& live_here(int pc) {
         static const auto places = [] {                          // address -> the routines there, as bits
             std::vector<std::bitset<live_count>> t(0x4000);
             for (std::size_t i = 0; i < live_count; ++i) t[live(i).address & 0x3FFF].set(i);
             return t;
         }();
-        const auto& here = places[cpu.pc & 0x3FFF];
-        if (here.none() || cpu.mpr[1] != 0xF8 || cpu.mpr[7] != 0x87) return false;
-        for (std::size_t i = 0; i < live_count; ++i)
-            if (here[i] && cpu.mpr[cpu.pc >> 13] == live(i).bank && code_matches(live(i), bus.bytes->data()) && live(i).run({bus, cpu})) { ++live_calls_[i]; return true; }
+        return places[pc & 0x3FFF];
+    }
+    static bool fits(std::size_t i, const pce::Bus& bus, const pce::Cpu& cpu) {
+        const auto& r = live(i);
+        return cpu.pc == r.address && cpu.mpr[cpu.pc >> 13] == r.bank && (cpu.mpr[7] == 0x87 || (r.anywhere && !cpu.mpr[7])) && code_matches(r, bus.bytes->data());
+    }
+    bool draw_and_move(pce::Bus& bus, pce::Cpu& cpu) {
+        if (cpu.pc >= 0x8000 || cpu.mpr[1] != 0xF8) return false;
+        const auto& here = live_here(cpu.pc); if (here.none()) return false;
+        for (std::size_t i = 0; i < live_count; ++i) if (here[i] && fits(i, bus, cpu) && live(i).run({bus, cpu})) { ++live_calls_[i]; return true; }
         return false;
     }
+    // On copies of the whole machine: once with the C++, once with the original.
+    void check_live(pce::Bus& bus, pce::Cpu& cpu) {
+        if (!live_check_.on() || cpu.pc >= 0x8000 || cpu.mpr[1] != 0xF8) return;
+        const auto& here = live_here(cpu.pc); if (here.none()) return;
+        for (std::size_t i = 0; i < live_count; ++i) if (here[i] && fits(i, bus, cpu) && live_check_.wants(live(i), bus.vdc.video.sequence())) live_check_(live(i), bus, cpu);
+    }
+    LiveCheck live_check_;
     std::uint64_t live_calls_[live_count]{};
     // The script engine and the text decoder. Returns whether the C++ took over.
     bool tell_story(pce::Bus& bus, pce::Cpu& cpu) {
