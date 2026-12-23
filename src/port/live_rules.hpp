@@ -16,6 +16,7 @@
 #include "menu_routines.hpp"
 #include "fight_routines.hpp"
 #include "glue_routines.hpp"
+#include "../../tests/beside.hpp"
 #include "story_memory.hpp"
 #include "turn_player.hpp"
 #include "pce/runtime.hpp"
@@ -145,22 +146,29 @@ public:
         return {};
     }
 
-    void before_instruction(pce::Bus& bus, pce::Cpu& cpu) {
-        if (mode == Mode::original) return;
+    // One rewritten part often leads straight to the next, so this goes on until
+    // the original has to run something or an interrupt is due.
+    void before_instruction(pce::Bus& bus, pce::Cpu& cpu) { for (int n = 0; n < 500 && replace(bus, cpu) && !cpu.irq_sampled; ++n) {} }
+private:
+    // True if C++ has done something in the place of the original.
+    bool replace(pce::Bus& bus, pce::Cpu& cpu) {
+        if (mode == Mode::original) return false;
         while (!pending_.empty() && cpu.pc == pending_.back().return_pc && cpu.sp == pending_.back().return_sp) finish_check(bus, cpu);
         if (mode == Mode::verify) turns_.verify(bus, cpu);
-        if (mode == Mode::native && turns_.native(bus, cpu, tuning)) return;
-        if (cpu.mpr[3] == 0x6E && (cpu.pc == story::next_command || cpu.pc == story::prepare_checked || cpu.pc == story::prepare_unchecked) && tell_story(bus, cpu)) return;
+        if (mode == Mode::native && turns_.native(bus, cpu, tuning)) return true;
+        if (cpu.mpr[3] == 0x6E && (cpu.pc == story::next_command || cpu.pc == story::prepare_checked || cpu.pc == story::prepare_unchecked) && tell_story(bus, cpu)) return true;
         if (cpu.pc == main_menu && extra_.sort_bags && mode == Mode::native && cpu.mpr[3] == 0x6A) tidy_bags(bus);
-        if ((cpu.pc >> 14) != 1) return;                         // $4000-$7fff
-        if (mode == Mode::native && draw_and_move(bus, cpu)) return;
+        if ((cpu.pc >> 14) != 1) return false;                         // $4000-$7fff
+        if (mode == Mode::native && draw_and_move(bus, cpu)) return true;
         const auto here = lookup()[cpu.pc & 0x3FFF];
-        if (!here) return;
-        if (turns_.watching() && cpu.mpr[3] == 0x6B && cpu.pc >= 0x6F00 && cpu.pc < 0x7090) return;      // covered by checking the whole turn
+        if (!here) return false;
+        if (turns_.watching() && cpu.mpr[3] == 0x6B && cpu.pc >= 0x6F00 && cpu.pc < 0x7090) return false;      // covered by checking the whole turn
         for (std::size_t i = here - 1; i < routine_count && routine(i).address == cpu.pc; ++i)
             // A film's program and the ordinary one share banks, so the code decides.
-            if (cpu.mpr[cpu.pc >> 13] == routine(i).bank && code_matches(routine(i), view(bus))) { enter(i, bus, cpu); return; }
+            if (cpu.mpr[cpu.pc >> 13] == routine(i).bank && code_matches(routine(i), view(bus))) return enter(i, bus, cpu);
+        return false;
     }
+public:
 
     // A move the C++ rules are playing can't be saved halfway: the plan isn't in
     // the game's memory. Saving waits for it to finish.
@@ -199,6 +207,8 @@ private:
         }();
         const auto& here = places[cpu.pc & 0x3FFF];
         if (here.none() || cpu.mpr[1] != 0xF8 || cpu.mpr[7] != 0x87) return false;
+        if (auto* beside = Beside::instance()) for (std::size_t i = live_count - std::size(glue::live_table); i < live_count; ++i)
+            if (here[i] && cpu.mpr[cpu.pc >> 13] == live(i).bank && code_matches(live(i), bus.bytes->data())) beside->check(live(i), {bus, cpu});
         for (std::size_t i = 0; i < live_count; ++i)
             if (here[i] && cpu.mpr[cpu.pc >> 13] == live(i).bank && code_matches(live(i), bus.bytes->data()) && live(i).run({bus, cpu})) { ++live_calls_[i]; return true; }
         return false;
@@ -293,11 +303,11 @@ private:
 
     static std::span<const std::uint8_t> view(const pce::Bus& bus) { return {bus.bytes->data(), bus.bytes->size()}; }
 
-    void enter(std::size_t index, pce::Bus& bus, pce::Cpu& cpu) {
+    bool enter(std::size_t index, pce::Bus& bus, pce::Cpu& cpu) {
         const auto game = view(bus); const auto& routine = LiveRules::routine(index);
-        if (cpu.mpr[1] != 0xF8 || cpu.mpr[7] != 0x87 || !code_matches(routine, game)) return;
+        if (cpu.mpr[1] != 0xF8 || cpu.mpr[7] != 0x87 || !code_matches(routine, game)) return false;
         auto effects = routine.run(game, {cpu.a, cpu.x, cpu.y}, mode == Mode::verify ? Tuning{} : tuning);
-        if (!effects) return;
+        if (!effects) return false;
         const std::uint16_t next = effects->go_on ? effects->go_on : routine.exit;
         ++calls_[index];
         if (mode == Mode::verify) {
@@ -306,7 +316,7 @@ private:
             if (routine.bank != 0x6B) std::erase_if(effects->writes, [](const auto& w) { return w.address >= memory::random_low && w.address <= memory::random_entropy; });
             if (pending_.size() >= 16) { pending_.erase(pending_.begin()); ++dropped_; }
             pending_.push_back({index, next ? next : std::uint16_t((stack(cpu.sp + 1) | stack(cpu.sp + 2) << 8) + 1), std::uint8_t(next ? cpu.sp : cpu.sp + 2), *effects});
-            return;
+            return false;
         }
         for (const auto& write : effects->writes) (*bus.bytes)[write.address] = write.value;
         if (effects->a) { cpu.a = *effects->a; cpu.nz(cpu.a); }
@@ -315,9 +325,10 @@ private:
         if (effects->zero) cpu.p = std::uint8_t(*effects->zero ? cpu.p | pce::Z : cpu.p & ~pce::Z);
         if (effects->carry) cpu.p = std::uint8_t(*effects->carry ? cpu.p | pce::C : cpu.p & ~pce::C);
         cpu.p &= ~pce::T;
-        if (next) { cpu.pc = next; return; }
+        if (next) { cpu.pc = next; return true; }
         const std::uint16_t low = pce::pop(bus, cpu), high = pce::pop(bus, cpu);
         cpu.pc = std::uint16_t((low | high << 8) + 1);
+        return true;
     }
 
     void finish_check(const pce::Bus& bus, const pce::Cpu& cpu) {
