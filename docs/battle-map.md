@@ -302,3 +302,12 @@ The C++ in `src/rules/` has been compared with the original turn by turn. Where 
 6. `$35aa` (enemy count) is also script variable $15, so scripts can read or set it; whether any scripted battle does was not checked.
 7. `$35b7` is tested but no direct writer found in banks 68-87; its address also sits in the saved-state list at 6b:747b, so it is a saved setting. "Auto-battle" is inferred from its use only.
 8. Traces needed to raise R to T: a multi-member fight with a spell, an item, a status, a kill that ends the battle, and a level-up.
+
+## 5. Event scripts and text (bank 6e)
+- Main loop 6e:6073, next command 6e:609d. Position $93, stack $2100 (used: $92), last result $99, thread $97, script bank $2abc,x.
+- Commands: below $A0 the game's own (table 6e:6894, from $80 6e:7a3a); $A0-$BB calls, flags, jumps, messages; $C0-$CF constants; $D0-$DF variables; $E0-$F1 arithmetic. `tools/scripts.py` has every length.
+- $A1 n says line n. Script group and text group have the same number ($327a).
+- $12 n: character n joins, or leaves with bit 7. Command 2 changes area to $263a (area), $263b (room), $263c (entrance).
+- Area n is on the disc at n * $40000 + $1000 of the data track. Pointer 3 leads to its scripts, pointer 4 to its text.
+- Text: 6e:7d18. Letter groups at 71:6e74, item names at 71:65c8.
+- Debug menu: bit 7 of $2086 (found by the writers of tcrf.net). Known original bug, also from there: starting the slot machine with 100-199 gold makes the money underflow.

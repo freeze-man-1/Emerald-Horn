@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, fifth build: battles, characters and items in C++)
+EMERALD DRAGON - PC PORT (static recompilation, sixth build: battles, characters, items, scripts and text in C++)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
@@ -40,8 +40,18 @@ MODDING
   then restart. It can also fix two mistakes in the original game.
   To change single items, enemies or spells, edit mods\game-data.txt.
   mods\game-data-list.txt shows every item and enemy with its number.
+  To change what people say, or the name of an enemy, put a line in
+  mods\text.txt. mods\all-text.txt has every line of the game to copy from.
   The values it ships with are the original game's. To use the game's own code
   instead, set --battle-rules original in options.txt.
+
+DEBUG MENU
+  The developers left a hidden menu in the game. In mods\battle-rules.txt set
+  debug_menu = 1 and restart. While walking about, hold Run (Enter) and press
+  Select (Shift). WARP travels anywhere, ITEM, GOLD and LVL give things,
+  PATH OFF walks through walls, ENCNT OFF stops random battles.
+  Pressing Select BEFORE Run resets the game instead. Keep a copy of
+  data\save.bram first.
 
 OPTIONS
   Edit options.txt (window size, aspect ratio, shader).

@@ -12,7 +12,7 @@ time. No game data is included: you need your own disc image and System Card.
 | `tests/` | Runs the original code beside the C++ and compares results |
 | `docs/` | How the original game works |
 | `launcher/`, `toolkit/` | Launcher, and our patch to PC Engine Recomp |
-| `tools/` | Disassembler and trace reader |
+| `tools/` | Lists text, scripts, items and enemies from your own disc; disassembler and trace reader |
 
 ## Rewritten so far
 
@@ -28,6 +28,8 @@ time. No game data is included: you need your own disc image and System Card.
 | Bags, storage, shops' prices and payments, item use | Matches the original |
 | Joining, leaving, rebuilding the party from a save | Matches the original |
 | Enemies arriving: number, place, stats | Matches the original |
+| Event scripts: the language itself, conditions, variables, flags | Matches the original |
+| Text: unpacking, control codes, shared phrases | Matches the original |
 
 Small routines are run beside the original on 100,000 random cases each
 (`tests/verify_battle.cpp`). Whole turns are compared too, with every stat, random roll and
@@ -47,8 +49,7 @@ routines. A new front end only has to implement `Stage`.
 | `paths.cpp` | Path finding |
 | `battle.cpp`, `turns.cpp` | Hit and damage formulas, turn order, points |
 
-Summoned and copied creatures get their stats from the disc's event scripts, which still
-run as original code.
+Summoned and copied creatures get their stats from the disc's event scripts.
 
 ## Characters and items
 
@@ -63,6 +64,26 @@ own copy while the game runs (`src/port/party_memory.hpp`).
 `tests/verify_party.cpp` compares all of memory after every call. `mods/game-data.txt`
 changes single items, enemies and actions; `tools/list_game_data.py` lists them from your
 own disc.
+
+## Event scripts and text
+
+Towns, shops, story scenes and enemies are programs in a small language stored on the
+disc. `ScriptMachine` (`src/rules/script.hpp`) runs it: a stack machine with calls, jumps,
+flags for the story, the area and the room, and about 130 game commands. The commands that
+ask or remember something are in C++. Those that draw, move people or make sound still use
+the original's code.
+
+    python tools/list_scripts.py ed_en_02.iso 16       # one area, readable
+    python tools/list_text.py ed_en_02.iso             # all 3,868 different lines
+
+`src/rules/text.hpp` unpacks a line (LZSS, 256-byte window) and turns its codes into what
+the text box draws. `mods/text.txt` replaces lines.
+
+`tests/verify_story.cpp` runs every script command on random states and prepares every
+line of all 32 areas with both versions.
+
+The developers left a debug menu in the game (travel, items, walk through walls).
+`debug_menu = 1` in `mods/battle-rules.txt` turns it on: hold Run, press Select.
 
 ## Mistakes in the original
 

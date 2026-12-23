@@ -142,6 +142,8 @@ class Scripts:
                 elif op == 0xB9:
                     value = pop()
                     stack.append(f'result = {value}')
+                elif op == 0x12:
+                    say(f'character {arg[0] & 0x7F} {"leaves" if arg[0] & 0x80 else "joins"} the party')
                 elif op in COMMANDS:
                     words = [arg[i] | arg[i + 1] << 8 for i in range(0, len(arg) - 1, 2)] + [0, 0]
                     text = COMMANDS[op].format(*arg, w0=words[0], w1=words[1])

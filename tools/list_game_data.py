@@ -5,6 +5,9 @@
 The output is the game's own data: keep it to yourself, don't commit it.
 """
 import re, sys
+from disc import AreaText, Words, areas
+from list_scripts import variable_names
+from scripts import Scripts
 
 ITEM_COUNT = 101
 # Item names sit this far before the text compression dictionary, which has
@@ -73,8 +76,40 @@ def number(code):
     return code[0] - 0xC0, 1
 
 
+def enemy_names(iso):
+    """An encounter script picks a line of its area's text as the name, then calls
+    the script that sets the enemy's numbers up."""
+    words, variables, names = Words(iso), variable_names(iso), {}
+    for module in areas(iso):
+        text = AreaText(module, words)
+        scripts = Scripts(module, text, variables)
+
+        def kind_at(table):
+            at = scripts.base + table
+            while module.data[at]:
+                if module.data[at] == 0x39:
+                    for _, line in scripts.listing(0, scripts.word(at + 1))[0]:
+                        if line.startswith('$322f = ') and line[8:].isdigit():
+                            return int(line[8:])
+                at += 3
+        for group in range(6, len(scripts.starts)):
+            for _, entries in scripts.tables(group):
+                for _, start in entries:
+                    name = None
+                    for _, line in scripts.listing(group, start)[0]:
+                        if line.startswith('$348c = ') and line[8:].isdigit():
+                            number, lines = int(line[8:]), text.group(group)
+                            name = lines[number] if number < len(lines) and '<' not in lines[number] else None
+                        elif name and (call := re.match('call 39 of table ([0-9a-f]+)', line)):
+                            kind = kind_at(int(call[1], 16))
+                            if kind is not None:
+                                names.setdefault(kind, {})[name] = 1
+                                name = None
+    return names
+
+
 def enemies(iso):
-    seen = {}
+    seen, names = {}, enemy_names(iso)
     for m in re.finditer(rb'\xce(.)\xd5\x05\xe0\x81(.{9})\x82(.{4})\xa0...', iso, re.S):
         code, extra = iso[m.end():m.end() + 24], []
         for ending in (b'\xdd\x28\xe0', b'\xdd\x29\xe0', b'\xd5\x70\xe0'):
@@ -89,7 +124,7 @@ def enemies(iso):
     print('\n# Enemies. Some appear twice with different numbers: a change applies to both.')
     for (kind, s, actions, (exp, gold, habits)) in sorted(seen):
         print(f'# enemy 0x{kind:02X} hp={s[7] | s[8] << 8} attack={s[3] | s[4] << 8} defense={s[5] | s[6] << 8} intelligence={s[0]} '
-              f'agility={s[1]} action_points={s[2]} exp={exp} gold={gold} habits={habits}'.ljust(130) + ' # actions ' + ' '.join(f'{a:02X}' for a in actions))
+              f'agility={s[1]} action_points={s[2]} exp={exp} gold={gold} habits={habits}'.ljust(130) + ' # ' + (', '.join(names.get(kind, ())) or '(name not found)') + '; actions ' + ' '.join(f'{a:02X}' for a in actions))
 
 
 if __name__ == '__main__':

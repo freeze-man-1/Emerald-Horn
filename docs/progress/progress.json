@@ -42,9 +42,9 @@
           "Both are in place. Neither has been checked by a person."
         ],
         [
-          "todo",
+          "part",
           "Everything after the Dragon Graveyard",
-          "Should play through the built-in interpreter, but is untested. Needs play recordings."
+          "36 places visited by jumping there directly, towns and shops included. The story in order is untested."
         ]
       ]
     },
@@ -136,7 +136,7 @@
     },
     {
       "name": "Characters and items",
-      "about": "All rules rewritten in C++ and matching the original. Enemy names are the one thing missing.",
+      "about": "Finished. All rules rewritten in C++ and matching the original.",
       "items": [
         [
           "done",
@@ -161,23 +161,23 @@
         [
           "done",
           "Shops",
-          "Prices, buying, selling and paying. Compared offline, no shop has been visited in the live game yet."
+          "Prices, buying, selling and paying. Now also compared in live shops in several towns."
         ],
         [
           "done",
           "Party members joining and leaving",
-          "Also rebuilding the party from a save. Joining in the story is compared offline only."
+          "Compared live too: Tamrin, Barsom and Falna joining, Barsom leaving."
         ],
         [
-          "part",
+          "done",
           "Full enemy list",
-          "All 121 found on the disc with stats, rewards and actions. Their names are still compressed."
+          "All 121, with stats, rewards and actions. 114 have their names, the other 7 seem to be special cases."
         ]
       ]
     },
     {
       "name": "World and story",
-      "about": "Maps, events and everything between battles.",
+      "about": "Scripts and dialogue are done. Moving around the maps is next.",
       "items": [
         [
           "todo",
@@ -190,14 +190,19 @@
           ""
         ],
         [
-          "todo",
+          "done",
           "Event scripts",
-          "The script engine has been found. Its commands are mostly unread."
+          "The script language in C++, plus the commands that ask or remember things. A tool prints every script in readable form."
+        ],
+        [
+          "done",
+          "Dialogue text",
+          "Unpacking and codes in C++. All 3,868 different lines can be listed."
         ],
         [
           "todo",
-          "Dialogue and text windows",
-          ""
+          "Script commands that move people and draw",
+          "They still use the original code, called from the C++ scripts."
         ],
         [
           "todo",
@@ -298,9 +303,14 @@
           "Every setting for it exists. Ready-made presets don't yet."
         ],
         [
-          "todo",
+          "done",
+          "Debug menu",
+          "The developers' hidden menu: travel, items, gold, walk through walls. Off until you switch it on."
+        ],
+        [
+          "done",
           "Editing dialogue",
-          ""
+          "One line per change in mods/text.txt. Works for enemy names too."
         ],
         [
           "todo",
@@ -311,6 +321,11 @@
           "todo",
           "Mod folders and an in-game mod menu",
           ""
+        ],
+        [
+          "todo",
+          "Fix the slot machine money bug",
+          "Starting with 100 to 199 gold gives a huge amount in the original."
         ]
       ]
     },
@@ -331,7 +346,7 @@
         [
           "todo",
           "Private repository",
-          "Waiting for you to create it."
+          "Ready to push. Needs a name and your sign-in."
         ],
         [
           "todo",
@@ -354,32 +369,32 @@
   "next": [
     [
       "Rewrite next",
-      "Event scripts and dialogue",
-      "The script engine runs shops, story and enemies. Reading it opens up story edits, enemy names and new text."
+      "Walking, collisions and random encounters",
+      "The part you control most. It allows run speed, encounter rate and, later, widescreen maps."
     ],
     [
       "Needs your recordings",
-      "A visit to a town",
-      "Play until the first shop, buy and sell something, and let someone join. Those rules match offline but haven't run in the live game."
+      "Normal play through the first towns",
+      "Each session saves a play log. Those turn more of the game into native code."
     ],
     [
       "Needs you",
-      "Start the Windows build and create the private repository",
+      "Pick a repository name and start the Windows build",
       "Tell me whether it opens and whether the sound is right."
     ]
   ],
   "proof": [
     [
-      "76",
-      "party, item and money routines rewritten, beside the whole battle system"
+      "434,556",
+      "random script commands run by both versions, no differences"
     ],
     [
-      "802,196",
-      "random comparisons of those routines, checking all of memory each time, no differences"
+      "11,246",
+      "lines of text prepared by both versions, all identical"
     ],
     [
-      "1,459",
-      "live battle turns with a full party of five, no differences"
+      "36",
+      "places walked through live with both versions running, no real differences"
     ],
     [
       "1,400,000",
