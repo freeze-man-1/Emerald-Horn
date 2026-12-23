@@ -16,14 +16,18 @@ Part part(std::span<const std::uint16_t> parts, int number) {
 
 namespace {
 
+// The eight bits of a plane, four places apart: four planes next to each other are a tile's row of dots.
+constexpr auto spread = [] { std::array<std::uint32_t, 256> t{}; for (std::uint32_t i = 0; i < 256; ++i) for (int b = 0; b < 8; ++b) t[i] |= (i >> b & 1) << b * 4; return t; }();
+
 void draw_background(const Source& from, const View& view, std::span<std::uint16_t> line) {
     const int y = view.scroll_y & (view.places_down * 8 - 1), wide = view.places_across * 8 - 1;
     for (int at = 0, x = view.scroll_x & wide; at < int(line.size()); x = (x + 8 - x % 8) & wide) {
         const int place = from.memory[std::size_t(y / 8 * view.places_across + x / 8)];
         const auto word = [&](int i) { const int a = (place & 0xFFF) * 16 + i; return a < memory_words ? int(from.memory[std::size_t(a)]) : 0; };
         const int low = word(y % 8), high = word(y % 8 + 8), colour_set = place >> 12 << 4;
+        const std::uint32_t dots = spread[low & 0xFF] | spread[low >> 8] << 1 | spread[high & 0xFF] << 2 | spread[high >> 8] << 3;
         for (int bit = 7 - x % 8; bit >= 0 && at < int(line.size()); --bit) {
-            const int dot = (low >> bit & 1) | (low >> (bit + 8) & 1) << 1 | (high >> bit & 1) << 2 | (high >> (bit + 8) & 1) << 3;
+            const int dot = int(dots >> bit * 4 & 15);
             line[std::size_t(at++)] = std::uint16_t(dot ? colour_set | dot : 0);
         }
     }
@@ -34,12 +38,14 @@ void draw_background(const Source& from, const View& view, std::span<std::uint16
 void draw_figures(const Source& from, const View& view, int row, std::span<std::uint16_t> line) {
     std::array<bool, 1024> taken{}; int pieces = 0;
     for (int i = 0; i < most_parts; ++i) {
+        const int top = (from.parts[std::size_t(i) * 4] & 0x3FF) - 64; if (row < top || row >= top + 64) continue;      // most parts are elsewhere
         const Part p = part(from.parts, i); const int height = p.down * 16; int y = row - p.y;
         if (y < 0 || y >= height) continue;
         if (p.upside_down) y = height - 1 - y;
         for (int column = 0; column < p.across; ++column) {
             if (view.pieces_in_a_line && pieces == view.pieces_in_a_line) return;
             ++pieces;
+            if (p.x + column * 16 >= int(line.size()) || p.x + column * 16 <= -16) continue;
             const int piece = p.piece + y / 16 * 2 + (p.mirrored ? p.across - 1 - column : column), at = piece * 64 + y % 16;
             std::array<int, 4> planes{}; for (int k = 0; k < 4; ++k) if (at + k * 16 < memory_words) planes[std::size_t(k)] = from.memory[std::size_t(at + k * 16)];
             for (int dx = 0; dx < 16; ++dx) {

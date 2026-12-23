@@ -157,7 +157,7 @@ inline bool show_stored(Screen& s) {
         using namespace item_list;
         int n = 0; for (; n < storage_size; ++n) { const int number = s.look(0xE7BD + n); if (!number) break; s.set(list + n, number); }
         s.set(worn, 0); s.set(list_length, n); if (!n) return;
-        s.set(top, 11); s.set(width, 11); s.set(left, 11); start(s, 0); s.set(details_at, 0);
+        s.set(top, 11); start(s, 0); s.set(left, 11); s.set(details_at, 0);
     });
     return s.wait(0x7712);
 }
