@@ -44,6 +44,9 @@ inline ItemInfo look_up(Screen& s, int number) {
     return info;
 }
 
+// For others who use the menus' lists and panels: those keep their variables in their own bank.
+template <class F> void in_menu_bank(Screen& s, F f) { const int bank = s.bank; s.bank = 0x6A; f(); s.bank = bank; }
+
 // ---- pieces many screens use
 inline void erase_line(Screen& s, int line) {
     s.pen_to_line(line); s.print(words::line_start);
@@ -742,8 +745,6 @@ inline bool cursor(Screen& s) {
     return s.wait();
 }
 
-// ---- saving: while the cursor of the list stands still
-inline bool save_list(Screen& s) { return s.answer() || s.look(0x2752 + s.look(0x2091)) != s.look(0x77A9) ? s.give_up() : s.wait(); }
 // The formation: while nobody moves
 inline bool formation(Screen& s) {
     constexpr int pressed = 0x35BB; const int now = s.look(buttons) | s.look(pressed);
@@ -830,7 +831,6 @@ inline constexpr LiveRoutine live_table[] = {
     {"menu cursor on the panels", 0x6D, 0x7662, {0x9C,0x33,0x26,0x62,0x20,0x5C,0x77,0xF7}, on_screen<cursor_appears>},
     {"panels closed",             0x6A, 0x71F1, {0x5F,0x80,0x0D,0x20,0x44,0x73,0x3F,0x82}, on_screen<hide_panels>},
     {"party: formation",          0x6A, 0x7B44, {0xBD,0x24,0x2A,0xF0,0xF8,0x10,0x03,0x4C}, on_screen<answered<party_order::formation_done>>},
-    {"save list",                 0x6B, 0x7648, {0x20,0xA3,0x77,0xA6,0x2C,0xBD,0x24,0x2A}, on_screen<save_list>},
     {"formation",                 0x6F, 0x6D22, {0xAD,0x34,0x26,0x0D,0xBB,0x35,0x8D,0xBB}, on_screen<formation>},
     {"window",                    0x6C, 0x7939, {0x20,0x2A,0x79,0x20,0x9A,0x78,0x20,0x2B}, on_screen<open_window>},
     {"window closed",             0x6C, 0x7967, {0x9C,0x7D,0x79,0xCE,0x21,0x31,0x20,0xAD}, on_screen<close_window>},

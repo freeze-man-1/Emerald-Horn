@@ -28,8 +28,6 @@ inline bool finished(Screen& s, int value) {
     return s.go(0x54E1);                                             // this task ends
 }
 inline bool answered_with(Screen& s, int value) { s.bit(0x2082, 7, false); return finished(s, value); }
-// The lists are the menus', which keep their variables in their own bank.
-template <class F> auto in_menus(Screen& s, F f) { const int bank = s.bank; s.bank = 0x6A; f(); s.bank = bank; }
 
 // Where in the marching order the wanted member is, or -1.
 inline int place_of(Screen& s, int member) {
@@ -52,14 +50,14 @@ inline void open_goods(Screen& s, bool selling) {
     s.bit(0x2082, 7, true); s.set(item_list::selling, selling); s.set(details_at, 0); s.set(rows, 5); s.set16(place, 0x35A2);
     s.start_task(0x6B71);
 }
-inline bool show_goods(Screen& s) { in_menus(s, [&] { open_goods(s, false); }); return s.wait(0x7599); }      // the answer: "thing chosen" in script_routines.hpp
+inline bool show_goods(Screen& s) { in_menu_bank(s, [&] { open_goods(s, false); }); return s.wait(0x7599); }      // the answer: "thing chosen" in script_routines.hpp
 
 // ---- selling. The rate is out of 256: 128 in most shops, 192 in one.
 inline bool show_belongings(Screen& s) {
     const int place = place_of(s, s.look(wanted_member));
     if (place < 0) return answered_with(s, nothing);
     const int rate = s.look(sell_rate), slot = slot_at(s, place);
-    in_menus(s, [&] {
+    in_menu_bank(s, [&] {
         using namespace item_list;
         s.set(worn, 0); s.set(owner, slot); int n = 0; s.set(0x7077, slot * bag_size + bag_size);
         for (int at = slot * bag_size; at < (slot + 1) * bag_size; ++at) {
@@ -95,7 +93,7 @@ inline bool can_wear(Screen& s, int slot) { const auto info = look_up(s, s.look(
 
 inline bool who_gives(Screen& s) {
     s.open_window(s.look(0x2077), s.look(0x2078), 9, 11);
-    in_menus(s, [&] {
+    in_menu_bank(s, [&] {
         s.set(0x792A, 0); for (int i = 0; i < party_slots; ++i) s.set(0x7925 + i, slot_at(s, i));
         s.pen(1, 1);
         for (int i = 0; i < party_slots; ++i) {
@@ -109,7 +107,7 @@ inline bool who_gives(Screen& s) {
 // Grey: the bag is full. Another colour: could carry it, but not use it.
 inline bool who_carries(Screen& s) {
     s.open_window(s.look(0x2077), s.look(0x2078), 11, 11);
-    in_menus(s, [&] {
+    in_menu_bank(s, [&] {
         s.pen(1, 1);
         for (int i = 0; i < party_slots; ++i) {
             const int slot = slot_at(s, i); s.add_choice(); s.set(chosen_slot, slot);
@@ -153,7 +151,7 @@ inline bool name_for_message(Screen& s) { s.fill_in(s.nth(words::item_names, s.l
 
 // ---- the storehouse
 inline bool show_stored(Screen& s) {
-    in_menus(s, [&] {
+    in_menu_bank(s, [&] {
         using namespace item_list;
         int n = 0; for (; n < storage_size; ++n) { const int number = s.look(0xE7BD + n); if (!number) break; s.set(list + n, number); }
         s.set(worn, 0); s.set(list_length, n); if (!n) return;
@@ -169,7 +167,7 @@ inline bool show_bag(Screen& s) {
     const int place = place_of(s, s.look(wanted_member));
     if (place < 0) return finished(s, nothing);
     s.set(place_in_order, slot_at(s, place));
-    in_menus(s, [&] { using namespace item_list; s.set(worn, 0); s.set(owner, slot_at(s, place)); s.set(top, 11); add_bag(s, slot_at(s, place), 0, 0); start(s, 0xFF); s.set(left, 11); s.set(details_at, 0); });
+    in_menu_bank(s, [&] { using namespace item_list; s.set(worn, 0); s.set(owner, slot_at(s, place)); s.set(top, 11); add_bag(s, slot_at(s, place), 0, 0); start(s, 0xFF); s.set(left, 11); s.set(details_at, 0); });
     return s.wait(0x7753);
 }
 inline bool put_in(Screen& s, int a) {

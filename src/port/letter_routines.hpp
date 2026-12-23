@@ -51,6 +51,7 @@ public:
 
     std::uint8_t get(std::uint32_t at) const { const auto it = changed_.find(at); return it == changed_.end() ? ram_[at] : it->second; }
     void put(std::uint32_t at, int value) { changed_[at] = std::uint8_t(value); }
+    const std::map<std::uint32_t, std::uint8_t>& changes() const { return changed_; }
     int word_at(std::uint32_t at) const { return get(at) | get(at + 1) << 8; }
     void bits(std::uint32_t at, int mask, bool on) { put(at, on ? get(at) | mask : get(at) & ~mask); }
 
