@@ -136,7 +136,7 @@ inline bool member_chosen(Screen& s, int a) {
 // ---- lists of items
 namespace item_list {
 enum : int { rows = 0x6A26, wanted_kinds = 0x6A27, first = 0x6A28, worn = 0x6A29, last_first = 0x6A2A, owner = 0x6A2B, details_at = 0x6BA2, picture = 0x6BAF,
-    top = 0x6D52, width = 0x6D56, left = 0x6D5A, place = 0x208D, tops = 0xEBE4, prices = 0xEBEC };
+    top = 0x6D52, width = 0x6D56, left = 0x6D5A, place = 0x208D, selling = 0x6E44, bag_places = 0xEBDC, tops = 0xEBE4, prices = 0xEBEC };      // prices: low bytes, high bytes
 inline bool of_actions(const Screen& s) { return s.bit(0x2084, 7); }
 inline bool of_goods(const Screen& s) { return s.bit(0x2082, 7); }
 inline bool shows_details(const Screen& s) { return !of_actions(s) && (of_goods(s) || !(s.look(owner) & 0xC0)); }
@@ -178,7 +178,11 @@ inline Colour colour_of(Screen& s, int number) {
 inline void draw_row(Screen& s, int row) {
     const int at = s.look(first) + row, number = s.look(list + at);
     if (of_actions(s)) { s.print_name(number >= 0xFD ? words::odd_action_names : words::action_names, number >= 0xFD ? number - 0xFD : number); return; }
-    if (of_goods(s)) { s.give_up(); return; }
+    if (of_goods(s)) {                                               // name and price, grey if it can't be bought or sold
+        const std::uint32_t price = std::uint32_t(s.look(tops + at) | s.look(prices + at) << 8), money = std::uint32_t(s.look(gold) | s.look(gold + 1) << 8 | s.look(gold + 2) << 16);
+        s.number(0, price, 5); for (int i = 0; i < 3; ++i) s.set(0x3471 + i, int(price >> 8 * i));
+        s.fill_in(s.nth(words::item_names, number)); s.print((s.look(selling) ? price > 0 : money >= price) ? words::affordable : words::too_dear); return;
+    }
     s.set(0x6E72, number); s.colour(colour_of(s, number));
     if (!number) { s.print(words::nothing_there); return; }
     s.print_name(words::item_names, number); s.colour(white);

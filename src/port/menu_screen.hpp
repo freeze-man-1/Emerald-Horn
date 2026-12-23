@@ -35,9 +35,11 @@ struct Called { int a, x, y, from; };                                // from: th
 
 class Screen : public letters::Desk {
 public:
-    explicit Screen(Machine m) : Desk(m.bus), called{m.cpu.a, m.cpu.x, m.cpu.y, m.word(0x2100 + ((m.cpu.sp + 1) & 0xFF))}, bank(m.cpu.mpr[3]), with(called), game(m.bus.bytes->data(), m.bus.bytes->size()) {}
+    explicit Screen(Machine m) : Desk(m.bus), called{m.cpu.a, m.cpu.x, m.cpu.y, m.word(0x2100 + ((m.cpu.sp + 1) & 0xFF))}, bank(m.cpu.mpr[3]), data_banks{m.cpu.mpr[4], m.cpu.mpr[5]}, with(called), game(m.bus.bytes->data(), m.bus.bytes->size()) {}
     const Called called;
+    std::uint32_t in_data(int at) const { return std::uint32_t(data_banks[at >> 13 & 1]) << 13 | std::uint32_t(at & 0x1FFF); }      // scripts: $8000-$bfff
     int bank;                                                        // of the code that runs at $6000
+    const int data_banks[2];
     std::span<const std::uint8_t> game_before() const { return game; } // without our changes
 
     // Memory by the original's addresses; $6000-$7fff is in `bank`.
@@ -71,6 +73,12 @@ public:
     }
     bool print_people(int figure) { return print(nth({0x71, 0x6AF6}, figure < 0x10 ? figure : 0)); }
     Text nth(Text list, int number) const { while (number-- > 0) while (get(memory::in_code(list.bank, list.at++))) {} return list; }
+    // Fills in the text that the code 1a of the next string stands for.
+    void fill_in(Text text) {
+        constexpr int buffer = 0xE200; int to = buffer, c;
+        do { c = get(memory::in_code(text.bank, text.at++)); set(to++, c); } while (c && to < buffer + 0x100);
+        set(0xEDDE, buffer); set(0xEDE4, buffer >> 8); set(0x20AC, 1); set(0x68, 0x527A, to); set(0x68, 0x5281, to >> 8);
+    }
     // Fills in number `i` of the next string. digits 0: up to six, without a gap before short ones.
     void number(int i, std::uint32_t value, int digits) { set(0xEDBA + i, int(value)); set(0xEDC3 + i, int(value >> 8)); set(0xEDCC + i, int(value >> 16)); set(0xEDD5 + i, digits); }
 
