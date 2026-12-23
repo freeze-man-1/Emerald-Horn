@@ -85,6 +85,9 @@ int main(int argc, char** argv) {
                 if (name.starts_with("item details") && one_in(2)) { set(memory::in_code(0x69, 0x7C49), item()); if (one_in(3)) set(memory::in_code(0x69, 0x7C4B), ram[memory::in_code(0x69, 0x7C49)]); }
                 if (name.starts_with("text at") || name == "item name" || name == "person") {}
             }
+            if (std::string(r.name) == "equip: which" && ram[work(0x2A24 + me)] - 1u < 8) {      // the list lets nobody put on what can't be worn
+                const int number = ram[stats(0xEA05) + ram[work(0x3226 + ram[work(0x3223)])] * 8 + ram[work(0x2A24 + me)] - 1]; if (!(memory::read_item({ram, 0x200000}, number).kind & 0x0F)) continue;
+            }
             std::copy_n(ram, 0x200000, mine); *ours.vdc.vram = *original.vdc.vram; ours.vdc.selected = original.vdc.selected = 2;
             auto a = state.cpu, b = state.cpu; a.p |= pce::I; b.p |= pce::I; if (n && (std::string(r.name) == "item name")) a.a = b.a = std::uint8_t(below(item_count));
             const std::uint8_t sp = std::uint8_t(a.sp + 2); const int back = int(ram[work(0x2100 + ((a.sp + 1) & 0xFF))] | ram[work(0x2100 + ((a.sp + 2) & 0xFF))] << 8) + 1; 
