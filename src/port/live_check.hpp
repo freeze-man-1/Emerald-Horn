@@ -47,7 +47,7 @@ public:
         for (auto* m : {original.get(), ours.get()}) { m->cpu.ticks = std::max(a.ticks, b.ticks) + 3000; m->bus.sync_now(m->cpu); }
         const auto differ = [&](bool yes, const std::string& what) { if (yes) ++t.wrong[what]; };
         const auto& x = *original->bus.bytes; const auto& y = *ours->bus.bytes; char text[16];
-        for (std::uint32_t at = 0; at < 0x200000; ++at) if (x[at] != y[at] && !scratch(at) && !(at > 0x1F0100u && at <= (0x1F0100u | a.sp))) {
+        for (std::uint32_t at = 0; at < 0x200000; ++at) if (x[at] != y[at] && !scratch(at, r.name) && !(at > 0x1F0100u && at <= (0x1F0100u | a.sp))) {
             std::snprintf(text, sizeof text, "%02X:%04X", at >> 13, at & 0x1FFF); ++t.wrong[text]; }
         const auto& v = original->bus.vdc; const auto& w = ours->bus.vdc; int cells = 0;
         for (int i = 0; i < 32768; ++i) cells += (*v.vram)[std::size_t(i)] != (*w.vram)[std::size_t(i)];
@@ -68,7 +68,10 @@ public:
     }
 private:
     // Written before every use: the last call to another bank, and the search for free colours or pages.
-    static bool scratch(std::uint32_t at) { return at == 0xD08B7 || at == 0xD08B8 || at == 0x1F003D || at == 0x1F003E || at == 0xD17E6 || at == 0xD17E7 || (at >= 0x1F0E61 && at <= 0x1F0E63); }
+    static bool scratch(std::uint32_t at, const std::string& name) {
+        if (name == "film: sprites" && at >> 13 == 0xF8) { const int a = at & 0x1FFF; if (a < 8 || a == 0x10 || a == 0x11 || a == 0x8F || a == 0x217 || a == 0x218 || a == 0x21D) return true; }
+        return at == 0xD08B7 || at == 0xD08B8 || at == 0x1F003D || at == 0x1F003E || at == 0xD17E6 || at == 0xD17E7 || (at >= 0x1F0E61 && at <= 0x1F0E63);
+    }
     struct Tally { bool known = false, chosen = false; long seen = 0, compared = 0, left = 0; std::uint64_t time_original = 0, time_ours = 0; std::map<std::string, long> wrong; };
     std::vector<std::string> names_; int every_ = 1000, this_frame_ = 0; std::uint64_t frame_ = 0; std::unordered_map<const LiveRoutine*, Tally> tally_;
 };

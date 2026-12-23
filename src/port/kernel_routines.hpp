@@ -106,7 +106,7 @@ inline bool back_from_sound(Core& m) { m.cpu.mpr[7] = m.get(at::card_bank); m.cp
 
 // Two rounds of five slots each: the usual buttons, and what a pad with six
 // buttons tells the second time.
-inline void read_pads(Core& m) {
+inline void read_pads(Core& m, int extra_now = at::extra_buttons, int extra_before = at::extra_before, int extra_hit = at::extra_pressed) {
     m.put(at::pad_count, 0x1F);
     const auto round = [&](int now, int before) {
         m.put(0x1000, 1); m.put(0x1000, 3);
@@ -115,15 +115,17 @@ inline void read_pads(Core& m) {
             m.put(now + i, ~(directions << 4 | (m.get(0x1000) & 15)));
         }
     };
-    round(at::buttons, at::buttons_before); round(at::extra_buttons, at::extra_before);
+    round(at::buttons, at::buttons_before); round(extra_now, extra_before);
     const auto extra = [](int value) { return (value & 0x50) == 0x50; };              // up and down at once: these are the extra buttons
     for (int i = 0; i < 5; ++i) {
-        const int first = m.get(at::buttons + i), second = m.get(at::extra_buttons + i);
-        if (!extra(second)) { if (extra(first)) { m.put(at::buttons + i, second); m.put(at::extra_buttons + i, first); } else m.put(at::extra_buttons + i, 0); }
-        for (const auto& [now, before, hit] : {std::array{int(at::buttons), int(at::buttons_before), int(at::pressed)}, std::array{int(at::extra_buttons), int(at::extra_before), int(at::extra_pressed)}})
+        const int first = m.get(at::buttons + i), second = m.get(extra_now + i);
+        if (!extra(second)) { if (extra(first)) { m.put(at::buttons + i, second); m.put(extra_now + i, first); } else m.put(extra_now + i, 0); }
+        for (const auto& [now, before, hit] : {std::array{int(at::buttons), int(at::buttons_before), int(at::pressed)}, std::array{extra_now, extra_before, extra_hit}})
             m.put(hit + i, (m.get(now + i) ^ m.get(before + i)) & m.get(now + i));
     }
-    // Buttons V and VI do the same as I and II.
+}
+// Buttons V and VI do the same as I and II.
+inline void join_buttons(Core& m) {
     for (const auto& [main, more] : {std::array{int(at::buttons), int(at::extra_buttons)}, std::array{int(at::pressed), int(at::extra_pressed)}})
         m.put(main, m.get(main) | (m.get(more) & 8 ? button::one : 0) | (m.get(more) & 4 ? button::two : 0));
 }
@@ -163,7 +165,7 @@ inline bool screen_interrupt_ends(Core& m) {
     return leave_interrupt(m);
 }
 inline bool after_colours(Core& m) {
-    read_pads(m); const bool reset = wants_reset(m); m.spend(1390);
+    read_pads(m); join_buttons(m); const bool reset = wants_reset(m); m.spend(1390);
     if (reset) { m.come_back_to(0x40F0); return m.jump(0xE000, 0); }
     m.put(at::collected, m.get(at::pressed) | m.get(at::collected)); count_time(m); show_scroll(m); m.add(at::frames, 1);
     if (m.get(at::song_playing)) { m.come_back_to(0x4105); return m.jump(0x5EA4, 0); }       // music made by the game itself
@@ -185,8 +187,8 @@ inline void enter_card(Core& m) {
     m.push(m.cpu.a); m.push(m.cpu.mpr[7]); m.cpu.mpr[7] = 0; m.push(0x3C); m.push(0x88); m.result(0x88); m.push(m.cpu.p | pce::B);
 }
 inline bool screen_interrupt_begins(Core& m) {
-    if (!(m.get(at::interrupt_flags) & 2) || m.word(0x2202) != 0x40DA || m.cpu.mpr[2] != 0x68) return false;
-    enter_card(m); return m.jump(0x40DA, 49);
+    if (!(m.get(at::interrupt_flags) & 2)) return false;             // the card does it all
+    enter_card(m); return m.jump(m.word(0x2202), 49);
 }
 inline bool timer_interrupt_begins(Core& m) { enter_card(m); return m.jump(0xE6CC, 34); }
 inline bool disc_interrupt_begins(Core& m) {
@@ -198,14 +200,17 @@ inline bool leave_card(Core& m) { m.cpu.mpr[7] = m.pop(); m.cpu.a = m.pop(); m.s
 // --- waiting for the next picture
 
 inline constexpr int waiting = 0x419B;
+inline void skip_quiet(Core& m) {
+    if (m.bus.ticks_in_quiet(m.cpu) && !m.cpu.irq_sampled) { const auto round = 9ull * m.cpu.clock_divisor, rounds = (m.bus.quiet_until - 1 - m.cpu.ticks) / round; m.cpu.cycles += 9 * rounds; m.cpu.ticks += rounds * round; }
+    m.flag(pce::C, true); m.flag(pce::Z, true); m.flag(pce::N, false);
+}
 inline bool wait_frame(Core& m) {
     if (m.get(at::frames) == m.cpu.a) {
         // Nothing can happen before the next event, so go there at once.
-        if (m.bus.ticks_in_quiet(m.cpu) && !m.cpu.irq_sampled) { const auto round = 9ull * m.cpu.clock_divisor, rounds = (m.bus.quiet_until - 1 - m.cpu.ticks) / round; m.cpu.cycles += 9 * rounds; m.cpu.ticks += rounds * round; }
-        m.flag(pce::C, true); m.flag(pce::Z, true); m.flag(pce::N, false);
+        skip_quiet(m);
         return m.jump(waiting, 9);
     }
-    m.result(m.get(at::frames)); m.put(at::seen_frame, m.cpu.a); m.flag(pce::C, true);
+    m.flag(pce::C, m.cpu.a >= m.get(at::frames)); m.result(m.get(at::frames)); m.put(at::seen_frame, m.cpu.a);
     return m.done(25);
 }
 inline bool next_frame(Core& m) { m.result(m.get(at::frames)); return m.jump(waiting, 9); }
@@ -233,28 +238,34 @@ inline bool figures_are_sorted(Core& m) { m.come_back_to(0x40C8); return m.jump(
 
 // --- tasks
 
-inline bool run_tasks(Core& m, int task) {
-    while (task < at::no_task) {
-        m.put(at::this_task, task); const int pause = m.get(at::task_pause + task);
+// The field program and those of the films have the same task switcher at different places.
+struct Switcher { int none, next, priority, even, odd, bank, pause, stack, now, newest, start, back; };
+inline constexpr Switcher field_tasks{at::no_task, at::next_task, at::task_priority, at::task_even, at::task_odd, at::task_bank, at::task_pause, at::task_stack, at::this_task, at::new_task, at::task_start, 0x5458},
+    film_tasks{0x20, 0x2632, 0x2654, 0x2676, 0x2695, 0x26B6, 0x26D6, 0x2A77, 0x2027, 0x2028, 0x2025, 0x41A2};
+inline int continues_at(const Switcher& s, int task) { return (task & 1 ? s.odd : s.even) + task; }
+
+inline bool run_tasks(Core& m, const Switcher& s, int task) {
+    while (task < s.none) {
+        m.put(s.now, task); const int pause = m.get(s.pause + task);
         if (!pause) {
-            m.flag(pce::C, false); m.result(m.get(at::task_bank + task)); m.cpu.mpr[3] = m.cpu.a; m.cpu.x = std::uint8_t(task); m.come_back_to(0x5458);
-            return m.jump(m.word((task & 1 ? at::task_odd : at::task_even) + task), 50);
+            m.flag(pce::C, false); m.result(m.get(s.bank + task)); m.cpu.mpr[3] = m.cpu.a; m.cpu.x = std::uint8_t(task); m.come_back_to(s.back);
+            return m.jump(m.word(continues_at(s, task)), 50);
         }
-        if (pause != 0xFF) m.put(at::task_pause + task, pause - 1);
-        m.cpu.y = std::uint8_t(task); task = m.get(at::next_task + task); m.spend(40);
+        if (pause != 0xFF) m.put(s.pause + task, pause - 1);
+        m.cpu.y = std::uint8_t(task); task = m.get(s.next + task); m.spend(40);
     }
-    m.cpu.x = std::uint8_t(task); m.flag(pce::C, true); m.cpu.nz(std::uint8_t(task - at::no_task)); return m.done(15);
+    m.cpu.x = std::uint8_t(task); m.flag(pce::C, true); m.cpu.nz(std::uint8_t(task - s.none)); return m.done(15);
 }
-inline bool run_all_tasks(Core& m) { m.put(at::task_stack, m.cpu.sp - 2); return run_tasks(m, m.get(at::next_task + at::no_task)); }
-inline bool task_has_run(Core& m) { m.cpu.y = m.get(at::this_task); return run_tasks(m, m.get(at::next_task + m.cpu.y)); }
+template <const Switcher& S> bool run_all_tasks(Core& m) { m.put(S.stack, m.cpu.sp - 2); return run_tasks(m, S, m.get(S.next + S.none)); }
+template <const Switcher& S> bool task_has_run(Core& m) { m.cpu.y = m.get(S.now); return run_tasks(m, S, m.get(S.next + m.cpu.y)); }
 // A task gives up its turn. It goes on after the call, in the next pass.
-inline bool rest(Core& m, int address) {
-    const int task = m.get(at::this_task); m.cpu.x = std::uint8_t(task); m.word((task & 1 ? at::task_odd : at::task_even) + task, address);
+inline bool rest(Core& m, const Switcher& s, int address) {
+    const int task = m.get(s.now); m.cpu.x = std::uint8_t(task); m.word(continues_at(s, task), address);
     m.cpu.y = std::uint8_t(address); m.result(address & 0xFF); return m.done(50);
 }
-inline bool rest(Core& m) { const int low = m.pop(), high = m.pop(); m.flag(pce::C, (low | high << 8) == 0xFFFF); return rest(m, ((low | high << 8) + 1) & 0xFFFF); }
-inline bool rest_longer(Core& m) { m.put(at::task_pause + m.get(at::this_task), m.cpu.a); return rest(m); }
-inline bool rest_and_go_on_at(Core& m) { return rest(m, m.cpu.y | m.cpu.a << 8); }
+template <const Switcher& S> bool rest(Core& m) { const int low = m.pop(), high = m.pop(); m.flag(pce::C, (low | high << 8) == 0xFFFF); return rest(m, S, ((low | high << 8) + 1) & 0xFFFF); }
+template <const Switcher& S> bool rest_longer(Core& m) { m.put(S.pause + m.get(S.now), m.cpu.a); return rest<S>(m); }
+template <const Switcher& S> bool rest_and_go_on_at(Core& m) { return rest(m, S, m.cpu.y | m.cpu.a << 8); }
 
 inline bool add_task(Core& m, int priority) {
     if (priority == 0 || priority == 0xFF) return false;
@@ -289,10 +300,11 @@ inline bool answer_and_end(Core& m) { m.cpu.y = m.get(at::task_partner + m.get(a
 // The new sprite table is written beside the one on show.
 inline bool begin_sprites(Core& m) {
     if (m.get(at::song_playing + 1)) return false;                   // the game's own music wants its turn there
-    m.put(at::sprite_count, 0); m.select(0); m.video(1, m.get(at::sprite_table)); m.put(at::sprite_table + 1, m.get(at::sprite_table + 1) ^ 1); m.video(2, m.get(at::sprite_table + 1));
+    m.put(at::bank_stack + m.get(at::call_depth), m.cpu.mpr[3]); m.put(at::sprite_count, 0); m.select(0); m.video(1, m.get(at::sprite_table)); m.put(at::sprite_table + 1, m.get(at::sprite_table + 1) ^ 1); m.video(2, m.get(at::sprite_table + 1));
     m.select(2); m.put(0x5EC5, 0xFF); return m.jump(0x5C5A, 100);
 }
 inline bool finish_sprites(Core& m) {
+    m.put(at::bank_stack + m.get(at::call_depth), m.cpu.mpr[3]);
     m.put(at::latched_x, m.get(at::scroll_x)); m.put(at::latched_x_high, m.get(at::scroll_x + 1)); m.put(at::latched_y, m.get(at::scroll_y)); m.put(at::scroll_latched, 1);
     m.select(0x13); m.video(1, m.get(at::sprite_table)); m.put(0x5EC5, 0); m.result(m.get(at::sprite_table + 1)); m.video(2, m.cpu.a);
     m.flag(pce::I, false); return m.done(100);
@@ -365,7 +377,7 @@ inline bool find_entry(Core& m) {                                    // y: where
     const int before = m.cpu.mpr[4], table = m.word(0x2043), offset = m.word(table + m.cpu.y), sum = table + offset, high = sum >> 8;
     m.put(0x484A, before); m.put(0x2010, sum); m.put(0x2011, (high & 0x1F) | 0x80);
     int banks = ((high - 0x80) & 0xFF) >> 5; if ((offset & 0x8000) && banks) banks |= 0xF8;
-    m.cpu.y = std::uint8_t(m.cpu.y + 1); m.flag(pce::C, banks + before > 0xFF); m.result(banks + before); m.cpu.mpr[4] = m.cpu.a; m.cpu.mpr[5] = std::uint8_t(m.cpu.a + 1); m.result(m.cpu.a + 1);
+    m.cpu.x = std::uint8_t(high); m.cpu.y = std::uint8_t(m.cpu.y + 1); m.flag(pce::C, banks + before > 0xFF); m.result(banks + before); m.cpu.mpr[4] = m.cpu.a; m.cpu.mpr[5] = std::uint8_t(m.cpu.a + 1); m.result(m.cpu.a + 1);
     return m.done(110);
 }
 // One of eight bits in a table of flags for places on the map: x byte, a mask; y picks another table.
@@ -497,6 +509,65 @@ template <bool Figures> bool load_colours(Core& m) {
     return m.done(300, *place);
 }
 
+// --- the films' own core, which is older
+
+inline constexpr int film_waiting = 0x4158;
+inline bool film_wait_frame(Core& m) {
+    if (m.get(at::frames) == m.cpu.a) { skip_quiet(m); return m.jump(film_waiting, 9); }
+    m.flag(pce::C, m.cpu.a >= m.get(at::frames)); m.cpu.nz(std::uint8_t(m.cpu.a - m.get(at::frames))); return m.done(14);
+}
+inline bool film_next_frame(Core& m) { m.result(m.get(at::frames)); return m.jump(film_waiting, 5); }
+
+// Some of the films' programs read the pads themselves. Theirs is the same code
+// with other places for the extra buttons, which are found in it.
+inline bool film_reads_pads(Core& m, int routine) {
+    if (m.word(routine) != 0x1FA9 || m.get(routine + 2) != 0x8D || m.get(routine + 0x7C) != 0xBD) return false;
+    const int extra = m.word(routine + 0x7D); read_pads(m, extra, extra + 5, extra + 10); m.cpu.x = 5; m.flag(pce::C, true); m.flag(pce::Z, true); m.flag(pce::N, false); m.spend(1390);
+    return true;
+}
+inline bool film_pads(Core& m) { const int routine = m.cpu.pc; if (!film_reads_pads(m, routine)) return false; m.cpu.a = m.get(m.word(routine + 0x7D) + 14); return m.done(10); }
+inline bool film_interrupt_ends(Core& m) { m.put(0x4143, m.get(at::pressed) | m.get(0x4143)); m.add(at::frames, 1); m.add(at::song_clock, 1); m.spend(50); return screen_interrupt_ends(m); }
+inline bool film_after_colours(Core& m) {
+    const int more = m.word(0x4120), pads = m.word(0x4123);
+    if (m.get(more) != 0x60 || !film_reads_pads(m, pads)) return false;
+    return film_interrupt_ends(m);
+}
+inline bool film_interrupt(Core& m) {
+    if (!(m.bus.vdc.status & 0x20)) return false;
+    m.push(m.cpu.a); m.push(m.cpu.x); m.push(m.cpu.y); m.spend(9); m.put(at::video_status, m.get(0)); m.spend(18);
+    for (const auto& [reg, value] : {std::array{7, int(at::scroll_x)}, std::array{8, int(at::scroll_y)}}) { m.video(0, reg); m.video(1, m.get(value)); m.spend(10); m.video(2, m.get(value + 1)); m.spend(10); }
+    m.come_back_to(0x411F);
+    if (m.get(at::colours_waiting)) return m.jump(0xE0E4, 7);        // the card sends the colours
+    return m.done(20);
+}
+
+// All sprites of a film's scene. A picture is made of groups: how many pieces,
+// their colours, then for each piece where it is, its tiles and how it is turned.
+inline bool film_sprites(Core& m) {
+    constexpr int first = 0x5A8F; const auto table = [&](int place, int code) { return m.get(place - 1) == code ? m.word(place) : -1; };
+    const int next = table(0x5AA9, 0xBC), look = table(0x5AD4, 0xBD), left = table(0x5AEA, 0x7D), left_high = table(0x5AF0, 0x7D), top = table(0x5AF8, 0x7D), top_high = table(0x5AFE, 0x7D), picture = table(0x5B03, 0xBD),
+        pictures = table(0x5B10, 0x79), pictures_high = table(0x5B17, 0x79), own_colours = table(0x5B30, 0xBD), colours = table(0x5B40, 0x79), tiles = table(0x5BA9, 0x79), tiles_high = table(0x5BB1, 0x79);
+    if (m.cpu.pc != first) return false;
+    for (const int t : {next, look, left, left_high, top, top_high, picture, pictures, pictures_high, own_colours, colours, tiles, tiles_high}) if (t < 0) return false;
+    int count = 0; m.select(0); m.video(1, 0); m.video(2, 0x7F); m.select(2);
+    const auto word = [&](int value) { m.video(1, value); m.video(2, value >> 8); };
+    for (int figure = m.get(next + 0x40), guard = 0; figure < 0x40 && guard < 0x40 && count < 0x40; figure = m.get(next + figure), ++guard) {
+        const int looks = m.get(look + figure), set = looks & 15; if (looks & 0x10) continue;                       // hidden
+        const int x = ((m.get(left + figure) | m.get(left_high + figure) << 8) + 0x20) & 0xFFFF, y = ((m.get(top + figure) | m.get(top_high + figure) << 8) + 0x40) & 0xFFFF;
+        int at = m.word((m.get(picture + figure) * 2 + (m.get(pictures + set) | m.get(pictures_high + set) << 8)) & 0xFFFF);
+        for (int pieces = m.get(at); pieces && count < 0x40; pieces = m.get(at)) {
+            const int wanted = m.get(own_colours + figure), front = ((wanted == 0xFF ? m.get(at + 1) : wanted) & 15) + m.get(colours + set);
+            at += 2;
+            for (; pieces && count < 0x40; --pieces, at += 4) {
+                const int py = (y + std::int8_t(m.get(at))) & 0xFFFF, px = (x + std::int8_t(m.get(at + 1))) & 0xFFFF; if (py >= 0x130 || px >= 0x120) continue;
+                word(py); word(px); word(m.get(at + 2) * 2 + (m.get(tiles + set) | m.get(tiles_high + set) << 8)); word(((front | (looks & 0x80)) & 0xFF) | m.get(at + 3) << 8); ++count;
+            }
+        }
+    }
+    m.put(at::sprite_count, count); for (int i = count * 4; i < 0x100; ++i) word(0);
+    m.cpu.y = 0; m.result(0x40 - count); m.flag(pce::C, true); return m.jump(0x5ACC, unsigned(300 + count * 200));
+}
+
 // --- tables
 
 inline constexpr std::array<Routine, 0> table{};
@@ -517,12 +588,12 @@ inline constexpr LiveRoutine live_table[] = {
     {"masks are gone", 0x68, 0x40C2, {0x20,0xCF,0x4C,0x20,0x3C,0x5C,0x80,0xD7}, live<masks_are_gone>},
     {"figures are sorted", 0x68, 0x40C5, {0x20,0x3C,0x5C,0x80,0xD7,0x48,0x27,0xF3}, live<figures_are_sorted>},
     {"pass ends", 0x68, 0x40C8, {0x80,0xD7,0x48,0x27,0xF3,0x64,0xF5,0x20}, live<pass_begins>},
-    {"run tasks", 0x68, 0x5446, {0xBA,0xCA,0xCA,0x8E,0x55,0x2B,0xAE,0x6A}, live<run_all_tasks>},
-    {"task has run", 0x68, 0x5458, {0xA4,0x2C,0xBE,0x44,0x26,0x80,0xF0,0x60}, live<task_has_run>},
-    {"rest", 0x68, 0x54C4, {0x68,0x18,0x69,0x01,0xA8,0x68,0x69,0x00}, live<rest>},
-    {"rest longer", 0x68, 0x54BF, {0xA6,0x2C,0x9D,0x06,0x27,0x68,0x18,0x69}, live<rest_longer>},
-    {"rest longer, by number", 0x68, 0x4042, {0x4C,0xBF,0x54,0x4C,0xE1,0x54,0x4C,0xB1}, live<rest_longer>},
-    {"rest and go on", 0x68, 0x54CC, {0xA6,0x2C,0x8F,0x2C,0x08,0x9D,0x95,0x26}, live<rest_and_go_on_at>},
+    {"run tasks", 0x68, 0x5446, {0xBA,0xCA,0xCA,0x8E,0x55,0x2B,0xAE,0x6A}, live<run_all_tasks<field_tasks>>},
+    {"task has run", 0x68, 0x5458, {0xA4,0x2C,0xBE,0x44,0x26,0x80,0xF0,0x60}, live<task_has_run<field_tasks>>},
+    {"rest", 0x68, 0x54C4, {0x68,0x18,0x69,0x01,0xA8,0x68,0x69,0x00}, live<rest<field_tasks>>},
+    {"rest longer", 0x68, 0x54BF, {0xA6,0x2C,0x9D,0x06,0x27,0x68,0x18,0x69}, live<rest_longer<field_tasks>>},
+    {"rest longer, by number", 0x68, 0x4042, {0x4C,0xBF,0x54,0x4C,0xE1,0x54,0x4C,0xB1}, live<rest_longer<field_tasks>>},
+    {"rest and go on", 0x68, 0x54CC, {0xA6,0x2C,0x8F,0x2C,0x08,0x9D,0x95,0x26}, live<rest_and_go_on_at<field_tasks>>},
     {"start task", 0x68, 0x547C, {0x1A,0xF0,0xFC,0x3A,0xF0,0xF9,0x85,0x2D}, live<start_task>},
     {"start equal task", 0x68, 0x4B16, {0xBA,0xBD,0x01,0x21,0x85,0x3D,0xBD,0x02}, live<start_task_here<false>>},
     {"start task here", 0x68, 0x4B33, {0xBA,0xBD,0x01,0x21,0x85,0x3D,0xBD,0x02}, live<start_task_here<true>>},
@@ -617,6 +688,19 @@ inline constexpr LiveRoutine live_table[] = {
     {"load figure colours", 0x68, 0x5909, {0xB2,0x10,0x20,0xE8,0x57,0x8D,0x28,0x2F}, live<load_colours<true>>},
     {"load scenery colours", 0x68, 0x5929, {0xB2,0x10,0x20,0xF0,0x57,0x8D,0x28,0x2F}, live<load_colours<false>>},
     {"figure is gone", 0x68, 0x4B5E, {0x4C,0xE3,0x54,0xA5,0x2C,0x9D,0xFE,0x29}, live<figure_is_gone>},
+    {"film: next frame", 0x68, 0x4155, {0xAD,0x41,0x22,0xCD,0x41,0x22,0xF0,0xFB}, live<film_next_frame>},
+    {"film: wait for frame", 0x68, 0x4158, {0xCD,0x41,0x22,0xF0,0xFB,0x60,0x8E,0x6A}, live<film_wait_frame>},
+    {"film: run tasks", 0x68, 0x4190, {0xBA,0xCA,0xCA,0x8E,0x77,0x2A,0xAE,0x52}, live<run_all_tasks<film_tasks>>},
+    {"film: task has run", 0x68, 0x41A2, {0xA4,0x27,0xBE,0x32,0x26,0x80,0xF0,0x60}, live<task_has_run<film_tasks>>},
+    {"film: rest longer", 0x68, 0x4209, {0xA6,0x27,0x9D,0xD6,0x26,0x68,0x18,0x69}, live<rest_longer<film_tasks>>},
+    {"film: rest", 0x68, 0x420E, {0x68,0x18,0x69,0x01,0xA8,0x68,0x69,0x00}, live<rest<film_tasks>>},
+    {"film: rest and go on", 0x68, 0x4216, {0xA6,0x27,0x8F,0x27,0x08,0x9D,0x77,0x26}, live<rest_and_go_on_at<film_tasks>>},
+    {"film: frame interrupt", 0x68, 0x40F2, {0x48,0xDA,0x5A,0xAD,0x00,0x00,0x85,0xF6}, live<film_interrupt>, true},
+    {"film: after colours", 0x68, 0x411F, {0x20,0x90,0x45,0x20,0x98,0x5E,0x20,0x4B}, live<film_after_colours>, true},
+    {"film: interrupt ends", 0x68, 0x4125, {0x20,0x4B,0x41,0xEE,0x41,0x22,0xEE,0x49}, live<film_interrupt_ends>, true},
+    {"film: pads", 0x68, 0x5E98, {0xA9,0x1F,0x8D,0x27,0x22,0xA9,0x01,0x8D}, live<film_pads>, true},
+    {"film: pads, elsewhere", 0x68, 0x5C83, {0xA9,0x1F,0x8D,0x27,0x22,0xA9,0x01,0x8D}, live<film_pads>, true},
+    {"film: sprites", 0x68, 0x5A8F, {0x9C,0x16,0x22,0xA9,0x00,0x85,0xF7,0x03}, live<film_sprites>},
 };
 
 } // namespace ed::kernel

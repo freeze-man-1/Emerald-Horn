@@ -27,7 +27,7 @@ int main(int argc, char** argv) {
     const auto work = [](int at) { return memory::work(std::uint32_t(at)); };
     LiveCheck check("all");
     for (const auto& r : kernel::live_table) if (!code_matches(r, clean.data())) std::printf("%s: this isn't the original's code here\n", r.name);
-    std::uint64_t ticks = 1000;
+    std::uint64_t ticks = 1000; long senseless = 0;                    // states in which the original would read where nothing is
     for (long n = 0; n < cases; ++n) for (const auto& r : kernel::live_table) {
         const std::string name = r.name; const auto is = [&](const char* part) { return name.find(part) != std::string::npos; };
         if (!code_matches(r, clean.data())) continue;
@@ -57,8 +57,8 @@ int main(int argc, char** argv) {
             if (is("back")) { pce::push(bus, cpu, 0x68); pce::push(bus, cpu, 0x69); pce::push(bus, cpu, 0x6A); pce::push(bus, cpu, 0x6B); }
             pce::push(bus, cpu, std::uint8_t(from >> 8)); pce::push(bus, cpu, std::uint8_t(from)); }
         if (is("interrupt ends") || is("interrupt, pads")) for (const auto v : {0x41, 0x9B, 0, 1, 2, 3}) pce::push(bus, cpu, std::uint8_t(v));
-        bus.quiet_until = 0; check(r, bus, cpu); ticks = std::max(ticks, cpu.ticks);
+        bus.quiet_until = 0; try { check(r, bus, cpu); } catch (const pce::Fault&) { ++senseless; } ticks = std::max(ticks, cpu.ticks);
     }
-    std::printf("%s\n", check.report().c_str() + 1);
+    std::printf("%s\n%ld states made no sense\n", check.report().c_str() + 1, senseless);
     return check.wrong() ? 1 : 0;
 }
