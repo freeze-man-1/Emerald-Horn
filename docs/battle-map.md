@@ -326,3 +326,9 @@ The C++ in `src/rules/` has been compared with the original turn by turn. Where 
 - $348d is the place name shown in the file list (names at 71:6bcf), $2635 the minutes played.
 - Menus: 6d:763c waits for a choice; the list of places is at $ec54 + $3251. 6d:76bc moves the cursor, up to 63 tiles, wrapping at 64.
 - Main menu 6a:6256. Holding button II while the game starts opens a menu of saves.
+
+## 8. Map and figures
+- The map is $2f4f x $2f50 squares of 16 x 16 tiles. The list has two bytes per square: $FE and up fill it with one block, others point to packed data (64-byte window, optional ninth bits). Its address sits in the code at 69:662c, 6632 and 6636; the table of 2 x 2 tile blocks at 69:650c, 6512 and 64ea. Story changes: $2f5d-$2fbd, count $5d.
+- Tile on screen: number + $54, look & $F1 + $55 (69:638b). Camera in tiles $46 and $48, in dots $25 and $26.
+- Figures: list from $2c5d, picture $2ca1, flags $2cc1 (bits 0 and 4 hide it), place $2d01-$2d61, set $2d81. 68:5c98 turns them into sprites and leaves out what is beside the screen.
+- Slot machine 69:629a (only loaded while playing): prize 0-5 in $2cfa.

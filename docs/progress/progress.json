@@ -1,429 +1,438 @@
 {
-  "updated": "22 December 2026",
-  "status": {
-    "done": "Done",
-    "part": "Partly done",
-    "mapped": "Understood, not rewritten",
-    "todo": "To do"
+ "updated": "22 December 2026",
+ "status": {
+  "done": "Done",
+  "part": "Partly done",
+  "mapped": "Understood, not rewritten",
+  "todo": "To do"
+ },
+ "categories": [
+  {
+   "name": "Playing the game",
+   "about": "The recompiled game itself, before any rewriting.",
+   "items": [
+    [
+     "done",
+     "Disc setup and English patch",
+     "Checks your disc, applies the translation and accepts either System Card file."
+    ],
+    [
+     "done",
+     "Opening movie and early story",
+     "Runs as native code up to the Dragon Graveyard, cutscenes and voices included."
+    ],
+    [
+     "done",
+     "Saving and loading",
+     "In-game saves reach the disk about a second after you save, with a backup copy."
+    ],
+    [
+     "done",
+     "Quick save, screenshots",
+     "Tested in the Linux build."
+    ],
+    [
+     "done",
+     "Windows build",
+     "Runs on the player's PC. Build 9 is two to four times faster inside than build 8."
+    ],
+    [
+     "part",
+     "Gamepad and sound",
+     "Both are in place. Neither has been checked by a person."
+    ],
+    [
+     "part",
+     "Everything after the Dragon Graveyard",
+     "36 places visited by jumping there directly, towns and shops included. The story in order is untested."
+    ]
+   ]
   },
-  "categories": [
-    {
-      "name": "Playing the game",
-      "about": "The recompiled game itself, before any rewriting.",
-      "items": [
-        [
-          "done",
-          "Disc setup and English patch",
-          "Checks your disc, applies the translation and accepts either System Card file."
-        ],
-        [
-          "done",
-          "Opening movie and early story",
-          "Runs as native code up to the Dragon Graveyard, cutscenes and voices included."
-        ],
-        [
-          "done",
-          "Saving and loading",
-          "In-game saves reach the disk about a second after you save, with a backup copy."
-        ],
-        [
-          "done",
-          "Quick save, screenshots",
-          "Tested in the Linux build."
-        ],
-        [
-          "part",
-          "Windows build",
-          "Builds without errors, but nobody has confirmed it running yet."
-        ],
-        [
-          "part",
-          "Gamepad and sound",
-          "Both are in place. Neither has been checked by a person."
-        ],
-        [
-          "part",
-          "Everything after the Dragon Graveyard",
-          "36 places visited by jumping there directly, towns and shops included. The story in order is untested."
-        ]
-      ]
-    },
-    {
-      "name": "Battle rules",
-      "about": "Finished. Whole battle turns now run as readable C++ and match the original.",
-      "items": [
-        [
-          "done",
-          "Random numbers",
-          "Same sequence as the original."
-        ],
-        [
-          "done",
-          "Hit chance",
-          "Agility against agility."
-        ],
-        [
-          "done",
-          "Physical damage and criticals",
-          "Attack squared over defense, with the shared critical charge."
-        ],
-        [
-          "done",
-          "HP loss",
-          "Never goes below zero."
-        ],
-        [
-          "done",
-          "Turn order",
-          "Party goes in marching order. Faster enemies cut in."
-        ],
-        [
-          "done",
-          "Action points",
-          "Paying for steps and attacks, including the original's quirks."
-        ],
-        [
-          "done",
-          "Steps on the battlefield",
-          "Edges and who is in the way."
-        ],
-        [
-          "done",
-          "Winning and losing",
-          "The check made after each defeat."
-        ],
-        [
-          "done",
-          "Enemy AI",
-          "Who they go for, when they cast, retreat, copy themselves or run in."
-        ],
-        [
-          "done",
-          "Party AI",
-          "Healing first, casters keep their distance, fighters close in."
-        ],
-        [
-          "done",
-          "Path finding",
-          "Approach, retreat and wander, eight ways, around everyone."
-        ],
-        [
-          "done",
-          "Magic and techniques",
-          "All 57 actions, with their costs, messages and effects."
-        ],
-        [
-          "done",
-          "Battle items",
-          "Every item that does something in a fight, used through the real menu."
-        ],
-        [
-          "done",
-          "Status effects",
-          "Sleep, freeze, confusion, sealed magic, invisibility, guard."
-        ],
-        [
-          "done",
-          "Escaping",
-          "The leader's level against how dangerous the area is."
-        ],
-        [
-          "done",
-          "Beams and projectiles",
-          "Includes two mistakes in the original bow beam, kept by default."
-        ]
-      ]
-    },
-    {
-      "name": "Characters and items",
-      "about": "Finished. All rules rewritten in C++ and matching the original.",
-      "items": [
-        [
-          "done",
-          "Experience and levels",
-          "The level curve, stat gains and the actions Tamrin learns."
-        ],
-        [
-          "done",
-          "Gold and battle rewards",
-          "Paid out as in the original, where enemies count as soon as they appear."
-        ],
-        [
-          "done",
-          "Equipment",
-          "Bonuses, who can use what, and swapping through the real menu."
-        ],
-        [
-          "done",
-          "Items outside battle",
-          "Healing, the six permanent boosts, dropping things and storage."
-        ],
-        [
-          "done",
-          "Shops",
-          "Prices, buying, selling and paying. Now also compared in live shops in several towns."
-        ],
-        [
-          "done",
-          "Party members joining and leaving",
-          "Compared live too: Tamrin, Barsom and Falna joining, Barsom leaving."
-        ],
-        [
-          "done",
-          "Full enemy list",
-          "All 121, with stats, rewards and actions. 114 have their names, the other 7 seem to be special cases."
-        ]
-      ]
-    },
-    {
-      "name": "World and story",
-      "about": "Scripts, dialogue, walking and encounters are done. Scenes, scrolling and minigames remain.",
-      "items": [
-        [
-          "done",
-          "Walking and collisions",
-          "Steps, corners, walls, people in the way, running and following the leader."
-        ],
-        [
-          "part",
-          "Scrolling",
-          "Where the camera starts is done. Smooth scrolling belongs with the graphics work."
-        ],
-        [
-          "done",
-          "Random encounters",
-          "Four kinds of ground, with a step counter and a level limit."
-        ],
-        [
-          "done",
-          "Event scripts",
-          "The script language in C++, plus the commands that ask or remember things. A tool prints every script in readable form."
-        ],
-        [
-          "done",
-          "Dialogue text",
-          "Unpacking and codes in C++. All 3,868 different lines can be listed."
-        ],
-        [
-          "todo",
-          "Script commands that move people and draw",
-          "They still use the original code, called from the C++ scripts."
-        ],
-        [
-          "todo",
-          "Cutscene player",
-          ""
-        ],
-        [
-          "todo",
-          "Slot machine and arena",
-          ""
-        ]
-      ]
-    },
-    {
-      "name": "Menus and saves",
-      "about": "Saves are done, and so are the rules behind the menus. Drawing them comes with the graphics work.",
-      "items": [
-        [
-          "done",
-          "Save file format",
-          "Every bit is known. Packing, reading and the checksum are in C++."
-        ],
-        [
-          "done",
-          "Menu cursor and choices",
-          "Moving between options, in every menu."
-        ],
-        [
-          "part",
-          "Main menu screens",
-          "Equipment, items, party order and saving use the C++ rules. The windows are still drawn by the original code."
-        ]
-      ]
-    },
-    {
-      "name": "Replacing the console",
-      "about": "These work today through the toolkit's PC Engine hardware layer. Native versions allow bigger improvements.",
-      "items": [
-        [
-          "todo",
-          "Graphics and sprites",
-          "Opens the door to widescreen maps and higher resolution."
-        ],
-        [
-          "todo",
-          "Text drawing",
-          "Sharper text and other languages."
-        ],
-        [
-          "todo",
-          "Music and sound",
-          ""
-        ],
-        [
-          "todo",
-          "Disc loading",
-          "Faster or instant loading."
-        ],
-        [
-          "todo",
-          "System Card",
-          "So players no longer need the file."
-        ]
-      ]
-    },
-    {
-      "name": "Mods and extras",
-      "about": "Changes players can make. Original mode always stays available.",
-      "items": [
-        [
-          "done",
-          "Save editor",
-          "A page that works offline: gold, stats, EXP, bags and storage."
-        ],
-        [
-          "done",
-          "Damage, criticals and hit chance",
-          "Edit mods/battle-rules.txt."
-        ],
-        [
-          "done",
-          "Action points and who goes first",
-          "Same file."
-        ],
-        [
-          "done",
-          "Magic damage, escape chance and bug fixes",
-          "Same file. Two mistakes in the original can be switched to fixed."
-        ],
-        [
-          "done",
-          "Rewards, growth and enemy strength",
-          "EXP, gold, level gains and enemy HP, attack and defense."
-        ],
-        [
-          "done",
-          "Walking speed and encounter rate",
-          "25% to 400% speed. No random battles, fewer or more."
-        ],
-        [
-          "done",
-          "Sorted bags",
-          "Optional. Sorts every bag when the menu opens."
-        ],
-        [
-          "done",
-          "Compare mode",
-          "Runs old and new rules together, now whole turns at a time."
-        ],
-        [
-          "done",
-          "Editing enemies, items and spells",
-          "One line per change in mods/game-data.txt."
-        ],
-        [
-          "part",
-          "Difficulty presets and faster battles",
-          "Every setting for it exists. Ready-made presets don't yet."
-        ],
-        [
-          "done",
-          "Debug menu",
-          "The developers' hidden menu: travel, items, gold, walk through walls. Off until you switch it on."
-        ],
-        [
-          "done",
-          "Editing dialogue",
-          "One line per change in mods/text.txt. Works for enemy names too."
-        ],
-        [
-          "todo",
-          "Widescreen",
-          ""
-        ],
-        [
-          "todo",
-          "Mod folders and an in-game mod menu",
-          ""
-        ],
-        [
-          "todo",
-          "Fix the slot machine money bug",
-          "Starting with 100 to 199 gold gives a huge amount in the original."
-        ]
-      ]
-    },
-    {
-      "name": "GitHub release",
-      "about": "What a public project needs.",
-      "items": [
-        [
-          "done",
-          "Source folder",
-          "Laid out for GitHub, with no disc or System Card data."
-        ],
-        [
-          "done",
-          "Notes on the original battle code",
-          "docs/battle-map.md."
-        ],
-        [
-          "todo",
-          "Private repository",
-          "Ready to upload with GitHub Desktop."
-        ],
-        [
-          "todo",
-          "Build from the player's own disc",
-          "Recompiled game code can't be shared, so each player's PC has to build it."
-        ],
-        [
-          "todo",
-          "Check that blocks game data",
-          "Refuses any commit that contains it."
-        ],
-        [
-          "todo",
-          "Automatic builds",
-          ""
-        ]
-      ]
-    }
-  ],
-  "next": [
+  {
+   "name": "Battle rules",
+   "about": "Finished. Whole battle turns now run as readable C++ and match the original.",
+   "items": [
     [
-      "Rewrite next",
-      "Graphics: maps, sprites and text drawing",
-      "The biggest piece. Opens the door to widescreen maps, sharper text and an in-game mod menu."
+     "done",
+     "Random numbers",
+     "Same sequence as the original."
     ],
     [
-      "Needs your recordings",
-      "Normal play through the first towns",
-      "Each session saves a play log. Those turn more of the game into native code."
+     "done",
+     "Hit chance",
+     "Agility against agility."
     ],
     [
-      "Needs you",
-      "Create the GitHub project and start the Windows build",
-      "Tell me whether it opens and whether the sound is right."
+     "done",
+     "Physical damage and criticals",
+     "Attack squared over defense, with the shared critical charge."
+    ],
+    [
+     "done",
+     "HP loss",
+     "Never goes below zero."
+    ],
+    [
+     "done",
+     "Turn order",
+     "Party goes in marching order. Faster enemies cut in."
+    ],
+    [
+     "done",
+     "Action points",
+     "Paying for steps and attacks, including the original's quirks."
+    ],
+    [
+     "done",
+     "Steps on the battlefield",
+     "Edges and who is in the way."
+    ],
+    [
+     "done",
+     "Winning and losing",
+     "The check made after each defeat."
+    ],
+    [
+     "done",
+     "Enemy AI",
+     "Who they go for, when they cast, retreat, copy themselves or run in."
+    ],
+    [
+     "done",
+     "Party AI",
+     "Healing first, casters keep their distance, fighters close in."
+    ],
+    [
+     "done",
+     "Path finding",
+     "Approach, retreat and wander, eight ways, around everyone."
+    ],
+    [
+     "done",
+     "Magic and techniques",
+     "All 57 actions, with their costs, messages and effects."
+    ],
+    [
+     "done",
+     "Battle items",
+     "Every item that does something in a fight, used through the real menu."
+    ],
+    [
+     "done",
+     "Status effects",
+     "Sleep, freeze, confusion, sealed magic, invisibility, guard."
+    ],
+    [
+     "done",
+     "Escaping",
+     "The leader's level against how dangerous the area is."
+    ],
+    [
+     "done",
+     "Beams and projectiles",
+     "Includes two mistakes in the original bow beam, kept by default."
     ]
-  ],
-  "proof": [
+   ]
+  },
+  {
+   "name": "Characters and items",
+   "about": "Finished. All rules rewritten in C++ and matching the original.",
+   "items": [
     [
-      "20,000",
-      "saves written by the original, read and rewritten byte for byte"
+     "done",
+     "Experience and levels",
+     "The level curve, stat gains and the actions Tamrin learns."
     ],
     [
-      "240,000",
-      "random steps, crowds and encounter checks run by both versions, no differences"
+     "done",
+     "Gold and battle rewards",
+     "Paid out as in the original, where enemies count as soon as they appear."
     ],
     [
-      "434,556",
-      "random script commands run by both versions, no differences"
+     "done",
+     "Equipment",
+     "Bonuses, who can use what, and swapping through the real menu."
     ],
     [
-      "1,400,000",
-      "random battle turns played by both versions, no differences"
+     "done",
+     "Items outside battle",
+     "Healing, the six permanent boosts, dropping things and storage."
+    ],
+    [
+     "done",
+     "Shops",
+     "Prices, buying, selling and paying. Now also compared in live shops in several towns."
+    ],
+    [
+     "done",
+     "Party members joining and leaving",
+     "Compared live too: Tamrin, Barsom and Falna joining, Barsom leaving."
+    ],
+    [
+     "done",
+     "Full enemy list",
+     "All 121, with stats, rewards and actions. 114 have their names, the other 7 seem to be special cases."
     ]
+   ]
+  },
+  {
+   "name": "World and story",
+   "about": "Scripts, dialogue, walking and encounters are done. Scenes, scrolling and minigames remain.",
+   "items": [
+    [
+     "done",
+     "Walking and collisions",
+     "Steps, corners, walls, people in the way, running and following the leader."
+    ],
+    [
+     "part",
+     "Scrolling",
+     "Where the camera starts is done. Smooth scrolling belongs with the graphics work."
+    ],
+    [
+     "done",
+     "Random encounters",
+     "Four kinds of ground, with a step counter and a level limit."
+    ],
+    [
+     "done",
+     "Event scripts",
+     "The script language in C++, plus the commands that ask or remember things. A tool prints every script in readable form."
+    ],
+    [
+     "done",
+     "Dialogue text",
+     "Unpacking and codes in C++. All 3,868 different lines can be listed."
+    ],
+    [
+     "todo",
+     "Script commands that move people and draw",
+     "They still use the original code, called from the C++ scripts."
+    ],
+    [
+     "todo",
+     "Cutscene player",
+     ""
+    ],
+    [
+     "part",
+     "Slot machine and arena",
+     "The slot machine's odds are in C++: 49 of 256 plays win something. The shooting gallery still uses the original code."
+    ]
+   ]
+  },
+  {
+   "name": "Menus and saves",
+   "about": "Saves are done, and so are the rules behind the menus. Drawing them comes with the graphics work.",
+   "items": [
+    [
+     "done",
+     "Save file format",
+     "Every bit is known. Packing, reading and the checksum are in C++."
+    ],
+    [
+     "done",
+     "Menu cursor and choices",
+     "Moving between options, in every menu."
+    ],
+    [
+     "part",
+     "Main menu screens",
+     "Equipment, items, party order and saving use the C++ rules. The windows are still drawn by the original code."
+    ]
+   ]
+  },
+  {
+   "name": "Replacing the console",
+   "about": "These work today through the toolkit's PC Engine hardware layer. Native versions allow bigger improvements.",
+   "items": [
+    [
+     "part",
+     "Graphics and sprites",
+     "The map is unpacked in C++, and the sides of the wide picture are drawn in C++. The middle is still the original's own drawing."
+    ],
+    [
+     "todo",
+     "Text drawing",
+     "Sharper text and other languages."
+    ],
+    [
+     "todo",
+     "Music and sound",
+     ""
+    ],
+    [
+     "part",
+     "Disc loading",
+     "Loading can be set to 2, 4 or 8 times as fast. The original's fades and unpacking still take time."
+    ],
+    [
+     "todo",
+     "System Card",
+     "So players no longer need the file."
+    ]
+   ]
+  },
+  {
+   "name": "Mods and extras",
+   "about": "Changes players can make. Original mode always stays available.",
+   "items": [
+    [
+     "done",
+     "Save editor",
+     "A page that works offline: gold, stats, EXP, bags and storage."
+    ],
+    [
+     "done",
+     "Damage, criticals and hit chance",
+     "Edit mods/battle-rules.txt."
+    ],
+    [
+     "done",
+     "Action points and who goes first",
+     "Same file."
+    ],
+    [
+     "done",
+     "Magic damage, escape chance and bug fixes",
+     "Same file. Two mistakes in the original can be switched to fixed."
+    ],
+    [
+     "done",
+     "Rewards, growth and enemy strength",
+     "EXP, gold, level gains and enemy HP, attack and defense."
+    ],
+    [
+     "done",
+     "Walking speed and encounter rate",
+     "25% to 400% speed. No random battles, fewer or more."
+    ],
+    [
+     "done",
+     "Sorted bags",
+     "Optional. Sorts every bag when the menu opens."
+    ],
+    [
+     "done",
+     "Compare mode",
+     "Runs old and new rules together, now whole turns at a time."
+    ],
+    [
+     "done",
+     "Editing enemies, items and spells",
+     "One line per change in mods/game-data.txt."
+    ],
+    [
+     "done",
+     "Difficulty presets and faster battles",
+     "Three ready-made mods: easy, hard and quick-battles."
+    ],
+    [
+     "done",
+     "Debug menu",
+     "The developers' hidden menu: travel, items, gold, walk through walls. Off until you switch it on."
+    ],
+    [
+     "done",
+     "Editing dialogue",
+     "One line per change in mods/text.txt. Works for enemy names too."
+    ],
+    [
+     "done",
+     "Widescreen",
+     "16:9, 21:9 or the shape of the window while walking about. Battles, menus and films keep the original picture."
+    ],
+    [
+     "done",
+     "Mod folders and an in-game mod menu",
+     "F1 opens it. 24 settings change while you play, and mods switch on for the next start."
+    ],
+    [
+     "done",
+     "Slot machine money bug",
+     "Already fixed in Rev 1, the version this port uses. Checked by playing it with 150 gold."
+    ]
+   ]
+  },
+  {
+   "name": "GitHub release",
+   "about": "What a public project needs.",
+   "items": [
+    [
+     "done",
+     "Source folder",
+     "Laid out for GitHub, with no disc or System Card data."
+    ],
+    [
+     "done",
+     "Notes on the original battle code",
+     "docs/battle-map.md."
+    ],
+    [
+     "todo",
+     "Private repository",
+     "Ready to upload with GitHub Desktop."
+    ],
+    [
+     "done",
+     "Public edition without game code",
+     "Contains none of the game. What isn't rewritten yet runs from the player's own disc."
+    ],
+    [
+     "done",
+     "Check that blocks game data",
+     "Refuses any commit that contains it."
+    ],
+    [
+     "part",
+     "Automatic builds",
+     "Written and tried here. Not run on GitHub yet."
+    ]
+   ]
+  }
+ ],
+ "next": [
+  [
+   "Rewrite next",
+   "Text and window drawing",
+   "Sharper text, other languages and wide menus need it."
+  ],
+  [
+   "Rewrite next",
+   "Moving people, cutscenes, music",
+   "The other big pieces that still use the original code."
+  ],
+  [
+   "Needs you",
+   "Try widescreen and the F1 menu on Windows",
+   "Only tested here without a real screen. The public edition hasn't been run on Windows at all."
+  ],
+  [
+   "Needs you",
+   "Create the GitHub project",
+   "The folder is ready for GitHub Desktop."
   ]
+ ],
+ "proof": [
+  [
+   "0",
+   "dots different when the C++ map drawing was laid over the original's picture while walking about, text boxes aside"
+  ],
+  [
+   "20,000",
+   "saves written by the original, read and rewritten byte for byte"
+  ],
+  [
+   "240,000",
+   "random steps, crowds and encounter checks run by both versions, no differences"
+  ],
+  [
+   "434,556",
+   "random script commands run by both versions, no differences"
+  ],
+  [
+   "1,400,000",
+   "random battle turns played by both versions, no differences"
+  ]
+ ]
 }
