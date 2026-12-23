@@ -388,7 +388,7 @@ inline bool find_in_kind(Core& m) {
         m.put(0x2043, sum); m.put(0x2044, (high & 0x1F) | 0x80); m.cpu.x = std::uint8_t(high); m.cpu.y = 1;
         bank = banks & 0xFF; m.put(0x47EF, bank); m.cpu.mpr[4] = std::uint8_t(bank); m.cpu.mpr[5] = std::uint8_t(bank + 1); m.cpu.a = std::uint8_t(bank + 1); m.flag(pce::C, banks > 0xFF);
     }
-    m.put(0x47C7, 0); m.cpu.nz(0); return m.done(unsigned(150 + entry * 110));
+    m.put(0x47C7, 0); m.cpu.nz(0); return m.done(unsigned(150 + entry * 88));
 }
 inline bool find_entry(Core& m) {                                    // y: where in the current table; $10: the entry
     const int before = m.cpu.mpr[4], table = m.word(0x2043), offset = m.word(table + m.cpu.y), sum = table + offset, high = sum >> 8;
@@ -575,7 +575,7 @@ template <int Code, int Memory> bool unpack_byte(Core& m) {          // Code: ho
         }
     }
     if (copy) { value = m.get(Memory + m.get(from)); m.put(from, m.get(from) + 1); m.put(Code, left - 1); } else value = next();
-    m.put(Memory + m.get(to), value); m.put(to, m.get(to) + 1); m.cpu.a = std::uint8_t(value); m.cpu.nz(m.get(to)); return m.done(90);
+    m.put(Memory + m.get(to), value); m.put(to, m.get(to) + 1); m.cpu.a = std::uint8_t(value); m.cpu.nz(m.get(to)); return m.done(60);
 }
 // How high every tile of the map is, and which of its dots hide what is behind.
 inline bool load_tile_heights(Core& m) {
@@ -584,7 +584,7 @@ inline bool load_tile_heights(Core& m) {
     m.cpu.a = std::uint8_t(number); m.come_back_to(0x6121); if (!directions::point_at_data(m)) { m.pop(); m.pop(); return false; }
     m.ram(memory::in_code(0x6B, 0x64F8)) = 0xF8; m.ram(memory::in_code(0x6B, 0x64F1)) = 0; PictureReader reader(byte);
     for (int i = 0; i < size; ++i) m.ram(memory::stats(0xF400 + std::uint32_t(i))) = reader.next();
-    m.word(at::result_high, 0); m.cpu.y = std::uint8_t(size); return m.done(unsigned(size) * 60, 0);
+    m.word(at::result_high, 0); m.cpu.y = std::uint8_t(size); return m.done(unsigned(size) * 110, 0);
 }
 // All colours, to the copy that fades start from or back.
 inline bool copy_colours(Core& m) {
