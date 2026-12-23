@@ -2,6 +2,7 @@
 // come from the map in memory, with the tiles, colours and sprites of that
 // frame. Outside the map (battles, menus, films) the sides stay black.
 #include "map_memory.hpp"
+#include "renderer.hpp"
 #include "pce/desktop_view.hpp"
 #include "pce/port_render.hpp"
 #include <algorithm>
@@ -84,6 +85,21 @@ std::array<std::uint16_t, 256> figures_beside(const pce::DesktopFrameInput& inpu
     return list;
 }
 
+// The area's map, unpacked again only when it changed. Reads through this frame's
+// input: set `source.byte` to {} when done.
+WideMap& current_map(const pce::DesktopFrameInput& input) {
+    static WideMap map;
+    auto source = map_in_memory([&](std::uint32_t at) { return input.peek(at).value_or(0); });
+    std::vector<std::uint8_t> key;
+    for (const auto number : {source.list, source.squares, source.blocks}) for (int i = 0; i < 4; ++i) key.push_back(std::uint8_t(number >> 8 * i));
+    key.insert(key.end(), {std::uint8_t(source.width), std::uint8_t(source.height), source.outside, source.many_blocks});
+    for (const auto& p : source.patches) key.insert(key.end(), {p.x, p.y, std::uint8_t(p.block), std::uint8_t(p.block >> 8)});
+    for (int i = 0; i < 64; ++i) key.push_back(source.byte(source.list + std::uint32_t(i)));
+    if (key != map.key) { map.squares.clear(); map.key = key; }
+    map.source = source;
+    return map;
+}
+
 struct Colour { std::uint8_t r, g, b; };
 Colour colour(std::uint16_t c) { const auto level = [](int v) { return std::uint8_t((v & 7) * 255 / 7); }; return {level(c >> 3), level(c >> 6), level(c)}; }
 
@@ -102,16 +118,8 @@ bool pce::render_desktop_frame(const DesktopFrameInput& input, VideoFrame& outpu
     for (unsigned y = 0; y < guest.height; ++y) std::copy_n(guest.rgb.begin() + std::ptrdiff_t(y * guest.width * 3), guest.width * 3, output.rgb.begin() + std::ptrdiff_t((y * width + unsigned(left)) * 3));
     if (!video) return true;
 
-    static WideMap map;
+    WideMap& map = current_map(input); const auto& source = map.source;
     const auto byte = [&](std::uint32_t at) { return input.peek(at).value_or(0); };
-    auto source = map_in_memory(byte);
-    std::vector<std::uint8_t> key;
-    for (const auto number : {source.list, source.squares, source.blocks}) for (int i = 0; i < 4; ++i) key.push_back(std::uint8_t(number >> 8 * i));
-    key.insert(key.end(), {std::uint8_t(source.width), std::uint8_t(source.height), source.outside, source.many_blocks});
-    for (const auto& p : source.patches) key.insert(key.end(), {p.x, p.y, std::uint8_t(p.block), std::uint8_t(p.block >> 8)});
-    for (int i = 0; i < 64; ++i) key.push_back(byte(source.list + std::uint32_t(i)));
-    if (key != map.key) { map.squares.clear(); map.key = key; }
-    map.source = source;                                 // reads through this frame's input
     const auto scene = on_the_map(input, *video, map);
     if (!scene) { map.source.byte = {}; return true; }
 
@@ -147,4 +155,40 @@ bool pce::render_desktop_frame(const DesktopFrameInput& input, VideoFrame& outpu
     if (check && ++frames % 100 == 0) std::fprintf(stderr, "wide picture: %lld frames, %lld dots, %lld differ\n", frames, checked, wrong), checked = wrong = 0;
     map.source.byte = {};
     return true;
+}
+
+// The collision view: what the walking rules see. Red: walls, with a line where
+// they begin. Green: the leader. Blue: everybody and everything else that stands
+// in the way. Places are counted in tiles of 8 dots, so a box jumps to the next
+// tile when its owner sets off, and the figure follows.
+void ed::draw_collision_boxes(const pce::DesktopFrameInput& input, pce::VideoFrame& frame) {
+    const auto* video = input.video_state(); if (!video || input.guest.width < 200 || input.guest.height < 200 || frame.height != input.guest.height) return;
+    WideMap& map = current_map(input);
+    if (const auto scene = on_the_map(input, *video, map)) {
+        const auto work = [&](int at) { return int(input.peek(memory::work(std::uint32_t(at))).value_or(0)); };
+        const int left = (int(frame.width) - int(input.guest.width)) / 2, wall_bit = work(0x206E), wide = map.source.width * 128, high = map.source.height * 128;
+        const auto tint = [&](int x, int y, Colour c, int percent) {
+            if (x < 0 || y < 0 || x >= int(frame.width) || y >= int(frame.height)) return;
+            auto* dot = &frame.rgb[(std::size_t(y) * frame.width + std::size_t(x)) * 3]; const std::uint8_t to[3] = {c.r, c.g, c.b};
+            for (int i = 0; i < 3; ++i) dot[i] = std::uint8_t((dot[i] * (100 - percent) + to[i] * percent) / 100);
+        };
+        const auto wall = [&](int tx, int ty) { return tx < 0 || ty < 0 || tx * 8 >= wide || ty * 8 >= high || map.at(tx, ty).look & wall_bit; };
+        for (int y = 0; y < int(frame.height); ++y) for (int x = 0; x < int(frame.width); ++x) {
+            const int wx = scene->world_x + x - left, wy = scene->world_y + y;
+            if (wx < 0 || wy < 0 || wx >= wide || wy >= high || !wall(wx >> 3, wy >> 3)) continue;
+            const int ix = wx & 7, iy = wy & 7;
+            const bool edge = (ix == 0 && !wall((wx >> 3) - 1, wy >> 3)) || (ix == 7 && !wall((wx >> 3) + 1, wy >> 3)) || (iy == 0 && !wall(wx >> 3, (wy >> 3) - 1)) || (iy == 7 && !wall(wx >> 3, (wy >> 3) + 1));
+            tint(x, y, {255, 32, 32}, edge ? 90 : 35);
+        }
+        const int leader_x = work(0x2068) | work(0x2069) << 8, leader_y = work(0x206A) | work(0x206B) << 8;
+        for (int i = std::min(work(0x2FE8), 38) - 1; i >= 0; --i) {
+            const int who = input.peek(memory::stats(0xE300) + std::uint32_t(i)).value_or(0xFF); if (who >= 38) continue;
+            const int tx = std::int16_t(work(0x2752 + who) | work(0x2778 + who) << 8), ty = std::int16_t(work(0x279E + who) | work(0x27C4 + who) << 8), w = work(0x27EA + who) * 8, h = work(0x2810 + who) * 8;
+            if (w > 128 || h > 128) continue;
+            const Colour c = tx == leader_x && ty == leader_y ? Colour{32, 255, 64} : Colour{64, 128, 255};
+            for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x)
+                tint(tx * 8 - scene->world_x + left + x, ty * 8 - scene->world_y + y, c, !x || !y || x == w - 1 || y == h - 1 ? 90 : 40);
+        }
+    }
+    map.source.byte = {};
 }
