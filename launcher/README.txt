@@ -37,7 +37,8 @@ MODDING
   Whole battles now run on rewritten C++ rules: attacks, magic, items, enemy
   and party behaviour. Edit mods\battle-rules.txt to change damage, magic,
   hit chance, action points, turn order, escaping, EXP, gold, enemy strength,
-  walking speed or how often random battles happen, then restart. It can also fix two mistakes in the original game.
+  walking speed or how often random battles happen, then restart.
+  It can also fix two mistakes in the original game.
   To change single items, enemies or spells, edit mods\game-data.txt.
   mods\game-data-list.txt shows every item and enemy with its number.
   To change what people say, or the name of an enemy, put a line in

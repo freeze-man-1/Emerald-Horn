@@ -46,10 +46,10 @@ public:
     }
 private:
     std::span<const std::uint8_t> ram;
-    static bool near(int at) { const auto place = std::int8_t(at); return place >= -8 && place < 40; }
+    static bool close_by(int at) { const auto place = std::int8_t(at); return place >= -8 && place < 40; }
     int in_world(int at, std::uint32_t camera) const { return std::uint16_t(memory::word(ram, camera) + std::int8_t(at)); }
     int ground(int x, int y) const {
-        if (!near(x) || !near(y)) return ram[memory::work(0x2F5A)];
+        if (!close_by(x) || !close_by(y)) return ram[memory::work(0x2F5A)];
         // Sixteen squares of 16 x 16 tiles are kept in memory.
         const int wx = in_world(x, memory::camera_x), wy = in_world(y, memory::camera_y);
         const auto code = [&](int address) { return ram[memory::in_code(0x68, std::uint32_t(address))]; };
