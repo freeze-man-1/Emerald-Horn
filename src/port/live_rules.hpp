@@ -11,6 +11,7 @@
 #include "own_music.hpp"
 #include "direction_routines.hpp"
 #include "film_routines.hpp"
+#include "letter_routines.hpp"
 #include "story_memory.hpp"
 #include "turn_player.hpp"
 #include "pce/runtime.hpp"
@@ -156,7 +157,7 @@ public:
     // the game's memory. Saving waits for it to finish.
     bool busy() const { return turns_.playing(); }
     // After loading a saved state.
-    void reset() { turns_.reset(); pending_.clear(); }
+    void reset() { turns_.reset(); pending_.clear(); text_notes.clear(); }
 
     std::string report() const {
         std::ostringstream out; std::uint64_t total = 0;
@@ -171,8 +172,12 @@ public:
 
 private:
     // Routines that work on the graphics chip as well as on memory.
-    static constexpr std::size_t live_count = std::size(direction_live_table) + std::size(film_live_table);
-    static const LiveRoutine& live(std::size_t i) { return i < std::size(direction_live_table) ? direction_live_table[i] : film_live_table[i - std::size(direction_live_table)]; }
+    static constexpr std::size_t live_count = std::size(direction_live_table) + std::size(film_live_table) + std::size(letter_table);
+    static const LiveRoutine& live(std::size_t i) { 
+        if (i < std::size(direction_live_table)) return direction_live_table[i];
+        i -= std::size(direction_live_table);
+        return i < std::size(film_live_table) ? film_live_table[i] : letter_table[i - std::size(film_live_table)];
+    }
     bool draw_and_move(pce::Bus& bus, pce::Cpu& cpu) {
         static const auto places = [] {                          // address -> the routines there, as bits
             std::vector<std::bitset<live_count>> t(0x4000);
@@ -246,7 +251,7 @@ private:
 
     struct Pending { std::size_t routine; std::uint16_t return_pc; std::uint8_t return_sp; Effects effects; };
     std::vector<Pending> pending_;
-    static constexpr std::size_t routine_count = std::size(rewritten) + std::size(party_table) + std::size(walking_table) + std::size(save_table) + std::size(direction_table) + std::size(film_table);
+    static constexpr std::size_t routine_count = std::size(rewritten) + std::size(party_table) + std::size(walking_table) + std::size(save_table) + std::size(direction_table) + std::size(film_table) + std::size(letter_rules);
     static constexpr std::size_t script_index = routine_count, text_index = routine_count + 1;
     static const char* name_of(std::size_t i) { return i == script_index ? "script command" : i == text_index ? "text" : routine(i).name; }
     std::uint64_t calls_[routine_count + 2]{}, mismatches_ = 0, dropped_ = 0;
@@ -256,7 +261,7 @@ private:
         static const auto all = [] {
             std::array<Routine, routine_count> r{};
             auto to = r.begin(); const auto add = [&](const auto& table) { to = std::copy(std::begin(table), std::end(table), to); };
-            add(rewritten); add(party_table); add(walking_table); add(save_table); add(direction_table); add(film_table);
+            add(rewritten); add(party_table); add(walking_table); add(save_table); add(direction_table); add(film_table); add(letter_rules);
             std::stable_sort(r.begin(), r.end(), [](const auto& a, const auto& b) { return a.address < b.address; });
             return r;
         }();

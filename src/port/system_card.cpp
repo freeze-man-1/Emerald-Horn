@@ -135,6 +135,12 @@ std::vector<std::uint8_t> build() {
     for (int pad = 0; pad < 5; ++pad) rom[0x51D + std::uint32_t(pad)] = std::uint8_t(1 << pad);
     constexpr std::uint8_t read_colours[] = {0xF3, 0x04, 0x04}; std::copy(std::begin(read_colours), std::end(read_colours), rom.begin() + 0x5F0);   // TAI $0404,...
 
+    // The small letters of menus, one bank further on.
+    constexpr std::uint8_t small_letters[] = {
+#include "small_letters.inc"
+    };
+    std::fill_n(rom.begin() + 0x2000, 0x800, 0); std::copy(std::begin(small_letters), std::end(small_letters), rom.begin() + 0x2000 + 0x20 * 8);
+
     // The sound driver's tables.
     const auto put = [&](std::uint32_t at, std::initializer_list<int> list) { for (const int v : list) rom[sound + at++] = std::uint8_t(v); };
     put(0x0C7, {0xD3, 0, 0, 0x06, 0x08, 0x20, 0, 0x60});             // TIN ....,$0806,32; RTS
