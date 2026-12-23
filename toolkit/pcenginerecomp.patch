@@ -963,7 +963,7 @@ index c4e8450..7434a41 100644
          if(const auto service=bus.firmware->entered(s)) {
              if(s.ticks>=deadline) return Exit::budget;
 diff --git a/runtime/src/scanline.cpp b/runtime/src/scanline.cpp
-index 56aaa20..eac1598 100644
+index 56aaa20..2ffefa4 100644
 --- a/runtime/src/scanline.cpp
 +++ b/runtime/src/scanline.cpp
 @@ -91,7 +91,11 @@ void VideoOutput::begin_line(Vdc& vdc) {
@@ -992,7 +992,7 @@ index 56aaa20..eac1598 100644
      if(!enabled || !active_ || vdc.raster.h_state!=1 || x_>=line_width_) return;
      const auto x=x_++;
      if(x>=back_.width) return;
-@@ -139,7 +144,38 @@ void VideoOutput::pixel(const Vdc& vdc, const Vce& vce) {
+@@ -139,7 +144,44 @@ void VideoOutput::pixel(const Vdc& vdc, const Vce& vce) {
      const auto rgb=vce_rgb(color,vce.control);
      for(unsigned channel=0;channel<3;++channel) back_.rgb[offset+channel]=rgb[channel];
  }
@@ -1024,7 +1024,13 @@ index 56aaa20..eac1598 100644
 +    }
 +    pixels_rendered_+=count;
 +    auto* out=back_.rgb.data()+static_cast<std::size_t>(row_)*back_.width*3;
-+    for(unsigned x=0;x<count;++x) {const auto rgb=vce_rgb(vce.palette[indices_[x]],vce.control);for(const auto c:rgb)*out++=c;}
++    std::array<std::array<std::uint8_t,3>,512> shown;
++    std::array<bool,512> known{};
++    for(unsigned x=0;x<count;++x,out+=3) {
++        const auto index=indices_[x]&511u;
++        if(!known[index]) {known[index]=true;shown[index]=vce_rgb(vce.palette[index],vce.control);}
++        std::copy_n(shown[index].data(),3,out);
++    }
 +}
  void VideoOutput::end_line(const Vdc& vdc, const Vce* palette) {
 +    whole_line_=coloured_=false;
