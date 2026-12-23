@@ -45,6 +45,11 @@ skip_weak_encounters = 1             # 1 = as in the original: none where you ar
 # Menus
 sort_bags = 0                        # 1 = every bag is sorted when the menu opens
 
+# Sound (0 to 200)
+music_volume = 100
+voice_volume = 100
+effects_volume = 100
+
 # Loading
 disc_speed = 1                       # 4 = the disc is read four times as fast
 

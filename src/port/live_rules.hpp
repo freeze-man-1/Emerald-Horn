@@ -7,6 +7,7 @@
 #include "walking_routines.hpp"
 #include "save_routines.hpp"
 #include "settings.hpp"
+#include "own_music.hpp"
 #include "story_memory.hpp"
 #include "turn_player.hpp"
 #include "pce/runtime.hpp"
@@ -38,6 +39,8 @@ public:
     LiveRules() = default;
     LiveRules(const LiveRules&) = delete;                    // settings point into this object
     unsigned disc_speed() const { return extra_.disc_speed; }
+    const ExtraSettings& extra() const { return extra_; }
+    OwnMusic music;
 
     // Reads the folder's own files, then every mod that is on, then what the
     // player chose in the menu. Returns an error message or "".
@@ -55,7 +58,7 @@ public:
         return {};
     }
     std::string load_folder(const std::filesystem::path& folder, const std::filesystem::path& rules) {
-        for (const auto& problem : {load_rules(rules), load_data(folder / "game-data.txt"), load_text(folder / "text.txt")}) if (!problem.empty()) return problem;
+        for (const auto& problem : {load_rules(rules), load_data(folder / "game-data.txt"), load_text(folder / "text.txt"), music.add(folder)}) if (!problem.empty()) return problem;
         return {};
     }
     // From the menu: used at once and remembered.

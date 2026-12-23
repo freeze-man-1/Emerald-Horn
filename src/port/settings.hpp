@@ -20,14 +20,18 @@ struct Setting {
 };
 
 // Settings that are not about the rules of the game.
-struct ExtraSettings { unsigned sort_bags = 0, debug_menu = 0, disc_speed = 1; };
+struct ExtraSettings { unsigned sort_bags = 0, debug_menu = 0, disc_speed = 1, music_volume = 100, voice_volume = 100, effects_volume = 100; };
 
 inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
     using Choices = std::vector<std::pair<std::string, unsigned>>;
     const auto percent = [](std::initializer_list<unsigned> list) { Choices c; for (const auto v : list) c.push_back({std::to_string(v) + "%", v}); return c; };
     const auto damage = percent({0, 25, 50, 75, 100, 125, 150, 200, 300, 500}), strength = percent({25, 50, 75, 100, 125, 150, 200, 300}), reward = percent({0, 50, 100, 150, 200, 300, 500, 1000});
     const Choices off_on{{"Off", 0}, {"On", 1}};
+    const auto volume = percent({0, 10, 25, 50, 75, 100, 125, 150, 200});
     return {
+        {"music_volume", &extra.music_volume, 0, 200, "Sound", "Music", "The music on the disc", volume},
+        {"voice_volume", &extra.voice_volume, 0, 200, "Sound", "Voices", "", volume},
+        {"effects_volume", &extra.effects_volume, 0, 200, "Sound", "Sound effects", "And the music made by the sound chip", volume},
         {"walk_speed_percent", &tuning.walking.walk_speed_percent, 25, 400, "Game", "Walking speed", "Holding button I doubles it", percent({50, 75, 100, 125, 150, 200, 300})},
         {"encounter_percent", &tuning.walking.encounter_percent, 0, 1000, "Game", "Random battles", "How often they happen", {{"None", 0}, {"25%", 25}, {"50%", 50}, {"75%", 75}, {"100%", 100}, {"150%", 150}, {"200%", 200}}},
         {"skip_weak_encounters", &tuning.walking.skip_weak_encounters, 0, 1, "Game", "Skip weak battles", "The original skips them, so On", off_on},
