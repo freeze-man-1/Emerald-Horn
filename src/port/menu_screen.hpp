@@ -138,7 +138,7 @@ public:
         int task = 0; while (task < 38 && look(0x266C + task)) ++task;
         if (task == 38) { give_up(); return -1; }
         set(0x266C + task, rank);
-        int before = 38; for (int guard = 0; ; before = look(0x2644 + before)) { if (++guard > 40 || before > 38) { give_up(); return -1; } if (rank >= look(0x266C + look(0x2644 + before))) break; }
+        int before = 38; for (int guard = 0; ; before = look(0x2644 + before)) { if (++guard > 40 || before > 38) { give_up(); return -1; } if (rank < look(0x266C + look(0x2644 + before))) break; }
         set(0x2644 + task, look(0x2644 + before)); set(0x2644 + before, task);
         set(0x202D, task); set(0x2706 + task, 0); set(0x26E0 + task, task_bank); goes_on(task, at); set(0x298C + task, 0xFF);
         if (will_answer) { set(0x29FE + task, me()); set(0x2A24 + me(), 0); }

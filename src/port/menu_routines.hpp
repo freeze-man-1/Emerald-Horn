@@ -174,8 +174,8 @@ inline void draw_row(Screen& s, int row) {
     if (!number) { s.print(words::nothing_there); return; }
     s.print_name(words::item_names, number); s.colour(white);
 }
-inline void draw_rows(Screen& s) {
-    if (worn_first(s)) s.line_across(9);
+inline void draw_rows(Screen& s, bool with_line = true) {
+    if (with_line && worn_first(s)) s.line_across(9);
     s.pen(1, 1);
     for (int row = 0; row == 0 || (row < s.look(list_length) && row < s.look(rows)); ++row) {
         s.set(0x6DDD, row);
@@ -216,7 +216,7 @@ inline bool scroll(Screen& s, int way) {                             // right an
     const int to = way == 0 ? std::min(now + page, last) : way == 1 ? std::min(now + 1, last) : way == 2 ? std::max(now - page, 0) : std::max(now - 1, 0);
     if (to == now) return show_details(s);
     s.set(first, to);
-    if (way == 0 || way == 2) { s.clear(); draw_rows(s); }
+    if (way == 0 || way == 2) { s.clear(); draw_rows(s, false); }
     else {
         if (!(way == 1 ? letters::text_up(s) : letters::text_down(s))) return s.give_up();
         const int row = way == 1 ? page - 1 : 0; s.pen_at_choice(row); draw_row(s, row);
@@ -350,7 +350,7 @@ inline bool rest(Screen& s) { return s.wait(); }
 } // namespace details
 
 // ---- the main menu
-inline bool ask_main(Screen& s) { s.print(words::main_menu); s.choose(1, 13); return s.wait(0x626D); }
+inline bool ask_main(Screen& s) { s.print(words::main_menu); s.choose(s.look(last_answer), 13); return s.wait(0x626D); }
 inline bool open_main_menu(Screen& s) { s.bit(0x2080, 4, true); show_panels(s); ask_main(s); s.sound(2); return s.fine(); }
 inline bool main_chosen(Screen& s, int a) { s.set(last_answer, a); s.close_window(); return s.go(a & 0x80 ? 0x627A : 0x6286); }
 inline bool open_screen(Screen& s) { const int at = s.look16(0x62B1 + (s.look(last_answer) - 1) * 2); s.start_task(0x20, s.bank, at); s.set16(0x202A, at); return s.wait(0x62A4); }
@@ -363,7 +363,7 @@ inline bool idle(Screen& s) {
     if (s.bit(0x2082, 4) || s.bit(0x2081, 0) || s.bit(0x2083, 0)) { s.set(pressed, 0); return s.wait(); }
     const int leader = s.look(0x2FEF); if (s.look(0x28F4 + leader) < 0x80) return s.wait();
     s.set(pressed, 0);
-    if (item_list::story_flag(s, 0x2AA)) { if (now & back) return s.go(0x6256); }
+    if (now & back && !item_list::story_flag(s, 0x2AA)) return s.go(0x6256);     // the story can take the menu away
     if (now & 4) return s.go(0x60EB);
     if (now & 8) return s.go(0x60C3);
     if (s.look(0x20BA) & 1) return s.go(0x61D8);                     // something to look at or to talk to
@@ -413,7 +413,7 @@ inline bool offer_actions(Screen& s) {
     const bool usable = info.effect == ItemEffect(3) && amount && (amount < 0x80 || amount >= 0xFE);
     s.set(use_colour, usable ? allowed : forbidden); s.set(drop_colour, info.price ? allowed : forbidden);
     s.print(words::use_swap_drop);
-    return ask_action(s, 1);
+    return ask_action(s, s.bank);
 }
 inline bool which(Screen& s, int a) {
     if (a & 0x80) { erase_question(s, 11); return ask_whose(s); }
@@ -487,9 +487,9 @@ inline void take(Screen& s, int i) { s.set(taken, s.look(taken) | 1 << i); }
 inline bool ask_next(Screen& s) {
     s.pen(1, 1);
     for (int i = 0; i < party_slots; ++i) {
-        s.add_choice(); const int slot = s.look(old_order + i); s.colour(is_taken(s, i) ? grey : white);
+        s.add_choice(); const int slot = s.look(old_order + i); s.colour(0x80 | (is_taken(s, i) ? grey : white));
         if (active(s, slot)) s.print_people(s.look(member_type + slot)); else s.print(words::empty_name);
-        s.colour_back(); s.bit(0x2080, 1, true); if (!letters::new_line_unless_empty(s)) return s.give_up();
+        s.colour_back(); s.bit(0x2080, 1, true); if (!letters::new_line(s)) return s.give_up();
     }
     s.choose(s.look(cursor), 3); return s.wait(0x798C);
 }
@@ -504,6 +504,7 @@ inline bool action(Screen& s, int a) {
     return ask_next(s);
 }
 inline bool chosen(Screen& s, int a) {
+    if (a > party_slots && a < 0x80) return s.give_up();
     if (a & 0x80) {
         for (int i = 0; i < party_slots; ++i) s.set(order + i, s.look(old_order + i));
         s.close_window(); empty_panels(s); show_panels(s); return ask_action(s);
@@ -730,7 +731,7 @@ inline bool close_window(Screen& s) { return s.windows_open() ? s.close_window()
 // Text with places and colours; the string's address stands behind the call.
 inline bool print_text(Screen& s, int at) { s.x_after = s.me(); return s.print(Text{std::uint8_t(s.bank), std::uint16_t(at)}, s.called.y); }
 inline bool print_here(Screen& s) { return print_text(s, s.look16(s.called.from + 2)); }
-inline bool print_given(Screen& s) { return s.called.a ? s.give_up() : print_text(s, s.look16(0x207C)); }
+inline bool print_given(Screen& s) { return print_text(s, s.look16(0x207C)); }
 inline bool print_item(Screen& s) { return s.print_name(words::item_names, s.called.a); }
 inline bool print_figure(Screen& s) { return s.print_name(words::people, s.called.a); }
 inline bool print_action(Screen& s) { const int a = s.called.a; return a >= 0xFD ? s.print_name(words::odd_action_names, a - 0xFD) : s.print_name(words::action_names, a); }
