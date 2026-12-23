@@ -12,11 +12,12 @@ namespace ed {
 struct Machine {
     pce::Bus& bus; pce::Cpu& cpu;
     unsigned* owed = nullptr;                                                           // if set, the time is only noted here, see WorkTime
+    static constexpr unsigned write_time = 22;                                          // with the usual wait for the graphics chip; keeps films in step with the voices
     std::uint8_t get(int at) { return bus.read(cpu, std::uint16_t(at)); }              // by the address the original uses
     void put(int at, int value) { bus.write(cpu, std::uint16_t(at), std::uint8_t(value)); }
     int word(int at) { return get(at) | get(at + 1) << 8; }
     void word(int at, int value) { put(at, value); put(at + 1, value >> 8); }
-    void video(int port, int value) { if (owed) *owed += 6; bus.write_vdc(cpu, port ? unsigned(port) + 1 : 0, std::uint8_t(value)); }   // 0 picks a register, 1 and 2 are its low and high byte
+    void video(int port, int value) { if (owed) *owed += write_time; bus.write_vdc(cpu, port ? unsigned(port) + 1 : 0, std::uint8_t(value)); }   // 0 picks a register, 1 and 2 are its low and high byte
     void video_word(int value) { video(1, value); video(2, value >> 8); }
     void flag(std::uint8_t mask, bool on) { cpu.p = std::uint8_t(on ? cpu.p | mask : cpu.p & ~mask); }
     void result(int value) { cpu.a = std::uint8_t(value); cpu.nz(cpu.a); }
