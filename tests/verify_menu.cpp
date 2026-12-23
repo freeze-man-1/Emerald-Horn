@@ -62,9 +62,9 @@ int main(int argc, char** argv) {
             std::copy(clean.begin(), clean.end(), ram); for (const auto& [at, bytes] : state.pages) if (at >= 0x40000) std::copy(bytes.begin(), bytes.end(), ram + at);
             std::copy(state.video.begin(), state.video.end(), original.vdc.vram->begin());
             const auto set = [&](std::uint32_t at, unsigned v) { ram[at] = std::uint8_t(v); }; const auto work = [](int at) { return memory::work(std::uint32_t(at)); }; const auto stats = [](int at) { return memory::stats(std::uint32_t(at)); };
-            // Not run here: sounds (only noted), and waiting for the next picture while a window opens.
+            // Not run here: sounds (only noted), and showing a picture while a window opens.
             for (int i = 0; const int b : {0x8D, 0xFF, 0x5F, 0x60}) set(memory::in_code(0x68, 0x4ACD + i++), unsigned(b));
-            set(memory::in_code(0x68, 0x4A64), 0x60); set(memory::in_code(0x68, 0x4194), 0x60); set(memory::in_code(0x68, 0x5FFF), 0);
+            set(memory::in_code(0x68, 0x4A6A), 0x60); set(memory::in_code(0x68, 0x4194), 0x60); set(memory::in_code(0x68, 0x5FFF), 0);
             const int me = ram[work(0x202C)];
             if (n) {
                 const auto item = [&] { return below(4) ? below(item_count) : 0; };

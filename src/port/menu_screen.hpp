@@ -18,6 +18,7 @@
 // below say where. To change a screen, give `print` a string of your own instead.
 #pragma once
 #include "../rules/menu.hpp"
+#include "direction_routines.hpp"
 #include "letter_routines.hpp"
 #include "party_memory.hpp"
 #include <string>
@@ -81,7 +82,7 @@ public:
         push(look(0x311B)); push(look(0x2073)); push(look(0x2074));
         bit(0x2080, 1, false); colour(white); set(0x311B, 1); set(0x311C, 1); pen(1, 1);
         new_choices();
-        remember_window(windows_open());
+        remember_window(windows_open()); background_changed = true;
         set(0x3121, windows_open() + 1);
         return windows_open() < 8 || give_up();
     }
@@ -94,6 +95,7 @@ public:
         if (!letters::forget_text(*this)) return give_up();
         set(0x2074, pop()); set(0x2073, pop()); set(0x311B, pop());
         if (!letters::bring_back(*this)) return give_up();
+        background_changed = true;
         if (windows_open()) recall_window(windows_open() - 1);
         return true;
     }
@@ -130,6 +132,7 @@ public:
         cursor_task = task; return true;
     }
     int cursor_task = 0;
+    bool background_changed = false;                                 // people may stand behind a window now, or no longer
 
     // ---- tasks. Each has a place in a list ordered by rank, a delay, and an address to go on at.
     int me() const { return look(0x202C); }
@@ -317,6 +320,11 @@ template <bool (*work)(Screen&)> bool on_screen(Machine m) {
     if (m.bus.vdc.has_pending_vram() || m.bus.vdc.vram_dma_pending) return false;
     Screen s(m);
     if (!work(s) || !s.fine() || !s.finish_work(m.bus)) return false;
+    if (s.background_changed) {
+        const auto pc = m.cpu.pc; pce::push(m.bus, m.cpu, 0); pce::push(m.bus, m.cpu, 0);
+        if (!directions::look_behind_everybody(m)) m.go_back();
+        m.cpu.pc = pc;
+    }
     if (s.looked()) { m.put(0x20F7, 2); m.video(0, 2); }
     m.cpu.p &= std::uint8_t(~pce::T);
     m.spend(40);
