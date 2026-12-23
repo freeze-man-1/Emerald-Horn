@@ -284,7 +284,7 @@
     [
      "done",
      "Area and disc loading",
-     "Leaving, reading the disc, building the map and its people, and all fades. 46 places loaded by both versions with the same result. Loading can be set to 2, 4 or 8 times as fast."
+     "Leaving, reading the disc, building the map and its people, and all fades. 45 places loaded by both versions with the same map, colours and people. Loading can be set to 2, 4 or 8 times as fast."
     ],
     [
      "done",
@@ -472,7 +472,7 @@
    "frames of fights drawn by both versions, no differences"
   ],
   [
-   "46 of 46",
+   "45",
    "places in the game load with the same map, colours and people in both versions"
   ],
   [
