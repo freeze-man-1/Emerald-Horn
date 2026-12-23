@@ -1,0 +1,14 @@
+# Changes to the game's text, used when the game runs with --battle-rules native.
+# One change per line:  the whole line as it is => your version
+#
+#     python tools/list_text.py ed_en_02.iso > all-text.txt
+#
+# prints every line in the game. Copy the one you want here, exactly.
+# Codes in <..> do things:
+#   <0d>     start a new line in the box
+#   <12>     wait for a button
+#   <0e> <0f>  bold on, bold off
+#   <15><03> change colour (01 white, 02 yellow, 03 green, 04, 05, 07 ...), <14> back to normal
+# Names in battle work too, for example:
+#
+# Killer Snake => Garden Snake

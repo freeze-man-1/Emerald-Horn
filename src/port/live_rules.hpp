@@ -4,6 +4,7 @@
 //   verify:   the game's code decides, and the C++ answer is checked against it
 #pragma once
 #include "party_routines.hpp"
+#include "story_memory.hpp"
 #include "turn_player.hpp"
 #include "pce/runtime.hpp"
 #include <cstdio>
@@ -50,6 +51,7 @@ public:
             {"enemy_attack_percent", tuning.enemies.attack_percent, 0, 10000},
             {"enemy_defense_percent", tuning.enemies.defense_percent, 0, 10000},
             {"most_enemies", tuning.enemies.most_enemies, 1, 8},
+            {"debug_menu", debug_menu_, 0, 1},
         };
         std::string line;
         for (int number = 1; std::getline(file, line); ++number) {
@@ -65,7 +67,18 @@ public:
         // An optional second file beside this one changes items, enemies and actions.
         const auto slash = path.find_last_of("/\\");
         const auto data = (slash == std::string::npos ? std::string() : path.substr(0, slash + 1)) + "game-data.txt";
-        if (std::ifstream(data)) return load_data(data);
+        if (std::ifstream(data)) if (auto problem = load_data(data); !problem.empty()) return problem;
+        return load_text((slash == std::string::npos ? std::string() : path.substr(0, slash + 1)) + "text.txt");
+    }
+
+    // Lines like `Killer Snake => Garden Snake`. The file is optional.
+    std::string load_text(const std::string& path) {
+        std::ifstream file(path); std::string line;
+        for (int number = 1; std::getline(file, line); ++number) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            if (line.empty() || line[0] == '#') continue;
+            if (!text_changes_.add(line)) return "text file: problem on line " + std::to_string(number);
+        }
         return {};
     }
 
@@ -113,6 +126,7 @@ public:
         while (!pending_.empty() && cpu.pc == pending_.back().return_pc && cpu.sp == pending_.back().return_sp) finish_check(bus, cpu);
         if (mode == Mode::verify) turns_.verify(bus, cpu);
         if (mode == Mode::native && turns_.native(bus, cpu, tuning)) return;
+        if (cpu.mpr[3] == 0x6E && (cpu.pc == story::next_command || cpu.pc == story::prepare_checked || cpu.pc == story::prepare_unchecked) && tell_story(bus, cpu)) return;
         const auto& here = lookup()[cpu.pc & 0x3FFF];            // $4000-$7fff
         if (!here || (cpu.pc >> 14) != 1) return;
         if (turns_.watching() && cpu.mpr[3] == 0x6B && cpu.pc >= 0x6F00 && cpu.pc < 0x7090) return;      // covered by checking the whole turn
@@ -130,16 +144,68 @@ public:
         std::ostringstream out; std::uint64_t total = 0;
         out << "rules:";
         for (std::size_t i = 0; i < routine_count; ++i) if (calls_[i]) { out << ' ' << routine(i).name << ' ' << calls_[i] << ','; total += calls_[i]; }
+        out << " script commands " << calls_[script_index] << ", texts " << calls_[text_index] << ",";
         out << " total " << total << ", turns " << turns_.passes << " (" << turns_.mismatches << " differ, " << turns_.cues_played << " cues played), mismatches " << mismatches_ << ", unchecked " << pending_.size() + dropped_;
         if (std::getenv("ED_SOAK")) { out << "\nactions played:"; for (int i = 0; i < 256; ++i) if (turns_.actions_done[i]) out << ' ' << std::hex << i << 'x' << std::dec << turns_.actions_done[i]; }
         return out.str();
     }
 
 private:
+    // The script engine and the text decoder. Returns whether the C++ took over.
+    bool tell_story(pce::Bus& bus, pce::Cpu& cpu) {
+        const std::span<std::uint8_t> game{bus.bytes->data(), bus.bytes->size()};
+        if (!story::in_engine(cpu, game)) return false;
+        const bool check = mode == Mode::verify;
+        // The developers' own menu, still in the game. The setting is saved with
+        // the player's options, so switching it off here has to clear it.
+        if (!check) { auto& options = game[memory::work(0x2086)]; options = std::uint8_t((options & 0x7F) | (debug_menu_ ? 0x80 : 0)); }
+        if (cpu.pc == story::next_command) {
+            std::array<std::uint8_t, 8> map{}; for (int i = 0; i < 8; ++i) map[i] = cpu.mpr[i];
+            MappedMemory memory(game, map, check);
+            if (check) {
+                if (!story::step(memory)) return false;
+                ++calls_[script_index];
+                // The console stirs the random numbers at any moment, so they can't be compared.
+                Effects effects; for (const auto& [at, value] : memory.kept) if (at < memory::work(0x2249) || at > memory::work(0x224B)) effects.writes.push_back({at, value});
+                expect(script_index, story::next_command, cpu.sp, std::move(effects));
+                return false;
+            }
+            // Pure thinking takes no time. Now and then the console gets a turn, in
+            // case the script is waiting for something else to change.
+            int done = 0; while (done < 64 && story::step(memory)) ++done;
+            if (!done) return false;
+            calls_[script_index] += done;
+            for (int i = 4; i < 7; ++i) cpu.mpr[i] = memory.map[i];
+            if (done == 64) cpu.pc = 0x6073;
+            return true;
+        }
+        const auto text = story::prepare(game, cpu.a, cpu.pc == story::prepare_checked, check ? TextChanges{} : text_changes_);
+        if (!text) return false;
+        ++calls_[text_index];
+        Effects effects; for (const auto& [at, value] : text->writes) effects.writes.push_back({at, value});
+        if (check) {
+            const auto stack = [&](unsigned sp) { return game[memory::work_ram | 0x100 | (sp & 0xFF)]; };
+            expect(text_index, std::uint16_t((stack(cpu.sp + 1) | stack(cpu.sp + 2) << 8) + 1), std::uint8_t(cpu.sp + 2), std::move(effects));
+            return false;
+        }
+        for (const auto& write : effects.writes) game[write.address] = write.value;
+        const std::uint16_t low = pce::pop(bus, cpu), high = pce::pop(bus, cpu);
+        cpu.pc = std::uint16_t((low | high << 8) + 1);
+        return true;
+    }
+    void expect(std::size_t index, std::uint16_t pc, std::uint8_t sp, Effects effects) {
+        if (pending_.size() >= 16) { pending_.erase(pending_.begin()); ++dropped_; }
+        pending_.push_back({index, pc, sp, std::move(effects)});
+    }
+    TextChanges text_changes_;
+    unsigned debug_menu_ = 0;
+
     struct Pending { std::size_t routine; std::uint16_t return_pc; std::uint8_t return_sp; Effects effects; };
     std::vector<Pending> pending_;
     static constexpr std::size_t routine_count = std::size(rewritten) + std::size(party_table);
-    std::uint64_t calls_[routine_count]{}, mismatches_ = 0, dropped_ = 0;
+    static constexpr std::size_t script_index = routine_count, text_index = routine_count + 1;
+    static const char* name_of(std::size_t i) { return i == script_index ? "script command" : i == text_index ? "text" : routine(i).name; }
+    std::uint64_t calls_[routine_count + 2]{}, mismatches_ = 0, dropped_ = 0;
 
     // Every rewritten routine, ordered by address so that those sharing one are together.
     static const Routine& routine(std::size_t i) {
@@ -198,8 +264,8 @@ private:
             (!e.carry || *e.carry == bool(cpu.p & pce::C)) && (!e.zero || *e.zero == bool(cpu.p & pce::Z)) && (!e.a || *e.a == cpu.a) && (!e.x || *e.x == cpu.x) && (!e.y || *e.y == cpu.y);
         if (same) return;
         ++mismatches_;
-        if (wrong == e.writes.end()) std::fprintf(stderr, "rules differ: %s (result)\n", routine(want.routine).name);
-        else std::fprintf(stderr, "rules differ: %s (%02X:%04X is %02X, C++ says %02X)\n", routine(want.routine).name, unsigned(wrong->address >> 13), unsigned(wrong->address & 0x1FFF), game[wrong->address], wrong->value);
+        if (wrong == e.writes.end()) std::fprintf(stderr, "rules differ: %s (result)\n", name_of(want.routine));
+        else std::fprintf(stderr, "rules differ: %s (%02X:%04X is %02X, C++ says %02X)\n", name_of(want.routine), unsigned(wrong->address >> 13), unsigned(wrong->address & 0x1FFF), game[wrong->address], wrong->value);
     }
 };
 

@@ -1,0 +1,111 @@
+// Connects the script engine and the text decoder to the original's memory.
+#pragma once
+#include "../rules/script.hpp"
+#include "../rules/text.hpp"
+#include "battle_memory.hpp"
+#include "pce/runtime.hpp"
+#include <array>
+#include <optional>
+#include <span>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace ed {
+
+// The 64 KB the processor sees. With `keep` set, writes are collected instead of
+// made, so a command can be tried without touching the game.
+class MappedMemory : public ScriptMemory {
+public:
+    MappedMemory(std::span<std::uint8_t> ram, std::array<std::uint8_t, 8> map, bool keep) : map(map), ram(ram), keep(keep) {}
+    std::uint32_t where(std::uint16_t at) const { return std::uint32_t(map[at >> 13]) << 13 | (at & 0x1FFF); }
+    std::uint8_t read(std::uint16_t at) const override {
+        const auto place = where(at);
+        if (keep) for (auto w = kept.rbegin(); w != kept.rend(); ++w) if (w->first == place) return w->second;
+        return ram[place];
+    }
+    void write(std::uint16_t at, std::uint8_t value) override {
+        if (keep) kept.emplace_back(where(at), value); else ram[where(at)] = value;
+    }
+    void show(int bank) override { for (int i = 0; i < 3; ++i) map[4 + i] = std::uint8_t(bank + i); }
+    int shown() const override { return map[4]; }
+
+    std::array<std::uint8_t, 8> map;
+    std::vector<std::pair<std::uint32_t, std::uint8_t>> kept;
+private:
+    std::span<std::uint8_t> ram;
+    bool keep;
+};
+
+namespace story {
+
+inline constexpr std::uint16_t next_command = 0x609D;            // the script engine's main loop, in bank $6E
+inline constexpr std::uint16_t prepare_checked = 0x7D18, prepare_unchecked = 0x7D1B;
+
+inline bool in_engine(const pce::Cpu& cpu, std::span<const std::uint8_t> ram) {
+    return cpu.mpr[3] == 0x6E && cpu.mpr[1] == 0xF8 && cpu.mpr[7] == 0x87 && ram[memory::in_code(0x6E, 0x609D)] == 0xA0 && ram[memory::in_code(0x6E, 0x609F)] == 0xB2;
+}
+
+// Runs one command on `m`. The generator's state lives in the game's memory.
+inline bool step(MappedMemory& m) {
+    Random random{m.read(0x2249), m.read(0x224A), m.read(0x224B)};
+    const auto before = random;
+    ScriptMachine machine(m, random);
+    if (!machine.step()) return false;
+    m.show(m.read(std::uint16_t(0x2ABC + m.read(0x2097))));      // the main loop brings the script back into view
+    if (random.low != before.low) m.write(0x2249, random.low);
+    if (random.high != before.high) m.write(0x224A, random.high);
+    return true;
+}
+
+// The packed text of the area that is loaded.
+class AreaText {
+public:
+    explicit AreaText(std::span<const std::uint8_t> ram) : ram(ram), area(std::uint32_t(ram[memory::work(0x203F)]) << 13) {
+        base = area + (std::uint32_t(at(12)) << 13); table = base + (at(13) | at(14) << 8);
+    }
+    std::string prepare(int group, int number) const {
+        const auto start = group_start(group); auto from = start;
+        Unpacker unpacker([&] { return byte(from++); });
+        TextSource source{[&] { return unpacker.next(); }, [&](int phrase) { return shared(phrase); }};
+        for (int skip = number, guard = 0; skip > 0 && guard < 0x10000; ++guard) if (!unpacker.next()) --skip;
+        return prepare_text(source);
+    }
+    // Phrases used by several strings are stored plainly in group 1, counted from 1.
+    std::string shared(int number) const {
+        auto from = group_start(1); std::string out;
+        for (int skip = number - 1, guard = 0; skip > 0 && guard < 0x2000; ++guard) if (!byte(from++)) --skip;
+        while (const auto c = byte(from++)) { out += char(c); if (out.size() > 255) break; }
+        return out;
+    }
+    std::string letters(std::uint8_t code) const {
+        const auto* entry = &ram[memory::in_code(0x71, 0x6E74) + (code - 0x80) * 4]; std::string out;
+        for (int i = 0; i < 4 && entry[i]; ++i) out += char(entry[i]);
+        return out;
+    }
+    std::string plain(const std::string& prepared) const { return spell_out(prepared, [&](std::uint8_t code) { return letters(code); }); }
+private:
+    std::span<const std::uint8_t> ram; std::uint32_t area, base = 0, table = 0;
+    std::uint8_t byte(std::uint32_t place) const { return place < ram.size() ? ram[place] : 0; }
+    std::uint8_t at(int offset) const { return byte(area + offset); }
+    std::uint32_t group_start(int group) const { return base + (byte(table + group * 2) | byte(table + group * 2 + 1) << 8); }
+};
+
+// What the original's text routine writes: the text at the pointer in $7E, which
+// ends up at the closing zero. Nothing if the message buffer couldn't hold it.
+struct Prepared { std::vector<std::pair<std::uint32_t, std::uint8_t>> writes; };
+inline std::optional<Prepared> prepare(std::span<const std::uint8_t> ram, int number, bool checked, const TextChanges& changes) {
+    const AreaText text(ram);
+    auto line = text.prepare(ram[memory::work(0x20AB)], number);
+    if (!changes.empty()) if (const auto* other = changes.find(text.plain(line))) line = *other;
+    const int to = ram[memory::work(0x207E)] | ram[memory::work(0x207F)] << 8, end = to + int(line.size());
+    if (to < 0x2000 || end >= 0x4000 || (checked && end >= 0x3223)) return std::nullopt;
+    Prepared out;
+    for (int i = 0; i < int(line.size()); ++i) out.writes.emplace_back(memory::work(to + i), std::uint8_t(line[i]));
+    out.writes.emplace_back(memory::work(end), 0);
+    out.writes.emplace_back(memory::work(0x207E), std::uint8_t(end)); out.writes.emplace_back(memory::work(0x207F), std::uint8_t(end >> 8));
+    return out;
+}
+
+} // namespace story
+} // namespace ed

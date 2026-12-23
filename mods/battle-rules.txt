@@ -37,4 +37,9 @@ enemy_attack_percent = 100
 enemy_defense_percent = 100
 most_enemies = 8                     # in a random battle
 
+# The developers' hidden menu. 1 = on. Hold Run and press Select while walking
+# about: travel anywhere, get items, gold and levels, walk through walls
+# (PATH OFF), no random battles (ENCNT OFF). Keep a copy of your save first.
+debug_menu = 0
+
 # To change single items, enemies or spells, see game-data.txt.
