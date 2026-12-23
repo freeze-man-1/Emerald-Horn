@@ -408,7 +408,7 @@ The C++ in `src/rules/` has been compared with the original turn by turn. Where 
 
 ## 18. What still runs as original code
 Seven typical scenes ran 250 million original instructions before this step and 1.6 million after it; most of those are the two-instruction wait for the next frame. The rest is rarely needed:
-- Loading an area (69, 6b, 6d, 6e, 7e), and the calls to scripts while a fight is set up.
+- Handing an area's songs and sounds to the player (6c:79f8), an area's own first instructions (73:6000), and the calls to scripts while a fight or an area is set up.
 - Script commands 0f, 39, 4f, 81, habits 0c and 11.
 - Subtitle commands 0d, 15, 17, 18, the subtitles of films 28 and 2a, interrupts in the middle of the picture, the setup of the two mini games.
 
@@ -429,3 +429,9 @@ Seven typical scenes ran 250 million original instructions before this step and 
 - Messages: 68 gold, 69/6a EXP to go, 01 earned, 00 defeat, 42 came to, 08-0e a new level. 70:6b73 is 1 once the level window is open.
 - Losing brings back the game that was packed at $FE00 when the area was entered; clock and options are kept.
 - Collision view: people are the list at $e300 (length $2fe8), sizes $27ea and $2810 in tiles; walls are the map's look & $206e.
+
+## 22. From area to area
+- Task 69:668d. Wishes: $263a area, $263b room (0: chosen by script group 0f from the entrance), $263c entrance, $263d kind of change. $2643: the area in memory. Scripts 28 and 29 of group 0e belong to the way of leaving, scene 1 of the room builds it, scene n of the entrance (4b after a fight or a load) places the party, 26 runs on arrival.
+- Transitions 69:685c, twice the kind plus 1 for coming back: 0 black, 1 white, 2 at once, 3 and 4 only the scenery, 5 and 6 half dark. $29b2/$29d8 keep the caller's address. $20ad counts running fades.
+- Disc: area n begins at sector n * 128 + 2; $3c28 has the number of sectors. The first 80 go to bank $73 on, the rest into the voice chip's memory.
+- Sets of tiles and figures may have numbers up to 255.

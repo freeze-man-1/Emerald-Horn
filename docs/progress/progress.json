@@ -282,9 +282,9 @@
      "The sound chip's player is C++. Volumes can be set, and WAV files can replace the music."
     ],
     [
-     "part",
-     "Disc loading",
-     "Loading can be set to 2, 4 or 8 times as fast. Films keep the original's speed."
+     "done",
+     "Area and disc loading",
+     "Leaving, reading the disc, building the map and its people, and all fades. 46 places loaded by both versions with the same result. Loading can be set to 2, 4 or 8 times as fast."
     ],
     [
      "done",
@@ -370,7 +370,7 @@
     [
      "done",
      "Mod folders and an in-game mod menu",
-     "F1 opens it. 29 settings change while you play, and mods switch on for the next start."
+     "F1 opens it. 30 settings change while you play, and mods switch on for the next start."
     ],
     [
      "done",
@@ -391,6 +391,11 @@
      "done",
      "Collision boxes",
      "In the F1 menu, under Video. Walls are red, you are green, everyone else is blue."
+    ],
+    [
+     "done",
+     "Smooth picture",
+     "In the F1 menu, under Video: 2, 3 or 4 times as many dots, with slanted lines instead of staircases. Off shows the original dots."
     ]
    ]
   },
@@ -434,18 +439,18 @@
  "next": [
   [
    "Needs you",
-   "Play build 15 on Windows",
+   "Play build 16 on Windows",
    "A few hours of normal play would show whether the story works in order. Only separate scenes were tested here."
   ],
   [
    "Rewrite next",
-   "Loading an area",
-   "The last big piece of original code, along with a few rare script and subtitle commands."
+   "The last few commands",
+   "A handful of rare script and subtitle commands still run the original code."
   ],
   [
-   "Rewrite next",
-   "Sharper picture",
-   "The port draws its own picture now, so larger or smoother drawing is possible."
+   "Your choice",
+   "New features",
+   "Everything big is C++ now. Ideas: bigger battles, new items or enemies, a quest log, a map screen, remapped controls."
   ],
   [
    "Needs you",
@@ -465,6 +470,10 @@
   [
    "150,000",
    "frames of fights drawn by both versions, no differences"
+  ],
+  [
+   "46 of 46",
+   "places in the game load with the same map, colours and people in both versions"
   ],
   [
    "398",

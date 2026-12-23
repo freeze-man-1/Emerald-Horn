@@ -165,7 +165,8 @@ The menus themselves are in `src/port/menu_routines.hpp`, built from the pieces 
 `src/port/menu_screen.hpp`. Shops, inns and the storehouse are in
 `src/port/shop_routines.hpp`; what is said there is in the game's scripts. The save list is in
 `src/port/save_list.hpp`, the console's backup memory in `src/rules/backup_memory.hpp`. How a fight begins and ends is in
-`src/port/fight_flow.hpp`.
+`src/port/fight_flow.hpp`, how one area follows another in `src/port/area_loading.hpp`, and the smooth picture in
+`src/rules/smooth.cpp`.
 
 ## Mistakes in the original
 

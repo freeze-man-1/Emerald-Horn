@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, build 15: save list and fight setup in C++, collision boxes)
+EMERALD DRAGON - PC PORT (static recompilation, build 16: area loading in C++, smooth picture)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
