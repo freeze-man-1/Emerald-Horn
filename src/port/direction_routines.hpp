@@ -231,6 +231,7 @@ inline std::optional<Effects> join_party(Ram ram, Registers, const Tuning&) {
     Loaded stage(ram); const auto place = stage.join_party({0x6D, 0x6DB6});
     if (!place) return std::nullopt;
     auto out = changes(stage);
+    out.writes.push_back({work(0x206E), 8});                                             // from here on this bit of the ground means a wall; a film before this has wiped it
     if (*place != no_one) { out.writes.push_back({work(0x2FEE), std::uint8_t(*place)}); out.writes.push_back({latest_task, stage.party[*place]}); }
     return done(std::move(out), ram, 1);
 }
