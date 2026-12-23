@@ -101,7 +101,8 @@ inline bool run_music(Machine m, music::Chip& chip) {
         if (cpu.x--) { m.spend(30); return true; }
         m.put(0x20E6, 0); leave(); m.spend(25); return true;
     }
-    if (cpu.pc != timer_entry || m.get(0x20F5) & 4) return false;            // the game may have a handler of its own
+    if (cpu.pc != timer_entry) return false;
+    if (m.get(0x20F5) & 4) { cpu.pc = std::uint16_t(m.word(0x2204)); m.spend(15); return true; }   // the game has a handler of its own
     pce::push(m.bus, cpu, cpu.a); pce::push(m.bus, cpu, cpu.x); pce::push(m.bus, cpu, cpu.y);
     m.put(0x1403, cpu.a);                                                    // seen
     if (m.get(0x20E6)) { leave(); m.spend(45); return true; }                // still busy with the last one

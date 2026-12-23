@@ -34,6 +34,11 @@ time. No game data is included: you need your own disc image. A System Card is n
 | Save file, menu cursor | Matches the original |
 | Map: unpacking, story changes to it | Matches the original |
 | Slot machine odds | Matches the original |
+| Letters, text windows and their frames | Matches the original |
+| Script commands: people walking, figures, camera, fades | Matches the original |
+| Films: their script language, figures, fades, picture unpacking | Matches the original |
+| Music and sound effects | Matches the original driver |
+| System Card | Not needed: `src/port/system_card.cpp` |
 
 Small routines are run beside the original on 100,000 random cases each
 (`tests/verify_battle.cpp`). Whole turns are compared too, with every stat, random roll and
@@ -45,7 +50,8 @@ on-screen event in order (`tests/verify_engine.cpp`), and again in live battles.
 |---|---|
 | Wide picture: the original frame in the middle, more of the map and its people at the sides | `src/port/renderer.cpp` |
 | Every setting, for the files and for the in-game menu (F1) | `src/port/settings.hpp` |
-| Mod folders | `mods/README.txt` |
+| Mod folders, own music | `mods/README.txt` |
+| Lists of films and songs | `tools/list_films.py`, `tools/list_songs.py` |
 
 `--port-setting check=1` with a wide view also draws the middle and counts the dots that
 differ from the original's frame.

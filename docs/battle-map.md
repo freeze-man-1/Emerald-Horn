@@ -332,3 +332,44 @@ The C++ in `src/rules/` has been compared with the original turn by turn. Where 
 - Tile on screen: number + $54, look & $F1 + $55 (69:638b). Camera in tiles $46 and $48, in dots $25 and $26.
 - Figures: list from $2c5d, picture $2ca1, flags $2cc1 (bits 0 and 4 hide it), place $2d01-$2d61, set $2d81. 68:5c98 turns them into sprites and leaves out what is beside the screen.
 - Slot machine 69:629a (only loaded while playing): prize 0-5 in $2cfa.
+
+## 9. Films
+- Programs 20, 23-25, 27, 28, 2a, 2e, 31, 34, 37, 3a, 3f-41, 44, 47, 49-4e, on the disc at n * $40000 + $1000, loaded from bank 68. Pictures are in the programs between. Event script command $4F n starts program n.
+- A film's end names the next program: 0 title, 1 back to the game. Opening: 25, 27, 23. 44 leads to 47.
+- Addresses are for most films; 23, 28, 2a, 3a, 44 and 47 differ (`film_layouts`).
+- Each frame 68:4190 runs up to 32 tasks by priority: next $2632, priority $2654, routine $2676/$2695, rest $26d6, own bytes from $2716.
+- Script loop 68:5684, table 68:56cc (even numbers 00-40, FF ends), position $8a. Animation loop 68:5168, table 68:51c1, position $51.
+- Figures: slots $53, animations $63; moved at 68:5401, drawn at 68:5501. Fades from 68:4a6d: shown colours $3400, wanted $e263, running $e261.
+- Pictures: size, kind (bit 6 figure, bits 0-1 depth), count, then packed like the text. Unpacker 68:4341. Picture memory 68:4257/42b9.
+- Colours and backgrounds "from the store" come from the voice chip's memory. Speech and music are one disc track.
+- Subtitles: a separate script in bank 87 (film 25: commands $eb06, text from $fa87), timed in frames since the track began.
+
+## 10. Letters and windows (bank 6c)
+- Text loop 68:504d -> 71:6000; codes below $20: table 71:607e. Style $2b5b: bits 0-1 font (0 normal, 1 small, 2 narrow), bit 7 bold.
+- Fonts, 10 bytes a letter from $20: normal 6b:7aa8 (widths 6b:7eb8+c, bold hints 6b:7e48+c), narrow 6c:699c (widths 69:7483+c). Small: System Card bank 1, digits 6c:68b1. The slot machine is loaded over the normal font.
+- Pen $73/$74 in steps of 4 dots, rest 0-3 dots at 68:5ec6. Window $77-$7a: left, top, width, height in tiles.
+- Letters are painted into tiles from a pool: pages $2ff5, used bits $3035/$3075, count $30b5. Pages come from $2da1/$2e01.
+- Colour: operands at 6c:6210, 621d, 622a (0 = bit on, 3 = off). $84 bit 5: see-through paper.
+- Frame: nine tiles from $311f/$3120, order 2 3 4 / 5 1 6 / 7 8 9. The map behind a window is kept in video page $7b.
+- A word goes to the next line if x + width > 4 * (2 * window width - 1).
+
+## 11. Tasks and people
+- Tasks: 38 columns; list $2644, priority $266c, resume $2694/$26b9 (even/odd), bank $26e0, sleep $2706. A task gives way at 68:54c4.
+- Waiting commands: 6e:66dc puts the return address and the script's place into the task; 6e:670a restores them.
+- Person: x $2752/$2778, y $279e/$27c4, habit $28ce, way $28f4 (bit 6 scripted, $38 react), figure $298c. Script number -> task: $ed54.
+- People: start 6d:6ddc, each frame 6d:6df4, step 6d:670a/6731. Leader 6838/6877/6897, follower 641e. Habits, table 6d:6efa: 0/3 look back, 1/4 stroll, 2 watch leader, $15 statue, bit 6 appears off screen.
+- Masks: pieces $e3f8-$e6f8, outlines 6b:65fa, tile heights $f400. Drawn by 6b:61bf, freed next frame by 6b:6053.
+- Fade: 69:6ca2, colours $f000 -> $3600, tables 6dad (black), 6ded (white).
+
+## 12. Music and sound effects
+- Driver: System Card bank 2. Timer interrupt e6cc -> e6e8 -> effects cd12, music c2ef. Functions: e0d8, number in $ff, parameters $f8/$f9; the game's wrapper is 3b24.
+- Area header pointer 6 (offset 18: bank, address) leads to six addresses: songs, envelopes, vibratos, bends, drums, waves. Mapped at 8000-bfff (22eb/22ec). Loaded by 6c:79f8; 6c:7a61 plays a song.
+- Song: a byte of channel bits (bit 7 effect, bit 6 first wave from 22e2), then one track address per channel. Music and effects are separate groups; an effect hides the music's channel while it plays.
+- Track bytes: 00-cf notes (high half 0 rest, 1-12 C to B), d0-ff commands: src/rules/music.hpp.
+- State: 22d0-22dc list addresses and timer, 22df groups, 22e1 requested song (bit 7 none), 22ee-248a music, 248b-2615 effects, six bytes per value.
+- A beat is 96 ticks: 96 * tempo ticks a minute. The game starts with tempo 76. Waves 0-44 and envelopes 0-15 are the card's, higher numbers the area's.
+
+## 13. Starting without a System Card
+- The disc's own start program is in its first data sector, loaded to $2800 and entered at $2b26. It compares the disc's label with the card's copy at 1f:1fb6, reads the program named in the second sector (at $3000) and jumps to it.
+- The game never asks the card for a Japanese letter. From the card it takes: small letters (bank 1), note, tempo and envelope tables and 11 of the 45 waves (bank 2), and the version.
+- Routines the toolkit lacks: ad_write e039, ad_play e03c, bm_format e048, 16 bit multiply e0c3, memory check e0de.
