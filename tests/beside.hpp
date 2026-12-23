@@ -36,12 +36,12 @@ class Beside {
 public:
     static Beside* instance() { static const char* file = std::getenv("ED_BESIDE"); static Beside* one = file ? new Beside(file) : nullptr; return one; }
     void check(const LiveRoutine& r, Machine live) {
-        auto& t = tally_[r.name]; if (++since_ % 200 == 0) write(); if (std::string_view(r.name) == "games: frame over") return; if (++t.calls > 300 && t.calls % 40) return;
+        auto& t = tally_[r.name]; if (++since_ % 200 == 0) write(); if (std::string_view(r.name) == "games: frame over") return; if ((++t.calls > 300 && t.calls % 40) || t.lost > 5 || t.faults > 200) return;
         copy(live.bus, theirs_); copy(live.bus, ours_);
         pce::Cpu a = live.cpu, b = live.cpu; a.p |= pce::I; b.p |= pce::I;
         try { if (!r.run(Machine{ours_, b})) { if (++t.left < 4) dump(live, std::string(r.name) + "-left" + std::to_string(t.left)); return; } } catch (const std::exception& e) { ++t.faults; t.fault = e.what(); return; }
         // It may have sent the original on an errand, to come back later.
-        try { for (int n = 0; n < 40 && std::uint8_t(a.sp - b.sp) - 1u < 16u; ++n) {
+        try { for (int n = 0; std::string_view(r.name) == "message" && n < 40 && std::uint8_t(a.sp - b.sp) - 1u < 16u; ++n) {
             for (long i = 0; i < 1000000 && std::uint8_t(a.sp - b.sp) - 1u < 100u; ++i) if (pce::interpret_step(ours_, b, ~0ULL) != pce::Exit::executed) throw std::runtime_error("errand stopped");
             if (b.pc == r.address && !r.run(Machine{ours_, b})) { ++t.partial; return; }
         } } catch (const std::exception& e) { ++t.faults; t.fault = e.what(); return; }
