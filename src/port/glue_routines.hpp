@@ -4,6 +4,7 @@
 #include "live_routine.hpp"
 #include "letter_routines.hpp"
 #include "script_routines.hpp"
+#include "minigame_routines.hpp"
 #include "rewritten_routines.hpp"
 #include "../rules/message.hpp"
 #include "story_memory.hpp"
@@ -171,5 +172,5 @@ template <std::size_t... n> constexpr auto together(const std::array<LiveRoutine
     ((to = std::copy(tables.begin(), tables.end(), to)), ...);
     return all;
 }
-inline constexpr auto live_table = together(message_table, script_table);
+inline constexpr auto live_table = together(message_table, script_table, minigame::shared_table, minigame::slot_table, minigame::shooting_table);
 } // namespace ed::glue
