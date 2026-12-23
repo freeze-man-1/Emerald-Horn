@@ -104,11 +104,11 @@ inline bool turn_over(Screen& s) {
 
 // ---------------------------------------------------------------- and out of it
 
-inline bool leave(Screen& s, int area_change) { s.set(0x263D, area_change); return original(s, 0x61A6); }
+inline bool leave_fight(Screen& s, int area_change) { s.set(0x263D, area_change); return original(s, 0x61A6); }
 inline bool over(Screen& s) {
     switch (s.called.a) {
     case won: return original(s, 0x61E1);                            // gold and EXP
-    case escaped: apply(s, routines::restore_stats); types_back(s); return leave(s, 2);
+    case escaped: apply(s, routines::restore_stats); types_back(s); return leave_fight(s, 2);
     default: return original(s, 0x615F);                             // sad music, "defeated", then `all_lost`
     }
 }
@@ -116,7 +116,7 @@ inline bool over(Screen& s) {
 inline bool all_lost(Screen& s) {
     const int kept = s.look(options), clock = s.look16(0x2635);
     saves::back_to_before(s); s.set16(0x2635, clock); s.set(options, kept);
-    in_menu_bank(s, [&] { system_menu::use_options(s); }); return leave(s, s.look(0x322C));
+    in_menu_bank(s, [&] { system_menu::use_options(s); }); return leave_fight(s, s.look(0x322C));
 }
 
 inline std::uint32_t big(const Screen& s, int at) { return std::uint32_t(s.look16(at) | s.look(at + 2) << 16); }
@@ -132,7 +132,7 @@ inline bool levels(Screen& s) {
     s.close_window(); apply(s, routines::restore_stats); types_back(s);
     s.set(0x70, window_is_open, 0); s.start_task(s.look(0x266C + s.me()), 0x70, 0x6A09); return s.wait(0x6235);
 }
-inline bool levels_done(Screen& s) { return s.answer() ? leave(s, 2) : s.wait(); }
+inline bool levels_done(Screen& s) { return s.answer() ? leave_fight(s, 2) : s.wait(); }
 
 // Everybody recovers from what the fight did; the defeated get up with 1 HP.
 inline bool recover(Screen& s, int who) {
@@ -141,7 +141,7 @@ inline bool recover(Screen& s, int who) {
         const int was = s.look(status_now + who); s.set(status_now + who, 0);
         if (!s.look(hp + who) && !s.look(hp + 13 + who)) s.set(hp + who, 1);
         in_menu_bank(s, [&] { show_panel_of(s, who); });
-        if (was & status::defeated) return original(s, 0x69E3);      // "came to"
+        if (was & ed::status::defeated) return original(s, 0x69E3);      // "came to"
     }
     return s.fine();
 }
