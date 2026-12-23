@@ -98,6 +98,12 @@ int main(int argc, char** argv) {
             const auto before = pad; if (!below(8)) { constexpr std::uint8_t ways[] = {0, 0, 0x10, 0x20, 0x40, 0x80, 0x30, 0x90, 0xC0, 0x60, 1, 1, 2, 4, 1, 0x41}; pad = ways[below(16)]; }
             const auto stir = std::uint8_t(g()); if (round && frame % 700 == 699) shuffle(false);
             last.clear();
+            // Someone is hit, thrown back, fades ... without any reason.
+            if (std::getenv("STIR") && frame % 23 == 5) {
+                const auto who = below(13); const auto order = std::uint8_t(8 + below(7)), way = std::uint8_t(below(8)), times = std::uint8_t(1 + below(2)), calm = std::uint8_t(1 + below(5));
+                for (auto& bus : *both) { auto* ram = bus.bytes->data(); const int task = ram[stats(0xEB4A) + who]; if (!ram[stats(0xE80A) + who] || task >= most_tasks || !(ram[work(0x2752) + task] & 0x80)) continue;
+                    ram[work(0x2752) + task] = order; ram[work(0x2940) + task] = way; ++ram[work(0x35E2)]; if (order == 13) { ram[work(0x2882) + task] = times; ram[work(0x28CE) + task] = calm; } }
+            }
             for (int i = 0; i < 2 && end == "the clock"; ++i) {
                 auto& bus = (*both)[i]; auto& s = cpu[i]; auto* ram = bus.bytes->data();
                 ram[work(0x2228)] = pad; ram[work(0x222D)] = ram[work(0x2634)] = std::uint8_t(pad & ~before); ++ram[work(0x2241)]; ++ram[work(0x2639)]; ram[work(0x224B)] = stir;
