@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, tenth build: no System Card needed, sound settings, your own music)
+EMERALD DRAGON - PC PORT (static recompilation, eleventh build: menus, fights, mini games and the core loop in C++)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
