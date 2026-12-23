@@ -22,7 +22,7 @@ Wave wave(int number);
 // Everything a run reads from the card, at the places it is read from.
 std::vector<std::uint8_t> build();
 
-// Switches on all of the toolkit's replacements.
+// Switches on the toolkit's replacements, except those for sound: run() has its own.
 void use_all(pce::FirmwareServices& services);
 // Puts the machine in the state in which the card starts a disc: its first two
 // sectors loaded, and the program they contain about to run.

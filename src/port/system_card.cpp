@@ -1,4 +1,5 @@
 #include "system_card.hpp"
+#include "music_routines.hpp"
 #include "pce/sector.hpp"
 #include <algorithm>
 #include <cmath>
@@ -163,7 +164,9 @@ std::vector<std::uint8_t> build() {
 }
 
 void use_all(pce::FirmwareServices& services) {
-    for (unsigned i = 0; i < pce::firmware_service_count; ++i) if (const auto service = static_cast<pce::FirmwareService>(i); service != pce::FirmwareService::ex_getfnt) services.enable(service);
+    using enum pce::FirmwareService;
+    for (unsigned i = 0; i < pce::firmware_service_count; ++i)
+        if (const auto service = static_cast<pce::FirmwareService>(i); service != ex_getfnt && service != irq_timer && service != psg_bios) services.enable(service);
 }
 
 void start_disc(pce::Bus& bus, pce::Cpu& cpu, pce::SectorProvider& disc) {
@@ -201,13 +204,14 @@ void start_disc(pce::Bus& bus, pce::Cpu& cpu, pce::SectorProvider& disc) {
 
 bool run(pce::Bus& bus, pce::Cpu& cpu) {
     if (cpu.mpr[7] != 0 || cpu.pc < 0xE000) return false;
+    if (music_port::run_music({bus, cpu}) || music_port::run_music_function({bus, cpu})) return true;
     Guest g{bus, cpu};
     switch (cpu.pc) {
     case voice_write: begin_voice_write(g); return true;
     case voice_write_bytes: case voice_write_picture: case voice_write_banks: one_voice_byte(g); return true;
     case voice_play: play_voice(g); return true;
     case backup_format: format_backup(g); return true;
-    case get_letter: letter(g); return true;
+    case get_letter: if (!bus.card_data_only) return false; letter(g); return true;   // a real card has the letters
     case multiply_words: {
         const std::uint32_t product = std::uint32_t(g.word(ax)) * std::uint32_t(g.word(bx));
         g.word(cx, int(product & 0xFFFF)); g.word(dx, int(product >> 16)); g.spend(700); g.go_back(); return true;
