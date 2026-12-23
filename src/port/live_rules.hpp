@@ -145,8 +145,17 @@ public:
         return {};
     }
 
+    // One C++ routine often leads straight to the next: all of them run before
+    // the original's next instruction. (The limit is for a game that waits.)
     void before_instruction(pce::Bus& bus, pce::Cpu& cpu) {
         if (mode == Mode::original) return;
+        for (int i = 0; i < 1000; ++i) {
+            const auto pc = cpu.pc; const auto sp = cpu.sp;
+            look_here(bus, cpu);
+            if (cpu.pc == pc && cpu.sp == sp) return;
+        }
+    }
+    void look_here(pce::Bus& bus, pce::Cpu& cpu) {
         while (!pending_.empty() && cpu.pc == pending_.back().return_pc && cpu.sp == pending_.back().return_sp) finish_check(bus, cpu);
         if (mode == Mode::verify) turns_.verify(bus, cpu);
         if (mode == Mode::native && turns_.native(bus, cpu, tuning)) return;
