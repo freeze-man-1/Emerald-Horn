@@ -147,6 +147,8 @@ Told Storyteller::code(std::uint8_t c) {
     }
     case 0x14: w.colour(-1); return Told::more;
     case 0x15: w.colour(next() & 7); return Told::more;
+    case 0x16: case 0x18: { int at[4]; for (auto& n : at) n = next() & 0x7F; w.window(at[0], at[1], at[2], at[3], c == 0x16); return Told::errand; }
+    case 0x19: w.close_window(); return Told::errand;
     case 0x1A: go_inside(w.listed_text(t.next_text++)); return Told::more;
     case 0x1D: go_inside(w.listed_text(next() - 1)); return Told::more;
     case 0x1B: return number(t.next_number++, 4);

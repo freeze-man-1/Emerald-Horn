@@ -9,7 +9,7 @@
 //   07 the font before              10 n  speed                1A    the next text of a list, 1D n  text n of it
 //   08-0B pen right, left, down, up 11 n  wait n frames        1B, 1C  the next number, without or with room for all its digits
 //   12 wait for a key               17, 1F nothing             1E n  number n
-// Codes that open or close windows (16, 18, 19) are left to the original.
+//   16 l t w h  opens a window for text at column l, line t      18 l t w h  opens a window       19  closes the last one
 #pragma once
 #include <array>
 #include <cstdint>
@@ -20,6 +20,7 @@ namespace ed::glue {
 enum class Told {
     more,                                                        // go on at once
     pause,                                                       // that's all for this frame
+    errand,                                                      // the window is being opened or closed; go on after that
     over,                                                        // the text, or the text inside it, has ended
     unable                                                       // something for the original; forget what this step did
 };
@@ -64,6 +65,8 @@ public:
     virtual bool fits(int dots) const = 0;                       // on this line
     virtual void colour(int number) = 0;                         // -1: the one before
     virtual void sleep(int frames) = 0;
+    virtual void window(int left, int top, int width, int height, bool for_text) = 0;
+    virtual void close_window() = 0;
     virtual void mark_choice() = 0;                              // for the menu's cursor
 
     virtual bool only_measuring() const = 0;                     // captions are told twice, first only to see how wide they are

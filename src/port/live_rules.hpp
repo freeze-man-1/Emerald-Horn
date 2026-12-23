@@ -45,7 +45,7 @@ public:
     std::vector<Setting> settings = all_settings(tuning, extra_);
     MenuChoices choices;
     ModFolders mods;
-    LiveRules() = default;
+    LiveRules() { glue::text_changes = &text_changes_; }
     LiveRules(const LiveRules&) = delete;                    // settings point into this object
     // Films keep the original's speed: their speech runs along with the loading.
     unsigned disc_speed(const pce::Bus& bus) const {

@@ -36,7 +36,13 @@ public:
         auto& t = tally_[r.name]; if (++since_ % 200 == 0) write(); if (++t.calls > 300 && t.calls % 40) return;
         copy(live.bus, theirs_); copy(live.bus, ours_);
         pce::Cpu a = live.cpu, b = live.cpu; a.p |= pce::I; b.p |= pce::I;
-        try { if (!r.run(Machine{ours_, b})) { ++t.left; return; } } catch (const std::exception& e) { ++t.faults; t.fault = e.what(); return; }
+        try { if (!r.run(Machine{ours_, b})) { if (++t.left < 4) dump(live, std::string(r.name) + "-left" + std::to_string(t.left)); return; } } catch (const std::exception& e) { ++t.faults; t.fault = e.what(); return; }
+        // It may have sent the original on an errand, to come back later.
+        try { for (int n = 0; n < 40 && std::uint8_t(a.sp - b.sp) - 1u < 16u; ++n) {
+            for (long i = 0; i < 1000000 && std::uint8_t(a.sp - b.sp) - 1u < 100u; ++i) if (pce::interpret_step(ours_, b, ~0ULL) != pce::Exit::executed) throw std::runtime_error("errand stopped");
+            if (b.pc == r.address && !r.run(Machine{ours_, b})) { ++t.partial; return; }
+        } } catch (const std::exception& e) { ++t.faults; t.fault = e.what(); return; }
+        if (b.pc == a.pc && b.sp == a.sp) { ++t.partial; return; }      // did a part and leaves the rest to the original: no end to compare at
         int differ = -1, hits = 0; std::map<std::uint32_t, int> places; const auto began = a.cycles;
         try {
             for (long i = 0; i < 3000000 && hits < 6; ++i) {
@@ -51,19 +57,14 @@ public:
         } catch (const std::exception& e) { if (!hits) { ++t.faults; t.fault = e.what(); return; } }
         if (!hits) { ++t.lost; return; }
         ++t.compared; t.registers += a.a != b.a || a.x != b.x || a.y != b.y;      // for information: hardly anybody looks at them
-        if (differ && t.dumped++ < 4) {                             // the state before, to look at it at leisure: memory, picture memory, registers
-            std::ofstream f(file_ + "." + r.name + std::to_string(t.dumped) + ".state", std::ios::binary); const auto* v = live.bus.vdc.vram.get();
-            f.write(reinterpret_cast<const char*>(live.bus.bytes->data()), 0x200000); f.write(reinterpret_cast<const char*>(v->data()), 65536);
-            f.write(reinterpret_cast<const char*>(live.bus.vdc.reg.data()), 40); f.write(reinterpret_cast<const char*>(live.cpu.mpr.data()), 8);
-            const std::uint8_t c[8]{live.cpu.a, live.cpu.x, live.cpu.y, live.cpu.sp, live.cpu.p, std::uint8_t(live.cpu.pc), std::uint8_t(live.cpu.pc >> 8), live.bus.vdc.selected}; f.write(reinterpret_cast<const char*>(c), 8);
-        }
+        if (differ && t.dumped++ < 4) dump(live, r.name + std::to_string(t.dumped));
         if (differ) ++t.wrong;
         for (const auto& [at, v] : places) { auto& p = t.places[at]; ++p.count; p.example = v; }
     }
     void write() const {
         std::FILE* f = std::fopen(file_.c_str(), "w"); if (!f) return;
         for (const auto& [name, t] : tally_) {
-            std::fprintf(f, "%-22s calls %ld compared %ld wrong %ld left %ld lost %ld faults %ld %s other registers %ld cycles %ld\n   ", name.c_str(), t.calls, t.compared, t.wrong, t.left, t.lost, t.faults, t.fault.c_str(), t.registers, t.compared ? long(t.cycles / t.compared) : 0);
+            std::fprintf(f, "%-22s calls %ld compared %ld wrong %ld left %ld partial %ld lost %ld faults %ld %s other registers %ld cycles %ld\n   ", name.c_str(), t.calls, t.compared, t.wrong, t.left, t.partial, t.lost, t.faults, t.fault.c_str(), t.registers, t.compared ? long(t.cycles / t.compared) : 0);
             int n = 0; for (const auto& [at, p] : t.places) if (++n <= 40) std::fprintf(f, " %02x:%04x(%d: %x)", at >> 13, at & 0x1FFF, p.count, p.example);
             std::fprintf(f, "\n");
         }
@@ -72,8 +73,15 @@ public:
 private:
     explicit Beside(const char* file) : file_(file) { std::atexit([] { instance()->write(); }); }
     struct Place { int count = 0, example = 0; };
-    struct Tally { long calls = 0, compared = 0, left = 0, lost = 0, faults = 0, wrong = 0, registers = 0, dumped = 0; std::uint64_t cycles = 0, last = 0; std::string fault; std::map<std::uint32_t, Place> places; };
+    struct Tally { long calls = 0, compared = 0, left = 0, partial = 0, lost = 0, faults = 0, wrong = 0, registers = 0, dumped = 0; std::uint64_t cycles = 0, last = 0; std::string fault; std::map<std::uint32_t, Place> places; };
     std::map<std::string, Tally> tally_; std::string file_; pce::Bus theirs_, ours_; long since_ = 0;
+    // The state before, to look at it at leisure: memory, picture memory, registers.
+    void dump(Machine live, const std::string& name) const {
+        std::ofstream f(file_ + "." + name + ".state", std::ios::binary); const auto* v = live.bus.vdc.vram.get();
+        f.write(reinterpret_cast<const char*>(live.bus.bytes->data()), 0x200000); f.write(reinterpret_cast<const char*>(v->data()), 65536);
+        f.write(reinterpret_cast<const char*>(live.bus.vdc.reg.data()), 40); f.write(reinterpret_cast<const char*>(live.cpu.mpr.data()), 8);
+        const std::uint8_t c[8]{live.cpu.a, live.cpu.x, live.cpu.y, live.cpu.sp, live.cpu.p, std::uint8_t(live.cpu.pc), std::uint8_t(live.cpu.pc >> 8), live.bus.vdc.selected}; f.write(reinterpret_cast<const char*>(c), 8);
+    }
     static void copy(const pce::Bus& from, pce::Bus& to) {
         if (!to.vdc.enabled) { to.enable_vdc(); to.vce.enabled = true; }
         to.kind = from.kind; for (int b = 0xF9; b < 0xFC; ++b) if (to.kind[b] == pce::BankKind::ram) to.kind[b] = pce::BankKind{};

@@ -6,6 +6,7 @@
 #include "script_routines.hpp"
 #include "rewritten_routines.hpp"
 #include "../rules/message.hpp"
+#include "story_memory.hpp"
 #include <array>
 
 namespace ed::glue {
@@ -16,8 +17,10 @@ using memory::work; using memory::in_code; using memory::stats;
 inline constexpr std::uint32_t text_at = work(0x207C), text_kept = work(0x2B59), speed = work(0x2B57), time = work(0x2B58), style = work(0x2B5B), old_style = in_code(0x71, 0x6122),
     keys = work(0x2B5C), arrow_time = work(0x2B5D), letters = work(0x3122), inside = work(0x2B56), next_text = work(0x2B7F), next_number = work(0x2B80), acting = work(0x2B81),
     group = in_code(0x68, 0x5E89), modes = work(0x2081), skipping = work(0x2082), options = work(0x2088), written = stats(0xE78E), pile = stats(0xEB94), pile_height = work(0x208C),
-    name_type = work(0x323B), names = in_code(0x71, 0x6AF6), text_bank = in_code(0x68, 0x515A);
+    name_type = work(0x323B), enemy_names = work(0x2640), names = in_code(0x71, 0x6AF6), text_bank = in_code(0x68, 0x515A);
 }
+
+inline const TextChanges* text_changes = nullptr;                // the player's own wording
 
 class MessageDesk : public MessageWorld {
 public:
@@ -50,8 +53,16 @@ public:
     bool name(int who, std::string& out) const override {
         if (who >= 0x7E) {                                       // whoever acts in a battle
             const int fighter = d.get(place::acting);
-            if (fighter >= 5) return false;                      // a thing, or an enemy
-            who = d.get(memory::stats(memory::type) + (who == 0x7F ? d.get(memory::marching_order + fighter) : fighter));
+            if (fighter >= 5 && fighter < 13) {                  // enemies have a line of the area's text
+                const int line = d.get(memory::stats(0xE9D1) + std::uint32_t(fighter)); auto trap = memory::in_code(0x71, 0x65B7);
+                if (line == 0xFF) { while (const auto c = d.get(trap++)) { out += char(c); if (out.size() > 40) return false; } return true; }
+                const int group = d.get(place::enemy_names); d.put(memory::work(0x20AB), group);
+                const story::AreaText text({m.bus.bytes->data(), m.bus.bytes->size()});
+                out = text.prepare(group, line);
+                if (text_changes && !text_changes->empty()) if (const auto* other = text_changes->find(text.plain(out))) out = *other;
+                return out.size() < 60;
+            }
+            who = fighter < 5 ? d.get(memory::stats(memory::type) + (who == 0x7F ? d.get(memory::marching_order + fighter) : fighter)) : 0;
         } else if (who >= 0x0E) who = d.get(place::name_type);
         auto at = place::names;
         for (int skip = who < 0x10 ? who : 0; skip > 0;) if (!d.get(at++)) --skip;
@@ -98,6 +109,11 @@ public:
         for (const int at : {0x6210, 0x621D, 0x622A}) { d.put(memory::in_code(0x6C, at), number & 1 ? 0 : 3); number >>= 1; }
     }
     void sleep(int frames) override { d.put(memory::work(0x2706) + d.get(memory::work(0x202C)), frames); }
+    int errand = 0;                                              // a routine of the original's
+    void window(int left, int top, int width, int height, bool for_text) override {
+        d.put(memory::window_left, left); d.put(memory::window_top, top); d.put(memory::window_width, width); d.put(memory::window_height, height); errand = for_text ? 0x4985 : 0x4978;
+    }
+    void close_window() override { errand = 0x4990; }
     void mark_choice() override {
         const int menu = d.get(memory::menu_number); const auto list = memory::menu_choices + menu; const int count = d.get(list);
         d.put(list, count + 1);
@@ -127,6 +143,7 @@ inline bool tell(Machine m) {
         if (told == Told::unable || !desk.finish_work(m.bus)) return steps > 0;      // the original does this step
         if (desk.looked()) { m.put(0x20F7, desk.port); m.video(0, desk.port); }
         m.cpu.p &= std::uint8_t(~pce::T); m.spend(40);
+        if (told == Told::errand) { call(m, world.errand, 0x5093); return true; }
         if (told != Told::more || telling.keys) { m.flag(pce::C, told == Told::over); m.cpu.pc = 0x5099; return true; }
     }
     return true;                                                 // still at 5093: goes on from there
