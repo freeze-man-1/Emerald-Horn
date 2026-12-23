@@ -1,0 +1,56 @@
+// Checks that need no game data, so they can run anywhere. Everything else is
+// compared with the original code; see the other tests.
+#include "../src/rules/engine.hpp"
+#include "../src/rules/menu.hpp"
+#include "../src/rules/save_file.hpp"
+#include "../src/rules/script.hpp"
+#include "../src/rules/text.hpp"
+#include "../src/rules/walking.hpp"
+#include <cstdio>
+#include <set>
+#include <string>
+using namespace ed;
+
+static int failures = 0;
+#define CHECK(what) do { if (!(what)) { std::printf("FAILED %s:%d  %s\n", __FILE__, __LINE__, #what); ++failures; } } while (0)
+
+struct Room : Ground {                                  // a room with a pillar, and someone standing about
+    bool wall(int x, int y) const override { return x < 0 || y < 0 || x >= 12 || y >= 12 || (x == 5 && y >= 4 && y < 8); }
+    std::optional<int> person(int x, int y) const override { return x == 9 && y == 9 ? std::optional(7) : std::nullopt; }
+};
+
+int main() {
+    {   // Saves: what goes in comes out, and damage is noticed.
+        SaveGame s; s.gold = 123456; s.exp = {50000, 777}; s.hp = {999, 40, 0, 1, 2047}; s.order = {4, 2, 0, 1, 3}; s.x = 300; s.minutes = 1234; s.flags[95] = 0x80; s.bags[4][7] = 100;
+        auto bytes = pack_save(s); const auto back = unpack_save(bytes);
+        CHECK(back && *back == s);
+        for (int i = 0; i < save_size * 8 - 9; i += 37) { bytes[i / 8] ^= std::uint8_t(0x80 >> i % 8); CHECK(!unpack_save(bytes)); bytes[i / 8] ^= std::uint8_t(0x80 >> i % 8); }
+        std::set<int> numbers; std::array<std::uint8_t, 5> order{0, 1, 2, 3, 4};
+        do { const auto n = order_number(order); CHECK(n < 120 && order_from_number(n) == order); numbers.insert(n); } while (std::next_permutation(order.begin(), order.end()));
+        CHECK(numbers.size() == 120);
+    }
+    {   // Walking: free, around a corner, blocked by a person.
+        const Room room; Meetings met; Turning turning; const auto go = [&](int x, int y, int way) { return StepFinder(room, {x, y, 1, 1}, met).find(way, turning); };
+        CHECK(go(1, 1, 0).way == 0); CHECK(go(1, 1, 1).way == 1);
+        CHECK(go(4, 7, 0).way == 2);                    // the end of the pillar: slip past it
+        CHECK(go(0, 5, 5).way == 6);                    // up and left along a wall: up
+        const auto bump = go(8, 9, 0); CHECK(!bump.way && bump.bumped.size() == 1 && bump.bumped[0] == 7);
+        Motion m{0x20, 0, 8}; int moved = 0; for (int frame = 0; frame < 4; ++frame) moved += advance(m, false, false, 0x10); CHECK(moved == 8 && !m.pixels_left);
+        Random random{1, 2, 3}; std::uint8_t steps = 0; int walked = 0; while (!encounter(steps, 3, 1, 0, random) && walked < 1000) ++walked; CHECK(walked >= 64 && walked < 130);
+        for (int i = 0; i < 5000; ++i) CHECK(!encounter(steps, 3, 1, 0, random, {100, 0, 1}));
+        steps = 0; for (int i = 0; i < 400; ++i) CHECK(!encounter(steps, 3, 99, 0, random));       // far too strong
+        CHECK(follow({15, {}, {}}, 0, 0, 0, 0x20).way == std::nullopt);
+    }
+    {   // Text: packed strings, codes, replacements.
+        const std::uint8_t packed[] = {0xF0, 'H', 'e', 'y', '!', 0xEF, 0x20, 0x00}; int at = 0; Unpacker unpack([&] { return at < 8 ? packed[at++] : std::uint8_t(0); });
+        std::string out; for (int i = 0; i < 8; ++i) out += char(unpack.next()); CHECK(out == "Hey!Hey!");
+        TextChanges changes; CHECK(changes.add("Hi<12> => Bye<12>")); CHECK(changes.find("Hi<12>") && *changes.find("Hi<12>") == "Bye\x12"); CHECK(!changes.add("no arrow")); CHECK(!changes.find("Hi"));
+    }
+    {   // Menus wrap around.
+        const MenuPlace places[] = {{2, 1}, {13, 1}, {2, 5}, {13, 5}};
+        CHECK(next_option(places, 0, {1, 0}, true) == 1); CHECK(next_option(places, 1, {1, 0}, true) == 0); CHECK(next_option(places, 0, {0, 1}, true) == 2); CHECK(!next_option(places, 1, {1, 0}, false));
+        std::array<std::uint8_t, bag_size> bag{9, 0, 3, 0, 9, 1, 0, 0}; sort_bag(bag); CHECK((bag == std::array<std::uint8_t, bag_size>{1, 3, 9, 9, 0, 0, 0, 0}));
+    }
+    std::puts(failures ? "some checks failed" : "all checks passed");
+    return failures != 0;
+}

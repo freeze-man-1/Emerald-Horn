@@ -1,0 +1,70 @@
+EMERALD HORN - a PC version of Emerald Dragon (PC Engine, 1994)
+
+This package has no part of the game in it. It needs your own disc image, your
+own System Card file and the free English translation patch.
+
+SETUP (once)
+1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
+   Setup needs about 1 GB free.
+2. Copy into the same folder:
+     - Emerald Dragon (Japan)(Rev 1).bin   (the whole file)
+     - syscard3u.pce                       (or your Super CD 3.1 file)
+     - the auto_patch folder from the zip of the English translation
+       (version 1.0 by Stargood Translations)
+3. Run EmeraldDragon.exe. It applies the English patch and starts the game.
+Windows may warn about an unknown app, because the program is not signed.
+
+CONTROLS
+  Arrows  move            Z  button I  (talk, confirm)
+  Enter   Run             X  button II (menu, cancel)
+  Shift   Select          Hold Z while walking to run
+  Gamepads work too: A = I, B = II, Start = Run, Back = Select.
+
+  F5 / F9  quick save / quick load     Tab  fast-forward (hold)
+  F12      screenshot                  F8   mark a problem
+  F11      fullscreen (Enter to keep)  Space pause     Esc  quit
+  Gamepad: hold Back, then RB save, LB load, RT fast-forward,
+           Y screenshot, X mark.
+
+SAVES
+  In-game saves (Menu > System > Save) are in data\save.bram, written about a
+  second after the game saves. The previous version is data\save.bram.bak.
+  Hold X (button II) while the game starts to choose which save to load.
+  save-editor.html changes gold, stats, items and more. Open it in your
+  browser, choose data\save.bram, and put the new file in its place. Close
+  the game first and keep a copy.
+  Quick saves only load in the exact build that made them. Use in-game saves
+  for anything you want to keep across updates.
+
+MODDING
+  Whole battles now run on rewritten C++ rules: attacks, magic, items, enemy
+  and party behaviour. Edit mods\battle-rules.txt to change damage, magic,
+  hit chance, action points, turn order, escaping, EXP, gold, enemy strength,
+  walking speed, sorted bags or how often random battles happen, then restart.
+  It can also fix two mistakes in the original game.
+  To change single items, enemies or spells, edit mods\game-data.txt.
+  tools/list_game_data.py in the source code lists every item and enemy.
+  To change what people say, or the name of an enemy, put a line in
+  mods\text.txt. tools/list_text.py prints every line of the game to copy from.
+  The values it ships with are the original game's. To use the game's own code
+  instead, set --battle-rules original in options.txt.
+
+DEBUG MENU
+  The developers left a hidden menu in the game. In mods\battle-rules.txt set
+  debug_menu = 1 and restart. While walking about, hold Run (Enter) and press
+  Select (Shift). WARP travels anywhere, ITEM, GOLD and LVL give things,
+  PATH OFF walks through walls, ENCNT OFF stops random battles.
+  Pressing Select BEFORE Run resets the game instead. Keep a copy of
+  data\save.bram first.
+
+OPTIONS
+  Edit options.txt (window size, aspect ratio, shader).
+
+IF SOMETHING GOES WRONG
+  Look at data\last-run.txt. To redo setup, delete data\ed_en.cue.
+
+CREDITS
+  English translation: Stargood Translations (Supper, cccmar, Oddoai-sama).
+  Recompiler and runtime: PC Engine Recomp by rages4calm (MIT). SDL3 (zlib).
+  The game and System Card are not included. Parts of the game that have not
+  been rewritten in C++ yet are read from your disc and interpreted.

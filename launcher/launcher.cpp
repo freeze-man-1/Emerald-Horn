@@ -38,9 +38,77 @@ struct Sha256 {
         std::string s;char t[9];for(u32 v:h){std::snprintf(t,9,"%08x",v);s+=t;}return s;}
 };
 static const char* BIOS_SHA="cadac2725711b3c442bcf237b02f5a5210c96f17625c35fa58f009e0ed39e4db";
-static const char* JP_SHA="@JP_SHA@";
-static const char* EN_SHA="@EN_SHA@";
-static const char* CUE=R"CUE(@CUE@)CUE";
+static const char* JP_SHA="c5e918e328918359488be6998d0f5fc6624373fe59fe85a101a3331214ad8b84";
+static const char* EN_SHA="7f4df25631a43a5cef68d30bdb0169897f0941f5cea2489c4a7282bfb9d6170a";
+static const char* PATCH_SHA="7ecb1f398a0f7115748ed2e4660b6094b32a65ce96070f457a7deda11e4e13c7";   // "Emerald Dragon EN [v1.0-iso-rev1].xdelta"
+static const char* CUE=R"CUE(FILE "ed_en_01.bin" BINARY
+  TRACK 01 AUDIO
+    INDEX 01 00:00:00
+FILE "ed_en_02.iso" BINARY
+  TRACK 02 MODE1/2048
+    PREGAP 00:03:06
+    INDEX 01 00:00:00
+FILE "ed_en_audio.bin" BINARY
+  TRACK 03 AUDIO
+    INDEX 00 00:00:00
+    INDEX 01 00:02:00
+  TRACK 04 AUDIO
+    INDEX 01 04:26:51
+  TRACK 05 AUDIO
+    INDEX 01 05:50:30
+  TRACK 06 AUDIO
+    INDEX 01 08:37:54
+  TRACK 07 AUDIO
+    INDEX 01 12:22:48
+  TRACK 08 AUDIO
+    INDEX 01 14:57:29
+  TRACK 09 AUDIO
+    INDEX 01 16:52:42
+  TRACK 10 AUDIO
+    INDEX 01 18:57:04
+  TRACK 11 AUDIO
+    INDEX 01 21:02:24
+  TRACK 12 AUDIO
+    INDEX 01 23:02:44
+  TRACK 13 AUDIO
+    INDEX 01 25:23:71
+  TRACK 14 AUDIO
+    INDEX 01 27:28:59
+  TRACK 15 AUDIO
+    INDEX 01 29:37:69
+  TRACK 16 AUDIO
+    INDEX 01 30:54:65
+  TRACK 17 AUDIO
+    INDEX 01 31:51:52
+  TRACK 18 AUDIO
+    INDEX 01 34:22:46
+  TRACK 19 AUDIO
+    INDEX 01 36:43:73
+  TRACK 20 AUDIO
+    INDEX 01 38:14:74
+  TRACK 21 AUDIO
+    INDEX 01 39:16:41
+  TRACK 22 AUDIO
+    INDEX 01 40:32:70
+  TRACK 23 AUDIO
+    INDEX 01 41:49:29
+  TRACK 24 AUDIO
+    INDEX 01 43:17:57
+  TRACK 25 AUDIO
+    INDEX 01 46:25:63
+  TRACK 26 AUDIO
+    INDEX 01 46:56:69
+  TRACK 27 AUDIO
+    INDEX 01 49:34:51
+  TRACK 28 AUDIO
+    INDEX 01 50:49:68
+  TRACK 29 AUDIO
+    INDEX 01 53:28:00
+  TRACK 30 AUDIO
+    INDEX 01 55:04:63
+  TRACK 31 AUDIO
+    INDEX 01 56:46:42
+)CUE";
 constexpr u64 SECT=2352, DATA0=3365, DATA1=3596, AUDIO=52900, SECTORS=329297;
 
 [[noreturn]] void fail(const std::string& m){throw std::runtime_error(m);}
@@ -74,15 +142,22 @@ void copy_range(std::ifstream& in,u64 from,u64 to,const fs::path& out){
 void setup(const fs::path& root,const fs::path& data){
     std::cout<<"First-time setup. This is done once and takes a minute.\n\n";
     fs::create_directories(data);
-    fs::path bin,part1,part2;std::vector<char> bios;
+    fs::path bin,patch,tool;std::vector<char> bios;
     each_file(root,[&](const fs::path& p,u64 n){
         if(n==262144&&bios.empty()){std::ifstream f(p,std::ios::binary);std::vector<char> b(n);f.read(b.data(),std::streamsize(n));
             for(int pass=0;pass<2;pass++){Sha256 s;s.add((u8*)b.data(),n);if(s.hex()==BIOS_SHA){bios=b;std::cout<<"  System Card: "<<p.filename().string()<<"\n";return;}
                 for(auto& c:b){u8 x=u8(c),y=0;for(int i=0;i<8;i++)y|=u8((x>>i&1)<<(7-i));c=char(y);}}}
         if(n==SECTORS*SECT&&bin.empty())bin=p;
+        if(p.extension()==".xdelta"&&patch.empty()&&file_sha(p)==PATCH_SHA)patch=p;
+#ifdef _WIN32
+        if(tool.empty()&&p.filename()=="xdelta3.exe")tool=p;
+#else
+        if(tool.empty()&&p.filename()=="xdelta3")tool=p;
+#endif
     });
     if(bios.empty())fail("System Card not found. Copy syscard3u.pce (or your Super CD 3.1 file) into this folder.");
     if(bin.empty())fail("Disc image not found. Copy \"Emerald Dragon (Japan)(Rev 1).bin\" (the whole file, not the two halves) into this folder.");
+    if(patch.empty()||tool.empty())fail("The English patch was not found. Open the translation's zip and copy its auto_patch folder into this folder.");
     std::cout<<"  Disc image:  "<<bin.filename().string()<<"\n  Reading game data...\n"<<std::flush;
     std::ifstream in(bin,std::ios::binary);
     const auto jp=data/"japanese.tmp",en=data/"english.tmp";
@@ -92,12 +167,7 @@ void setup(const fs::path& root,const fs::path& data){
     if(file_sha(jp)!=JP_SHA)fail("This disc image's game data is not Emerald Dragon Rev 1, which this port needs.");
     std::cout<<"  Applying the English translation...\n"<<std::flush;
     std::error_code e;fs::remove(en,e);
-#ifdef _WIN32
-    const auto x=root/"patch"/"xdelta3.exe";
-#else
-    const auto x=root/"patch"/"xdelta3";
-#endif
-    if(run(x,{"-d","-f","-s",jp,root/"patch"/"english-rev1.xdelta",en},data/"patch-log.txt")||!fs::exists(en)||file_sha(en)!=EN_SHA)fail("The English patch did not apply. Details are in data\\patch-log.txt.");
+    if(run(tool,{"-d","-f","-s",jp,patch,en},data/"patch-log.txt")||!fs::exists(en)||file_sha(en)!=EN_SHA)fail("The English patch did not apply. Details are in data\\patch-log.txt.");
     std::cout<<"  Copying the soundtrack...\n"<<std::flush;
     copy_range(in,0,DATA0*SECT,data/"ed_en_01.bin");copy_range(in,AUDIO*SECT,SECTORS*SECT,data/"ed_en_audio.bin");
     fs::rename(en,data/"ed_en_02.iso");fs::remove(jp,e);
@@ -119,20 +189,31 @@ int main(int argc,char** argv){
         std::cout<<"EMERALD DRAGON - PC port (static recompilation)\n\n";
         if(!fs::exists(data/"ed_en.cue"))setup(root,data);
         for(auto d:{"quicksave","marks"})fs::create_directories(data/d);
-        fs::create_directories(root/"screenshots");fs::create_directories(root/"playlogs");
+        fs::create_directories(root/"screenshots");
+#ifndef PUBLIC_EDITION
+        fs::create_directories(root/"playlogs");
         unsigned n=1;char name[32];do std::snprintf(name,sizeof name,"play-%04u.jsonl",n++);while(fs::exists(root/"playlogs"/name));
+#endif
         std::vector<fs::path> a{"--system-card-reset","super",data/"syscard.pce","9000000000000000","9000000000000000000","hybrid",
             "--disc",data/"ed_en.cue","--bram",data/"save.bram","--bram-live",data/"save.bram","--joypad","2","--joypad-region","usa",
             "--video-output","continuous","--audio-output","on","--cd-unknown-status","gear-good",
             "--input-profile",root/"input.json","--quick-state-dir",data/"quicksave","--screenshot-dir",root/"screenshots",
-            "--marks-dir",data/"marks","--residual-log",root/"playlogs"/name};
+            "--marks-dir",data/"marks"};
+#ifndef PUBLIC_EDITION
+        a.push_back("--residual-log");a.push_back(root/"playlogs"/name);
+#endif
         if(fs::exists(root/"mods"/"battle-rules.txt")){a.push_back("--battle-rules-file");a.push_back(root/"mods"/"battle-rules.txt");}
         std::ifstream opt(root/"options.txt");std::string t;
         while(opt>>t){if(t[0]=='#'){std::getline(opt,t);continue;}a.push_back(t);}
         for(int i=1;i<argc;i++)a.push_back(argv[i]);
         std::cout<<"Starting. Arrows move, Z = I (talk/confirm), X = II (menu/cancel), Enter = Run, Shift = Select.\n"
                    "F5/F9 quick save/load, Tab fast-forward, F8 mark a problem, F11 fullscreen, Esc quit.\n"<<std::flush;
-        const int c=run(game,a,data/"last-run.txt");
+        int c=run(game,a,data/"last-run.txt");
+        // Some graphics drivers can't do the sharp shader. The plain picture always works.
+        if(const auto shader=std::find(a.begin(),a.end(),fs::path("--display-shader"));c&&shader!=a.end()){
+            std::ifstream log(data/"last-run.txt");const std::string why((std::istreambuf_iterator<char>(log)),{});
+            if(why.find("shader")!=std::string::npos){a.erase(shader,shader+2);c=run(game,a,data/"last-run.txt");}
+        }
         if(c)fail("The game stopped with an error (code "+std::to_string(c)+"). Details are in data\\last-run.txt.");
         return 0;
     }catch(const std::exception& e){std::cout<<"\nPROBLEM: "<<e.what()<<"\n";

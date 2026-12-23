@@ -1,0 +1,39 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: No game data in the repository
+        run: python3 tools/check_no_game_data.py
+      - name: Rules that can be tested without the game
+        run: |
+          g++ -std=c++20 -O2 -Wall src/rules/*.cpp tests/rules_test.cpp -o rules_test
+          ./rules_test
+
+  windows:
+    needs: checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - uses: actions/cache@v4
+        with:
+          path: |
+            build/llvm-mingw.tar.xz
+            build/sdl3.zip
+          key: tools-${{ hashFiles('scripts/build-windows.sh') }}
+      - run: scripts/build-windows.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EmeraldHorn-windows
+          path: build/EmeraldHorn/

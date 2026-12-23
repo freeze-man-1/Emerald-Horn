@@ -15,8 +15,112 @@ index 1eebce0..a5d240f 100644
    target_link_libraries(${target} PRIVATE ${_module})
    if(WIN32)
      target_link_libraries(${target} PRIVATE shell32)
+diff --git a/runtime/include/pce/adpcm.hpp b/runtime/include/pce/adpcm.hpp
+index 867a0c1..cde3fdd 100644
+--- a/runtime/include/pce/adpcm.hpp
++++ b/runtime/include/pce/adpcm.hpp
+@@ -31,6 +31,10 @@ struct Adpcm {
+     // Callers must not advance that source to the end time first.
+     void advance_to(std::uint64_t ticks,CdControl* source=nullptr);
+     std::uint64_t sample_period() const;
++    std::uint64_t next_sample_tick() const {
++        const auto period=sample_period();
++        return master_ticks+(sample_phase>=period ? 1:(period-sample_phase+65535)/65536);
++    }
+ private:
+     void flags();
+     void consume_sample();
+diff --git a/runtime/include/pce/runtime.hpp b/runtime/include/pce/runtime.hpp
+index bdd8fee..8d5f805 100644
+--- a/runtime/include/pce/runtime.hpp
++++ b/runtime/include/pce/runtime.hpp
+@@ -402,7 +402,27 @@ struct Bus {
+     void enable_continuous_video(); // Full video plus guest-clock frame publication.
+     void enable_video_timing(); // Adds the master-clock raster profile.
+     void enable_joypad(bool japanese=true, bool cd=false);
+-    void sync(const Cpu& cpu); // Absolute CPU time, rejects clock regression.
++    // Brings every device up to CPU time. Between device accesses this does
++    // nothing until the next moment something could happen; the devices keep
++    // absolute event times, so catching up later gives the same result.
++    void sync(const Cpu& cpu) {
++        if(!device_access && ticks_in_quiet(cpu)) return;
++        sync_now(cpu);
++    }
++    bool ticks_in_quiet(const Cpu& cpu) const { return cpu.ticks<quiet_until && cpu.ticks>=quiet_from; }
++    void sync_now(const Cpu& cpu); // Absolute CPU time, rejects clock regression.
++    std::uint64_t next_device_event() const;
++    std::uint64_t quiet_from=0,quiet_until=0;
++    unsigned device_access=0;
++    struct DeviceAccess {
++        Bus& bus;
++        explicit DeviceAccess(Bus& b):bus(b) {++bus.device_access;}
++        ~DeviceAccess() {--bus.device_access;bus.quiet_until=0;}
++        DeviceAccess(const DeviceAccess&)=delete;
++    };
++    // Memory that no device shares: ROM, console RAM and System Card RAM.
++    bool plain_memory(std::uint32_t bank) const { 
++        return (kind[bank]==BankKind::rom && !hucard) || (kind[bank]==BankKind::ram && !arcade_card && !(work_ram_mirrors && bank>=0xF9 && bank<=0xFB)); }
+     void begin_instruction(Cpu& cpu);
+     void enable_interrupts();
+     void enable_psg();
+diff --git a/runtime/include/pce/scanline.hpp b/runtime/include/pce/scanline.hpp
+index 6e5ae09..334908f 100644
+--- a/runtime/include/pce/scanline.hpp
++++ b/runtime/include/pce/scanline.hpp
+@@ -63,6 +63,7 @@ public:
+     void horizontal_start(const Vdc&);
+     void begin_line(Vdc&);
+     void pixel(const Vdc&, const Vce&);
++    void pixels(const Vdc& vdc, const Vce& vce, unsigned count); // The same, for dots without an event between them.
+     void end_line(const Vdc&, const Vce*);
+     void frame_boundary(const Vdc&, const Vce* palette=nullptr);
+ private:
+diff --git a/runtime/src/block.cpp b/runtime/src/block.cpp
+index 09edba6..31d0a70 100644
+--- a/runtime/src/block.cpp
++++ b/runtime/src/block.cpp
+@@ -3,6 +3,7 @@
+ #include "pce/disc_origin.hpp"
+ #include <algorithm>
+ #include <limits>
++#include <optional>
+ 
+ namespace pce {
+ void Bus::clock_cpu(Cpu& cpu,unsigned cycles) {
+@@ -16,6 +17,7 @@ void Bus::clock_cpu(Cpu& cpu,unsigned cycles) {
+ }
+ std::uint8_t Bus::read_block(Cpu& cpu,std::uint16_t address) {
+     const auto pa=physical(cpu,address), offset=pa&8191;
++    std::optional<DeviceAccess> access;if((pa>>13)==255)access.emplace(*this);
+     if((pa>>13)==255 && kind[255]==BankKind::io && offset<0x400 && vdc.enabled &&
+        vdc.raster.enabled && vdc.queued_cpu_accesses) {
+         clock_cpu(cpu,2); // Block transfers inject both fixed cycles before the read.
+@@ -63,6 +65,7 @@ void Bus::wait_vdc(Cpu& cpu,unsigned port,bool writing) {
+ }
+ unsigned Bus::write_vdc(Cpu& cpu,unsigned port,std::uint8_t value) {
+     if(!vdc.enabled)throw Fault("VDC profile is disabled");
++    DeviceAccess access(*this);
+     if(!vdc.raster.enabled || !vdc.queued_cpu_accesses) {
+         write_vdc(port,value);
+         observe_bus_access(*this,cpu,BusTraceDirection::write,BusTraceSpace::fixed_vdc,
+@@ -79,6 +82,7 @@ unsigned Bus::write_vdc(Cpu& cpu,unsigned port,std::uint8_t value) {
+ }
+ void Bus::write_block(Cpu& cpu,std::uint16_t address,std::uint8_t value) {
+     const auto pa=physical(cpu,address);
++    std::optional<DeviceAccess> access;if((pa>>13)==255)access.emplace(*this);
+     {
+         detail::BusTraceFetch suppress_nested(*this,cpu);
+         write(cpu,address,value);
+@@ -90,6 +94,7 @@ void Bus::write_block(Cpu& cpu,std::uint16_t address,std::uint8_t value) {
+ unsigned Bus::write_block_timed(Cpu& cpu,std::uint16_t address,std::uint8_t value,
+                                 unsigned remaining_base) {
+     const auto pa=physical(cpu,address);
++    std::optional<DeviceAccess> access;if((pa>>13)==255)access.emplace(*this);
+     {
+         detail::BusTraceFetch suppress_nested(*this,cpu);
+         remaining_base=write_timed(cpu,address,value,remaining_base);
 diff --git a/runtime/src/headless.cpp b/runtime/src/headless.cpp
-index fb99e29..1f4391a 100644
+index fb99e29..f8a1939 100644
 --- a/runtime/src/headless.cpp
 +++ b/runtime/src/headless.cpp
 @@ -22,6 +22,11 @@
@@ -105,13 +209,32 @@ index fb99e29..1f4391a 100644
              firmware=std::move(services);
              if(!card.empty() && bus.cd.enabled)bus.load(0xF7u<<13,card.data(),card.size());
              if(title_adapter_enabled)title_adapter.commit_restore(file.host.adapter->state);
-@@ -2575,6 +2609,33 @@ int main(int argc, char** argv) {
+@@ -2554,6 +2588,7 @@ int main(int argc, char** argv) {
+ #ifdef PCE_DESKTOP
+                 if(paused()) host.reset_pacing();
+ #endif
++                if(paused() || !host_actions.empty())bus.sync_now(s);
+                 while(paused() && !host_quit && !wall_expired) {
+                     pump();
+                     std::this_thread::sleep_for(std::chrono::milliseconds(1));
+@@ -2575,6 +2610,44 @@ int main(int argc, char** argv) {
                          return false;
                      }
                  }
 +#ifdef ED_PORT
 +                if(save_when_settled && !live_rules.busy()) {host_actions.push_back(HostAction::quick_save);return false;}
 +                live_rules.before_instruction(bus,s);
++                // The game waits for the next frame in a two-instruction loop at
++                // $419B: nine cycles, until the frame counter changes. Nothing can
++                // change it before the next device event, so go there at once.
++                if(s.pc==0x419B && s.mpr[2]==0x68 && s.mpr[1]==0xF8 && bus.ticks_in_quiet(s) && !s.irq_sampled) {
++                    const auto* code=bus.bytes->data()+((0x68u<<13)|0x19B);
++                    constexpr std::uint8_t loop[]{0xCD,0x41,0x22,0xF0,0xFB};
++                    if(std::equal(code,code+5,loop) && (*bus.bytes)[(0xF8u<<13)|0x241]==s.a) {
++                        const auto round=9ull*s.clock_divisor,rounds=(bus.quiet_until-1-s.ticks)/round;
++                        s.cycles+=9*rounds;s.ticks+=rounds*round;s.native_steps+=2*rounds;
++                    }
++                }
 +#endif
 +                // Port research: PCE_EXEC_TRACE=file, PCE_EXEC_TRACE_FRAMES=first:count.
 +                {
@@ -139,7 +262,7 @@ index fb99e29..1f4391a 100644
                  if(code_capture && (!capture_start_frame || bus.vdc.video.sequence()>=observation_start)) {
                      if(!capture_started) {
                          capture_started=true;capture_actual_frame=bus.vdc.video.sequence();capture_actual_ticks=s.ticks;
-@@ -2638,7 +2699,42 @@ int main(int argc, char** argv) {
+@@ -2638,8 +2711,43 @@ int main(int argc, char** argv) {
              // time, so a crash or kill loses at most that much.
              auto residual_due=std::chrono::steady_clock::now()+std::chrono::seconds(30);
              std::uint64_t residual_poll=0;  // Loop passes; the clock is read every 4096.
@@ -173,16 +296,18 @@ index fb99e29..1f4391a 100644
 +            auto live_due=std::chrono::steady_clock::now()+std::chrono::seconds(1);
 +            std::uint64_t live_poll=0;
              for(std::uint64_t i=0; i<max_steps;) {
+-                if(!host_actions.empty() && !host_quit && !wall_expired)run_host_actions();
 +                if(bram_live_path && (++live_poll&4095)==0 && std::chrono::steady_clock::now()>=live_due) {
 +                    std::array<std::uint8_t,2048> now{};live_read(now);
 +                    if(now!=live_saved && now==live_seen)live_write(now);
 +                    live_seen=now;
 +                    live_due=std::chrono::steady_clock::now()+std::chrono::seconds(1);
 +                }
-                 if(!host_actions.empty() && !host_quit && !wall_expired)run_host_actions();
++                if(!host_actions.empty() && !host_quit && !wall_expired) {bus.sync_now(s);run_host_actions();bus.quiet_until=0;}
                  if(residual_log_path && (++residual_poll&4095)==0 && std::chrono::steady_clock::now()>=residual_due) {
                      code_capture->write_residual(utf8_path(residual_log_path));
-@@ -2886,6 +2982,10 @@ int main(int argc, char** argv) {
+                     residual_due=std::chrono::steady_clock::now()+std::chrono::seconds(30);
+@@ -2886,6 +2994,10 @@ int main(int argc, char** argv) {
              std::copy_n(bus.bytes->data()+(0xF7u<<13),snapshot.size(),snapshot.begin());
              pce::export_bram_new(std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(bram_out_path))),snapshot);
          }
@@ -193,3 +318,147 @@ index fb99e29..1f4391a 100644
          std::cout << report.str();
          if(!diagnostic.empty()) std::cerr << diagnostic << '\n';
          return successful ? 0 : 3;
+diff --git a/runtime/src/raster.cpp b/runtime/src/raster.cpp
+index 6e551f7..bfa4cfd 100644
+--- a/runtime/src/raster.cpp
++++ b/runtime/src/raster.cpp
+@@ -148,6 +148,22 @@ void Vdc::advance_raster(std::uint64_t delta, const Vce* palette) {
+         // The divider is 2, 3 or 4: take the remainder without dividing by a variable.
+         const unsigned phase=r.divider==4 ? (r.hclock&3):r.divider==2 ? (r.hclock&1):(r.hclock%3);
+         const unsigned to_dot=r.divider-phase;
++        // Dots before the next event differ only in their colour: draw them together.
++        if(!satb_pending && !vram_dma_pending) {
++            unsigned dots=r.h_remaining>1 ? static_cast<unsigned>(r.h_remaining-1):0;
++            if(r.event_remaining>0) dots=std::min(dots,static_cast<unsigned>(r.event_remaining-1));
++            const auto room=std::min<std::uint64_t>(delta,1364-r.hclock);
++            if(room>=to_dot) dots=std::min(dots,static_cast<unsigned>((room-to_dot)/r.divider)+1);else dots=0;
++            if(dots>1) {
++                const auto chunk=to_dot+(dots-1)*r.divider;
++                const bool before=r.hclock<1128;
++                r.hclock+=chunk;r.master_ticks+=chunk;delta-=chunk;
++                r.dot+=dots;r.h_remaining-=static_cast<int>(dots);if(r.event_remaining>0)r.event_remaining-=static_cast<int>(dots);
++                if(video.enabled)video.pixels(*this,*palette,dots);
++                if(before && r.hclock>=1128)r.hsync=false;
++                continue;
++            }
++        }
+         const auto chunk=std::min<std::uint64_t>({delta,to_dot,1365-r.hclock});
+         r.hclock+=static_cast<unsigned>(chunk); r.master_ticks+=chunk; delta-=chunk;
+         if(chunk==to_dot) { dot_tick();if(video.enabled) video.pixel(*this,*palette); }
+@@ -177,13 +193,36 @@ void Bus::enable_video_timing() {
+     vdc.enable_raster();
+ }
+ void Bus::enable_video() {enable_video_timing();vce.enabled=true;vdc.dma_enabled=true;}
+-void Bus::sync(const Cpu& cpu) {
++std::uint64_t Bus::next_device_event() const {
++    if(!irq.enabled || !vdc.raster.enabled) return 0;
++    if(vdc.has_pending_vram() || vdc.satb_pending || vdc.vram_dma_pending) return 0;
++    const auto& r=vdc.raster;
++    const unsigned phase=r.hclock%r.divider;
++    unsigned dots=static_cast<unsigned>(std::max(r.h_remaining,1));
++    if(r.event_remaining>0) dots=std::min(dots,static_cast<unsigned>(r.event_remaining));
++    auto next=r.master_ticks+std::min(r.divider-phase+(dots-1)*r.divider,1365-r.hclock);
++    if(irq.timer_enabled) next=std::min(next,irq.timer_deadline);
++    const auto at=[&](std::uint64_t when) {if(when) next=std::min(next,when);};
++    if(cd.scsi.enabled) {
++        if(cd.scsi.event) at(cd.scsi.deadline);
++        at(cd.scsi.load_deadline);at(cd.scsi.auto_ack_deadline);
++    }
++    if(cd.audio_enabled) at(cd.audio.deadline);
++    if(adpcm.enabled) {
++        if(adpcm.dma&3) return 0;
++        at(adpcm.read_deadline);at(adpcm.write_deadline);
++        if(!(adpcm.control&128) && (adpcm.playing || adpcm.play_pending)) at(adpcm.next_sample_tick());
++    }
++    return next;
++}
++void Bus::sync_now(const Cpu& cpu) {
+     if(vdc.raster.enabled) {
+         if(cpu.ticks<vdc.raster.master_ticks) throw Fault("CPU/video clock regression");
+         vdc.advance(cpu.ticks-vdc.raster.master_ticks,&vce);
+     }
+     pcm.advance_to(*this,cpu.ticks);
+     irq.advance_to(cpu.ticks);
++    quiet_from=cpu.ticks;quiet_until=device_access ? 0:next_device_event();
+ }
+ void Bus::begin_instruction(Cpu& cpu) {
+     sync(cpu);
+@@ -197,7 +236,7 @@ void Bus::retire(Cpu& cpu,unsigned cycles,bool native) {
+ }
+ void Bus::retire_service(Cpu& cpu,unsigned cycles) {
+     cpu.cycles+=cycles;cpu.ticks+=static_cast<std::uint64_t>(cycles)*cpu.clock_divisor;
+-    sync(cpu);service_interrupt(cpu);
++    sync_now(cpu);service_interrupt(cpu);
+ }
+ void Bus::retire_speed(Cpu& cpu,unsigned divisor,bool native) {
+     cpu.retire_speed(divisor,native);sync(cpu);
+diff --git a/runtime/src/runtime.cpp b/runtime/src/runtime.cpp
+index c4e8450..15959f4 100644
+--- a/runtime/src/runtime.cpp
++++ b/runtime/src/runtime.cpp
+@@ -94,8 +94,10 @@ void Bus::enable_cd_control() {
+ std::uint8_t Bus::read(Cpu& cpu, std::uint16_t address) {
+     std::optional<std::uint64_t> disc_offset;
+     const auto observed_value=[&]() -> std::uint8_t {
+-    sync(cpu);
+     const auto pa=physical(cpu,address), bank=pa>>13, offset=pa&8191;
++    if(plain_memory(bank)) return (*bytes)[pa];
++    DeviceAccess access(*this);
++    sync_now(cpu);
+     if(arcade_card) {
+         if(bank>=0x40 && bank<=0x43) return arcade_card->read_data(bank-0x40);
+         if(bank==0xFF && kind[bank]==BankKind::io && offset>=0x1A00 && offset<0x1C00)
+@@ -208,9 +210,10 @@ unsigned Bus::write_timed(Cpu& cpu, std::uint16_t address, std::uint8_t value,
+ }
+ void Bus::write(Cpu& cpu, std::uint16_t address, std::uint8_t value) {
+     [&]() {
+-    sync(cpu);
+     const auto pa=physical(cpu,address);
+     const auto bank=pa>>13, offset=pa&8191;
++    std::optional<DeviceAccess> access;
++    if(!plain_memory(bank)) {access.emplace(*this);sync_now(cpu);}
+     if(arcade_card) {
+         if(bank>=0x40 && bank<=0x43) {arcade_card->write_data(bank-0x40,value);return;}
+         if(bank==0xFF && kind[bank]==BankKind::io && offset>=0x1A00 && offset<0x1C00) {
+diff --git a/runtime/src/scanline.cpp b/runtime/src/scanline.cpp
+index 56aaa20..ea68d9f 100644
+--- a/runtime/src/scanline.cpp
++++ b/runtime/src/scanline.cpp
+@@ -139,6 +139,25 @@ void VideoOutput::pixel(const Vdc& vdc, const Vce& vce) {
+     const auto rgb=vce_rgb(color,vce.control);
+     for(unsigned channel=0;channel<3;++channel) back_.rgb[offset+channel]=rgb[channel];
+ }
++void VideoOutput::pixels(const Vdc& vdc, const Vce& vce, unsigned count) {
++    if(!enabled || !active_ || vdc.raster.h_state!=1 || x_>=line_width_) return;
++    count=std::min(count,line_width_-x_);
++    if(colors_pending_ || (vce.control&128) || burst_) {while(count--)pixel(vdc,vce);return;}
++    const auto first=x_;x_+=count;
++    if(first>=back_.width) return;
++    count=std::min(count,back_.width-first);
++    pixels_rendered_+=count;
++    static constexpr auto level=[] {
++        std::array<std::uint8_t,8> value{};
++        for(unsigned step=0;step<8;++step) value[step]=static_cast<std::uint8_t>(step*255/7);
++        return value;
++    }();
++    auto* out=back_.rgb.data()+(static_cast<std::size_t>(row_)*back_.width+first)*3;
++    for(unsigned i=0;i<count;++i,out+=3) {
++        const auto color=vce.palette[indices_[first+i]];
++        out[0]=level[(color>>3)&7];out[1]=level[(color>>6)&7];out[2]=level[color&7];
++    }
++}
+ void VideoOutput::end_line(const Vdc& vdc, const Vce* palette) {
+     if(active_ && latched_) {
+         vram_last_=vdc.vram_changes;
+diff --git a/runtime/src/vdc.cpp b/runtime/src/vdc.cpp
+index 9af8db3..ece7d32 100644
+--- a/runtime/src/vdc.cpp
++++ b/runtime/src/vdc.cpp
+@@ -157,6 +157,6 @@ void Vdc::dma_tick() {
+ void Bus::enable_vdc() { vdc=Vdc{}; vdc.enabled=true; kind[255]=BankKind::io; }
+ void Bus::write_vdc(unsigned port, std::uint8_t value) {
+     if(!vdc.enabled) throw Fault("VDC profile is disabled");
+-    vdc.write(port,value);
++    vdc.write(port,value);quiet_until=0;
+ }
+ } // namespace pce
