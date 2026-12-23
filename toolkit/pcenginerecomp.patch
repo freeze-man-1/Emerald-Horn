@@ -1,5 +1,5 @@
 diff --git a/cmake/PCEConsumer.cmake b/cmake/PCEConsumer.cmake
-index 1eebce0..948095a 100644
+index 1eebce0..99c0b4f 100644
 --- a/cmake/PCEConsumer.cmake
 +++ b/cmake/PCEConsumer.cmake
 @@ -261,6 +261,12 @@ function(pce_add_consumer target)
@@ -7,8 +7,8 @@ index 1eebce0..948095a 100644
    pce_add_native_module(_module MODULE "${PCE_MODULE}" MANIFEST "${PCE_MANIFEST}")
    add_executable(${target} "${_PCE_CONSUMER_ROOT}/runtime/src/headless.cpp")
 +  if(ED_PORT_DIR)
-+    target_sources(${target} PRIVATE "${ED_PORT_DIR}/src/rules/battle.cpp" "${ED_PORT_DIR}/src/rules/turns.cpp"
-+      "${ED_PORT_DIR}/src/rules/paths.cpp" "${ED_PORT_DIR}/src/rules/actions.cpp" "${ED_PORT_DIR}/src/rules/ai.cpp" "${ED_PORT_DIR}/src/rules/party.cpp" "${ED_PORT_DIR}/src/rules/script.cpp" "${ED_PORT_DIR}/src/rules/text.cpp" "${ED_PORT_DIR}/src/rules/walking.cpp" "${ED_PORT_DIR}/src/rules/save_file.cpp" "${ED_PORT_DIR}/src/rules/map.cpp" "${ED_PORT_DIR}/src/rules/music.cpp" "${ED_PORT_DIR}/src/rules/stage_directions.cpp" "${ED_PORT_DIR}/src/rules/film.cpp" "${ED_PORT_DIR}/src/rules/letters.cpp" "${ED_PORT_DIR}/src/rules/windows.cpp" "${ED_PORT_DIR}/src/port/system_card.cpp")
++    file(GLOB ED_RULES CONFIGURE_DEPENDS "${ED_PORT_DIR}/src/rules/*.cpp")
++    target_sources(${target} PRIVATE ${ED_RULES} "${ED_PORT_DIR}/src/port/system_card.cpp")
 +    target_include_directories(${target} PRIVATE "${ED_PORT_DIR}/src")
 +    target_compile_definitions(${target} PRIVATE ED_PORT=1)
 +  endif()

@@ -375,3 +375,38 @@ The C++ in `src/rules/` has been compared with the original turn by turn. Where 
 - The disc's own start program is in its first data sector, loaded to $2800 and entered at $2b26. It compares the disc's label with the card's copy at 1f:1fb6, reads the program named in the second sector (at $3000) and jumps to it.
 - The game never asks the card for a Japanese letter. From the card it takes: small letters (bank 1), note, tempo and envelope tables and 11 of the 45 waves (bank 2), and the version.
 - Routines the toolkit lacks: ad_write e039, ad_play e03c, bm_format e048, 16 bit multiply e0c3, memory check e0de.
+
+## 14. The core loop (bank 68)
+- One pass: 40a1 waits for the frame, 40a4 buttons, 5446 runs the tasks, 6b:6053 removes the masks, 4ccf sorts the figures, 5c3c makes the sprite list.
+- Tasks in the ordinary game: 38, chain $2644, priority $266c, bank $26e0, pause $2706 ($ff stopped), resume $2694/$26b9. In films: 32, chain $2632, switcher 4190, rest 420e, wait 4158.
+- Frame interrupt 40da: colours, pads, clock $2635, scroll latched at 4157, counter $2241. Run+Select for 30 frames resets.
+- Held directions repeat after 20 passes, then every 10.
+- Bank calls: 4003+3n, return at 48b9, pile $2f29, depth $3c.
+- The time taken by 47be, 4582 and tile loading matters: it shifts step animation and the random numbers of a fight.
+
+## 15. Menus
+- 68:500a prints the string after the call; its codes are explained in src/port/menu_screen.hpp.
+- Per task: $29fe who asks, $2a24 the answer (bit 7 back, bit 6 edge of a list). $ec54+[$3251]: number of choices, then x,y pairs.
+- $3121: open windows, places at 6c:77c2. 68:4a64 cuts the people behind windows again; needed after every window.
+- $ebd4: item list, $3250 its length; 6a:6a26-6a2b rows, kinds, first, worn, last, owner.
+- 6a:62b1: the main menu's screens. 6a:67e7: where Status finds its numbers.
+
+## 16. The picture of a fight
+- Fighter task: order $2752 (0-7 step, 8/9 sparks, 10 defeated, 11 hit, 12 appear, 13 shake, 14 thrown back, $ff none), who $272c, look $2836. Looks: table 70:6ee2. Shades 70:701b, sparks 70:6fa6.
+- Effects running: $35e2. Table 70:7d53, five bytes each: action, size, pictures (2), frames. Holding button I shortens them. Flight: two dots a frame along the longer way, plus an arc.
+- Arrow task 70:7e8e, action points as a picture at $0d40, drawn to $0d00. Panel rows 6d:78c2, highlight colours 6d:782f.
+- Player's turn 6f:6447, path 6f:686a, Formation 6f:6d22, Orders 70:72aa.
+
+## 17. Slot machine and shooting gallery
+- Film programs 81 and 80, using the film core at its usual addresses.
+- Objects: list $2d5e, frame $2de2, look $2e22, x $2ea2, y $2f62, palette $2fe2; $2b more in program 80. Gold: $ffd1.
+- Slot machine: $2cf6 reels stopped, $2cfa prize, $2d0b reels standing.
+- Shooting: $2cdf state, $2cde swing, $2cdd power, $2ce2 shots left, $2d28 hits, $2d35 prize. Prizes: 30000, 10000, 3000 (5, 4, 3 alike), 500 (no miss), 200 (one miss).
+- A mistake in the original: the first kind's hit count isn't cleared before counting.
+
+## 18. What still runs as original code
+Seven typical scenes ran 250 million original instructions before this step and 1.6 million after it; most of those are the two-instruction wait for the next frame. The rest is rarely needed:
+- Loading an area (6b, 6d, 6e, 7e), setting up and leaving a fight, victory text.
+- Price rows and conversation flow of shops, inns and storage; the save list's calls to the backup memory.
+- Script commands 0f, 39, 4f, 68, 6a-6c, 81, habits 0c and 11.
+- Subtitle commands 0d, 15, 17, 18, the subtitles of films 28 and 2a, interrupts in the middle of the picture, the setup of the two mini games.

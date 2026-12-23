@@ -50,7 +50,7 @@
   },
   {
    "name": "Battle rules",
-   "about": "Finished. Whole battle turns now run as readable C++ and match the original.",
+   "about": "Finished, including what you see: walking, magic, hits and the orders.",
    "items": [
     [
      "done",
@@ -131,6 +131,11 @@
      "done",
      "Beams and projectiles",
      "Includes two mistakes in the original bow beam, kept by default."
+    ],
+    [
+     "done",
+     "The picture of a fight",
+     "Figures, sparks, spells, arrows, the pointer and your own turn. Setting up a fight and the victory text are not included."
     ]
    ]
   },
@@ -177,7 +182,7 @@
   },
   {
    "name": "World and story",
-   "about": "Scripts, dialogue, walking and encounters are done. Scenes, scrolling and minigames remain.",
+   "about": "Finished, apart from a few rare commands.",
    "items": [
     [
      "done",
@@ -207,23 +212,23 @@
     [
      "done",
      "Script commands that move people and draw",
-     "Walking, portraits, windows, fades, sounds, loading and people's habits. A handful of rare ones still use the original code."
+     "Walking, portraits, windows, fades, sounds and habits. About eight rare ones still use the original code."
     ],
     [
      "done",
      "Cutscene player",
-     "Runs all 23 films, with subtitles. Menus and effects that only one film uses still run the original code."
+     "Runs all 23 films, with subtitles and single-film effects. A few subtitle commands still run the original code."
     ],
     [
-     "part",
+     "done",
      "Slot machine and arena",
-     "The slot machine's odds are in C++: 49 of 256 plays win something. The shooting gallery still uses the original code."
+     "Both games in C++: reels, aiming, prizes and signs. The slot machine pays on 49 of 256 plays."
     ]
    ]
   },
   {
    "name": "Menus and saves",
-   "about": "Saves are done, and so are the rules behind the menus. Drawing them comes with the graphics work.",
+   "about": "The menus are done. Shop price lists and the save list still use the original code to draw.",
    "items": [
     [
      "done",
@@ -236,9 +241,14 @@
      "Moving between options, in every menu."
     ],
     [
-     "part",
+     "done",
      "Main menu screens",
-     "Letters, windows and frames are drawn in C++. What goes where in each menu is still the original's code."
+     "Equip, Items, Info, Status, Order and System, dot for dot in 495 pictures."
+    ],
+    [
+     "part",
+     "Shop, inn and storage screens",
+     "Prices and payments are C++. Drawing the price rows and the conversation flow are not."
     ]
    ]
   },
@@ -249,7 +259,7 @@
     [
      "part",
      "Graphics and sprites",
-     "The map is unpacked in C++, and the sides of the wide picture are drawn in C++. The middle is still the original's own drawing."
+     "Sprites, scrolling, map edges and loading pictures are C++. The graphics chip itself is still emulated."
     ],
     [
      "done",
@@ -270,6 +280,11 @@
      "done",
      "System Card",
      "No longer needed. Without one, some sound chip instruments are this port's own and sound a little different."
+    ],
+    [
+     "done",
+     "The game's core loop",
+     "Tasks, frame timing, buttons and sprites run in C++."
     ]
    ]
   },
@@ -398,19 +413,19 @@
  ],
  "next": [
   [
+   "Needs you",
+   "Play build 11 on Windows",
+   "A few hours of normal play would show whether the story works in order. Only separate scenes were tested here."
+  ],
+  [
    "Rewrite next",
-   "Menu and shop screens",
-   "The last big part that still decides things in original code."
+   "The last rare pieces",
+   "Shop price rows, the save list, setting up a fight, loading an area, and a few script commands."
   ],
   [
    "Rewrite next",
    "The console's picture",
-   "The middle of the screen is still made by emulating the graphics chip."
-  ],
-  [
-   "Needs you",
-   "Play build 10 on Windows",
-   "A few hours of normal play would show whether the story works in order. Only separate scenes were tested here."
+   "Drawing with the graphics card instead of emulating the graphics chip."
   ],
   [
    "Needs you",
@@ -419,6 +434,14 @@
   ]
  ],
  "proof": [
+  [
+   "99.4%",
+   "of the original instructions that ran in seven typical scenes are gone. Most of the rest is waiting for the next frame"
+  ],
+  [
+   "150,000",
+   "frames of fights drawn by both versions, no differences"
+  ],
   [
    "217,000",
    "frames of all 23 films, played by both versions, no differences"

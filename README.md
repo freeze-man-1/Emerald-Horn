@@ -38,6 +38,10 @@ time. No game data is included: you need your own disc image. A System Card is n
 | Script commands: people walking, figures, camera, fades | Matches the original |
 | Films: their script language, figures, fades, picture unpacking | Matches the original |
 | Music and sound effects | Matches the original driver |
+| Core loop: tasks, frame interrupt, sprites, buttons | Matches the original |
+| Main menu: equipment, items, status, order, settings | Matches the original |
+| The picture of a fight, the player's turn | Matches the original |
+| Messages in full, slot machine, shooting gallery | Matches the original |
 | System Card | Not needed: `src/port/system_card.cpp` |
 
 Small routines are run beside the original on 100,000 random cases each
@@ -97,8 +101,8 @@ own disc.
 Towns, shops, story scenes and enemies are programs in a small language stored on the
 disc. `ScriptMachine` (`src/rules/script.hpp`) runs it: a stack machine with calls, jumps,
 flags for the story, the area and the room, and about 130 game commands. The commands that
-ask or remember something are in C++. Those that draw, move people or make sound still use
-the original's code.
+ask or remember something are in `src/rules/`, those that draw, move people or make sound in
+`src/port/`. A handful of rare ones still use the original's code (`docs/battle-map.md`, 18).
 
     python tools/list_scripts.py ed_en_02.iso 16       # one area, readable
     python tools/list_text.py ed_en_02.iso             # all 3,868 different lines
@@ -133,7 +137,7 @@ The developers left a debug menu in the game (travel, items, walk through walls)
   None start when the leader's level / 4 is at least 7 above the area's rank.
 
 `tests/verify_walking.cpp` builds random maps and crowds and compares all of memory.
-Smooth scrolling is still the original's code.
+Scrolling is in `src/port/`, with the drawing of the map's edges.
 
 ## The save file
 
@@ -154,7 +158,8 @@ else is rebuilt from their record, equipment and boosts.
 `tools/make_save_editor.py` adds the names from your own disc.
 `tests/save-editor.test.js` checks it against saves packed by the original code.
 
-Drawing the menus is still the original's code; the rules behind them are C++.
+The menus themselves are in `src/port/menu_routines.hpp`, built from the pieces in
+`src/port/menu_screen.hpp`. Shops' price rows and the save list still use the original's code.
 
 ## Mistakes in the original
 
