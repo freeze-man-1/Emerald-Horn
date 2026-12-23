@@ -100,6 +100,33 @@ bool Scene::give_back_mask(int shape, int place) {
     return true;
 }
 
+// ---------------------------------------------------------------- packed pictures
+
+bool PictureReader::bit() {
+    if (!bits_left) { bits = byte(); bits_left = 8; }
+    const bool b = bits & 0x80; bits = std::uint8_t(bits << 1); --bits_left; return b;
+}
+int PictureReader::four_bits() {
+    half = !half;
+    if (half) { pair = byte(); return pair >> 4; }
+    return pair & 15;
+}
+std::uint8_t PictureReader::next(int memory) {
+    auto& r = recent[std::size_t(memory)]; std::uint8_t value;
+    if (!r.copying && bit()) value = byte();
+    else {
+        if (!r.copying) { r.from = byte(); r.copying = four_bits() + 2; }
+        value = r.bytes[r.from++]; --r.copying;
+    }
+    return r.bytes[r.end++] = value;
+}
+
+std::array<std::uint16_t, 8> read_colours(const std::function<std::uint8_t()>& byte) {
+    const int high = byte(); std::array<std::uint16_t, 8> colours;
+    for (int i = 0; i < 8; ++i) colours[std::size_t(i)] = std::uint16_t(byte() | (high << i & 0x80) << 1);
+    return colours;
+}
+
 // ---------------------------------------------------------------- figures
 
 std::optional<int> Scene::add_figure(int layer) {
@@ -193,7 +220,10 @@ bool Scene::outline(Figure& f, int number, int x, int y) {
     }
     std::vector<CoverPart> parts;
     if (masked) parts = book->cover_parts(number);
-    else if (auto own = book->own_outline(f)) parts = *own;
+    else if (const auto own = book->parts(f)) for (const auto& p : *own) {
+        constexpr std::uint8_t shapes[8] = {0, 1, 2, 3, 4, 5, 4, 5};      // by height and width of the sprite
+        parts.push_back({std::int8_t(p.dx), std::int8_t(p.dy), shapes[(p.look >> 3 & 6) | (p.look & 1)]});
+    }
     if (parts.empty()) return true;
     f.cover_x = x; f.cover_y = y;
     int free = 0; CoverPiece* before = nullptr;
@@ -251,6 +281,52 @@ void Scene::look_behind(Figure& f, Backdrop& backdrop) {
     f.covered = whole & 0x80;
 }
 
+bool Scene::drop_masks() {
+    for (auto& p : pieces) if (!(p.next & 0x80) && !(p.mask.high & 0x80) && !give_back_mask(p.shape, p.mask << 5 & 0xFFFF)) return false;
+    return true;
+}
+bool Scene::renew_masks() {
+    for (auto& p : pieces) if (!(p.next & 0x80) && !(p.mask.high & 0x80)) {
+        const auto place = take_mask(p.shape);
+        if (!place) return false;
+        p.mask = *place >> 5;
+    }
+    return true;
+}
+
+std::vector<FigurePiece> Scene::sprites(bool masks_in_front) const {
+    std::vector<FigurePiece> shown;
+    const auto full = [&] { return int(shown.size()) >= most_figure_pieces; };
+    // Left out if nothing of it is on the screen. Sizes are in blocks of 16.
+    const auto add = [&](int x, int y, int width, int height, int tiles, int look) {
+        x = (x + 0x20) & 0xFFFF; y = (y + 0x40) & 0xFFFF;
+        if (y < 0x41 - 16 * height || y >= 0x130 || x < 0x21 - 16 * width || x >= 0x120) return;
+        shown.push_back({std::uint16_t(y), std::uint16_t(x), std::uint16_t(tiles), std::uint16_t(look)});
+    };
+    for (int at = next_figure[most_figures], guard = 0; at < most_figures && guard < most_figures && !full(); at = next_figure[at], ++guard) {
+        const auto& f = figures[at];
+        if (f.flags & (figure_flag::absent | figure_flag::hidden)) continue;
+        if (f.flags & figure_flag::among_scenery && !(f.first_piece & 0x80)) {
+            if (f.covered & 0x80) continue;
+            if (f.flags & figure_flag::masked) for (int i = f.first_piece, n = 0; i < int(pieces.size()) && n < int(pieces.size()) && !full(); i = pieces[i].next, ++n) {
+                const auto& p = pieces[i]; const auto& shape = piece_shapes[std::min<int>(p.shape, 6)];
+                const int size = (shape.width - 1) << 8 | (shape.height == 4 ? 3 : shape.height - 1) << 12;
+                if (!(p.empty & 0x40)) add(f.cover_x + p.dx, f.cover_y + p.dy, shape.width, shape.height, p.mask, size | (masks_in_front ? 0x80 : 0));
+            }
+            if (full()) break;
+        }
+        const auto parts = book->parts(f);
+        if (!parts) continue;
+        for (const auto& p : *parts) {
+            const int height = (p.look >> 4 & 3) + 1, colours = ((f.flags & 0x80) | sets[f.set & 15].palette) + p.colours;
+            add(f.x + p.dx, f.y + p.dy, p.look & 1 ? 2 : 1, height, sets[f.set & 15].tiles + p.tiles * 2,
+                ((colours | (f.flags & 0x40 ? 15 : 0)) & 0xFF) | (p.look & 0xB9) << 8);
+            if (full()) break;
+        }
+    }
+    return shown;
+}
+
 bool Scene::cover(const Task& t, int way, Backdrop& backdrop) {
     if (t.figure >= most_figures) return false;
     const auto number = book->cover(std::uint8_t(t.cover + way));
@@ -283,6 +359,11 @@ void show(Scene& s, Task& t, int pose) {
 
 // A pose: bits 2-4 are the way, bits 0-1 the foot.
 void Scene::turn(Task& t, int way) { show(*this, t, (t.pose & 0xE3) | (way & 7) << 2); }
+void Scene::face(int task, int way) {
+    if (task == party[0]) facing = std::uint8_t(way);
+    auto& t = tasks[task];
+    t.patience = std::uint8_t(way << 5 | (t.patience & 31)); turn_politely(t, way);
+}
 void Scene::stand(Task& t) { show(*this, t, t.pose & 0xFC); }
 
 void Scene::animate(Task& t, int pixels) {
@@ -317,15 +398,13 @@ std::optional<int> Scene::person(int who, int self) const {
     return task < most_tasks ? std::optional(task) : std::nullopt;
 }
 
-namespace {
-bool dress(Scene& s, Task& t) {
-    const auto figure = s.add_figure(s.newcomer.layer);
+bool Scene::dress(Task& t) {
+    const auto figure = add_figure(newcomer.layer);
     if (!figure) return false;
     t.figure = std::uint8_t(*figure);
-    auto& f = s.figures[*figure];
-    f.picture = 0; f.flags = 0x8F; f.set = s.newest_set;
+    auto& f = figures[*figure];
+    f.picture = 0; f.flags = 0x8F; f.set = newest_set;
     return true;
-}
 }
 
 bool Scene::enter(int who, Entry walking) {
@@ -336,7 +415,7 @@ bool Scene::enter(int who, Entry walking) {
     place(t);
     t.width = n.size >> 4; t.height = n.size & 15; t.cover = n.cover; t.look = n.look; t.stride = n.stride;
     t.patience = std::uint8_t(n.facing << 5 | n.patience); t.habit = n.habit; t.speed = n.speed; t.timer = 0; t.way = 0;
-    if (!dress(*this, t)) return false;
+    if (!dress(t)) return false;
     put_on_screen(t);
     figures[t.figure].flags &= std::uint8_t(~figure_flag::absent);
     cast[who] = std::uint8_t(*task); t.note = std::uint8_t(who); t.home_y = 0xFF;
@@ -378,7 +457,7 @@ std::optional<int> Scene::join_party(Entry walking) {
     t.habit = steps_behind[place_in_line];
     place(t);
     t.width = n.size >> 4; t.height = n.size & 15; t.cover = n.cover; t.look = n.look; t.stride = 12; t.pose = 0;
-    if (!dress(*this, t)) return std::nullopt;
+    if (!dress(t)) return std::nullopt;
     auto& f = figures[t.figure];
     if (t.cover == 20) f.flags &= std::uint8_t(~figure_flag::masked);
     put_on_screen(t);
@@ -459,7 +538,10 @@ bool ColourFade::advance() {
 // ---------------------------------------------------------------- people on their own
 
 namespace {
-enum Habit : std::uint8_t { stands = 0, strolls = 1, watches_leader = 2, strolls_slowly = 4, statue = 0x15 };      // Task::habit, lower six bits
+enum Habit : std::uint8_t {                                      // Task::habit, lower six bits
+    stands = 0, strolls = 1, watches_leader = 2, strolls_slowly = 4, follows = 5, approaches = 6, pesters = 7, stops_to_talk = 8,
+    guard_hunting = 9, guard_on_patrol = 10, guard_searching = 11, runs_away = 13, wanders = 0x12, comes_and_goes = 0x13, strolls_on = 0x14, statue = 0x15,
+};
 constexpr std::uint8_t out_of_sight = 0x40;                      // comes on when the place is off the screen
 }
 
@@ -473,6 +555,7 @@ int Passerby::towards_leader() const {
 }
 
 bool Passerby::free(int way) const {
+    asked = way & 7;
     const auto [x, y] = s.tile_of(me); const auto go = ways[way & 7];
     const auto on_screen = [](int at) { return at >= -0x80 && at < 0x80; };
     for (int row = 0; row < me.height; ++row) for (int column = 0; column < me.width; ++column) {
@@ -488,10 +571,16 @@ void Passerby::ahead(int turned, int ways) { me.way = std::uint8_t(((me.pose >> 
 std::optional<bool> Passerby::other_way() {
     constexpr int turns[4] = {2, -2, 1, -1};
     switch (manner >> 1) {                                       // of whoever acted last, not always me
-    case strolls: case strolls_slowly: case 0x08: case 0x0A: case 0x14: ahead(turns[random.byte() & 1], 6); return true;
-    case 0x05: case 0x06: case 0x07: case 0x09: case 0x12: ahead(turns[random.byte() & 3], 7); return true;
-    case 0x13: ahead(4, 6); return true;
-    case 0x0D: return std::nullopt;
+    case runs_away:
+        if (me.timer & 0x80) {
+            const int away = towards_leader() ^ 4;
+            for (const int turned : {0, 1, -1, 2, -2}) if (free(away + turned)) { me.way = std::uint8_t((away + turned) & 7); return true; }
+            return false;
+        }
+        [[fallthrough]];
+    case follows: case approaches: case pesters: case guard_hunting: case wanders: ahead(turns[random_of(3)], 7); return true;
+    case strolls: case strolls_slowly: case stops_to_talk: case guard_on_patrol: case strolls_on: ahead(turns[random_of(1)], 6); return true;
+    case comes_and_goes: ahead(4, 6); return true;
     }
     return manner >> 1 <= statue ? std::optional(false) : std::nullopt;
 }
@@ -510,31 +599,138 @@ void Passerby::come_on() {
     s.figures[me.figure].flags &= std::uint8_t(~figure_flag::absent);
 }
 
-bool Passerby::act() {
+// How far the leader is. More than 255 counts as 255.
+Passerby::Gap Passerby::gap(int goal_x, int goal_y) const {
+    const auto within_reach = [](int distance) -> std::optional<std::uint8_t> {
+        const int high = distance >> 8 & 0xFF;
+        return high == 0 ? std::uint8_t(distance) : high == 0xFF ? std::uint8_t(-distance) : std::optional<std::uint8_t>(); };
+    const auto down = within_reach(goal_y - me.y), across = within_reach(goal_x - me.x);
+    const int y = down.value_or(0xFF);
+    if (!across || *across + y > 0xFF) return {across.value_or(0xFF), std::uint8_t(y), 0xFF, false};
+    return {*across, std::uint8_t(y), std::uint8_t(*across + y), *across + y < 3 && y < 2};
+}
+
+bool Passerby::sees_leader() const {
+    if (std::uint8_t(me.x - s.camera.x) >= 22 || std::uint8_t(me.y - s.camera.y) >= 20) return false;
+    const int dx = std::int8_t(s.leader_x - me.x), dy = std::int8_t(s.leader_y - me.y);
+    const int across = std::uint8_t(std::abs(dx)), down = std::uint8_t(std::abs(dy)); const bool steep = down >= across;
+    const int main_way = steep ? (dy < 0 ? 6 : 2) : (dx < 0 ? 4 : 0);
+    if (((me.pose >> 2) ^ main_way) & 6) return false;
+    // Along a straight line, tile by tile.
+    int x = me.x, y = me.y, part = std::max(across, down) / 2; const int most = std::max(across, down), least = std::min(across, down);
+    int& on = steep ? y : x; int& aside = steep ? x : y; const int goal = steep ? s.leader_y : s.leader_x;
+    const int side = std::uint8_t(steep ? s.leader_x : s.leader_y) >= std::uint8_t(aside) ? 1 : -1, step = main_way & 4 ? -1 : 1;
+    for (int guard = 0; guard < 256; ++guard) {
+        if (ground.solid(x, y)) return false;
+        part = (part + least) & 0xFF;
+        if (part >= most) { part -= most; aside += side; }
+        on += step;
+        if (std::uint8_t(on) == std::uint8_t(goal)) return true;
+    }
+    return false;
+}
+
+// Goes where the leader has been, a step further back after every one that was in the way.
+bool Passerby::follow_trail(const Trail& trail) {
+    if (me.timer >= 16) me.timer = 0;
+    for (;; --me.timer) {
+        const auto step = follow(trail, me.timer, me.x, me.y, 0);
+        if (step.way) { me.way = std::uint8_t(*step.way); if (!free(me.way)) ++me.timer; return true; }
+        if (!me.timer) return false;
+    }
+}
+
+Acted Passerby::act(const Trail& trail, int goal_x, int goal_y) {
     if (const int patience = me.patience & 15) {
         const int so_far = me.patience_so_far + patience;
         me.patience_so_far = std::uint8_t(so_far);
-        if (me.patience_so_far < 16) return true;
+        if (me.patience_so_far < 16) return Acted::yes;
         me.patience_so_far -= 16;
     }
-    if (me.habit & out_of_sight) { come_on(); return true; }
+    if (me.habit & out_of_sight) { come_on(); return Acted::yes; }
     const int habit = me.habit & 0x3F;
-    if (habit > statue) return false;
+    if (habit > statue) return Acted::unknown;
     manner = std::uint8_t(habit * 2);
+    const auto leader = gap(goal_x, goal_y);
+    const auto caught = [&] { me.way = 8; return Acted::yes; };  // as if the leader had spoken to them
     switch (habit) {
     case stands: case 0x03: case 0x0E: case 0x0F: case 0x10:     // back to where they looked at first
         if (me.habit != statue) s.turn(me, me.patience >> 5);
-        return true;
-    case watches_leader: s.turn(me, towards_leader()); return true;
-    case statue: return true;
+        return Acted::yes;
+    case watches_leader: s.turn(me, towards_leader()); return Acted::yes;
+    case statue: return Acted::yes;
     case strolls: case strolls_slowly:                           // rest, walk on, turn, walk on ...
         --me.timer;
-        if (!me.timer || me.timer >= 0xC0) { me.timer = std::uint8_t((random.byte() & 31) | 0xA0); ahead(0, 6); }
+        if (!me.timer || me.timer >= 0xC0) { me.timer = std::uint8_t(random_of(31) | 0xA0); ahead(0, 6); }
         else if (me.timer < 20) ahead(0, 6);
-        else if (me.timer < 0x80) { me.timer = std::uint8_t((random.byte() & 15) + 4); other_way(); }
-        return true;
+        else if (me.timer < 0x80) { me.timer = std::uint8_t(random_of(15) + 4); if (!other_way()) return Acted::unknown; }
+        return Acted::yes;
+    case follows:
+        if (leader.touching) return caught();
+        follow_trail(trail); return Acted::yes;
+    case approaches:
+        if (leader.touching) return caught();
+        if (--me.timer & 0x80) { me.timer = std::uint8_t(random_of(15) + 16); ahead(0, 7); }
+        return Acted::yes;
+    case pesters: case wanders:                                  // some steps towards the leader, or somewhere else if far away
+        if (leader.touching) return caught();
+        if (!(--me.timer & 0x80)) { ahead(0, 7); return Acted::yes; }
+        {
+            const int turned = leader.both >= 6 ? random_of(3) - 1 : 0; int steps = 2;
+            if (turned) ahead(turned, 7); else me.way = std::uint8_t(towards_leader());
+            if (leader.both >= 6) { steps = random_of(7) + 2; if (me.way & 1) steps *= 2; }
+            me.timer = std::uint8_t(steps * 2);
+        }
+        return Acted::yes;
+    case stops_to_talk:
+        if (leader.touching) return caught();
+        [[fallthrough]];
+    case strolls_on:
+        if (random_of(31)) ahead(0, 6); else if (!other_way()) return Acted::unknown;
+        return Acted::yes;
+    case comes_and_goes:
+        if (leader.touching) return caught();
+        if (leader.both < 6) { me.habit = 0x80 | follows; me.speed = s.walk_speed; }
+        else if (random_of(63)) ahead(0, 6);
+        else if (!other_way()) return Acted::unknown;
+        return Acted::yes;
+    case runs_away: {
+        const auto close = [&](int least) { return std::max(std::uint8_t(std::abs(std::int8_t(s.leader_x - me.x))), std::uint8_t(std::abs(std::int8_t(s.leader_y - me.y)))) < least; };
+        const auto run = [&] { me.way = std::uint8_t(towards_leader() ^ 4); }; const auto calm = [&] { me.timer = 0x41; return other_way() ? Acted::yes : Acted::unknown; };
+        if (me.timer & 0x80) {
+            if (!close(6)) return calm();
+            if (--me.timer & 0x80) { ahead(0, 7); return Acted::yes; }
+            run(); me.timer = std::uint8_t(random_of(7) + 0x90);
+        } else if (close(4)) { run(); me.timer = std::uint8_t(random_of(7) + 0x90); }
+        else if (!--me.timer) return calm();
+        else if (!(me.timer & 15)) ahead(0, 6);
+        return Acted::yes;
     }
-    return false;                                                // followers, guards and others only a few places have
+    // --- guards: one who has seen you comes after you, and gives up when you are far away.
+    case guard_hunting:
+        if (leader.touching) return caught();
+        if (leader.both >= 20) {
+            if (!me.timer) { me.habit = 0x80 | guard_on_patrol; me.speed = s.walk_speed / 2; return Acted::yes; }
+            --me.timer;
+        }
+        follow_trail(trail); return Acted::yes;
+    case guard_on_patrol: case guard_searching: {
+        if (leader.touching) return caught();
+        const auto seen = [&] { me.habit = 0x80 | guard_hunting; me.speed = s.walk_speed; me.timer = 32; return Acted::saw_the_leader; };
+        if (habit == guard_on_patrol) {
+            if (sees_leader()) return seen();
+            if (--me.timer & 0x80) { me.timer = std::uint8_t((random_of(7) + 4) * 8); if (!other_way()) return Acted::unknown; }
+            else if (!(me.timer & 7)) ahead(0, 6);
+            return Acted::yes;
+        }
+        if (!(--me.timer & 0x80) || !(me.timer & 1)) return Acted::yes;
+        me.timer = std::uint8_t((random_of(8) + 12) * 2);
+        int way = random_of(7); if (way & 1) way = 6;            // looks around
+        s.face(s.now, way);
+        return sees_leader() ? seen() : Acted::yes;
+    }
+    }
+    return Acted::unknown;                                       // two whose own script decides
 }
 
 // Someone about to walk about: how they start.

@@ -7,6 +7,7 @@
 #include "walking.hpp"
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <utility>
@@ -25,7 +26,8 @@ struct Halves {
 
 inline constexpr std::uint8_t no_one = 0xFF, waiting = 0xFF;             // Task::figure and Task::way
 namespace way_order {                                                    // Task::way, besides the way itself
-inline constexpr std::uint8_t scripted = 0x40, react = 0x38;             // go even through walls; bumped into, spoken to
+inline constexpr std::uint8_t scripted = 0x40;                           // even through walls
+inline constexpr std::uint8_t spoken_to = 0x08, touched = 0x10, pushed = 0x20, react = 0x38;
 }
 
 // ---------------------------------------------------------------- tasks
@@ -69,6 +71,26 @@ struct ColourFade {                                                            /
 };
 std::uint16_t faded(std::uint16_t colour, std::span<const std::uint8_t> row);      // `row`: what each of 8 strengths becomes
 
+// ---------------------------------------------------------------- packed pictures
+
+// Tiles, shapes and portraits are stored as single bytes and as copies of what
+// was within the last 256 bytes. High and low halves of the tiles may use a
+// memory of their own.
+class PictureReader {
+public:
+    explicit PictureReader(std::function<std::uint8_t()> byte) : byte(std::move(byte)) {}
+    std::uint8_t next(int memory = 0);
+private:
+    struct Recent { std::array<std::uint8_t, 256> bytes{}; std::uint8_t end = 0xEF, from = 0; int copying = 0; };
+    std::function<std::uint8_t()> byte;
+    std::array<Recent, 2> recent;
+    std::uint8_t bits = 0, pair = 0; int bits_left = 0; bool half = false;
+    bool bit();
+    int four_bits();
+};
+// Eight colours: the highest bits of all of them, then the rest of each.
+std::array<std::uint16_t, 8> read_colours(const std::function<std::uint8_t()>& byte);
+
 // ---------------------------------------------------------------- figures
 
 namespace figure_flag { inline constexpr std::uint8_t absent = 0x01, scrolls = 0x02, masked = 0x04, among_scenery = 0x08, hidden = 0x10; }
@@ -94,6 +116,11 @@ struct CoverPiece {
     Halves mask;                                                         // where its graphics are, in units of 32
 };
 struct CoverPart { std::int8_t dx, dy; std::uint8_t shape; };            // as listed in the game's data
+
+// The console shows 64 sprites. Places are counted from 32 and 64 pixels beyond the corner.
+struct FigurePiece { std::uint16_t y = 0, x = 0, tiles = 0, look = 0; };
+struct PicturePart { int dx, dy; std::uint8_t tiles, colours, look; };   // look: size and mirroring, as the console wants it
+inline constexpr int most_figure_pieces = 64;
 inline constexpr std::uint8_t last_piece = 0x7F;
 struct PieceShape { int width, height; bool lower_half; };               // in blocks; lower_half: the first eight lines stay free
 inline constexpr PieceShape piece_shapes[7] = {{1, 1, false}, {2, 1, false}, {1, 2, false}, {2, 2, false}, {1, 4, false}, {2, 4, false}, {1, 2, true}};
@@ -129,7 +156,7 @@ public:
     virtual std::uint8_t picture(std::uint8_t pose) const = 0;           // bit 7: leave it as it is
     virtual std::uint8_t cover(std::uint8_t number) const = 0;           // bit 7: none
     virtual std::vector<CoverPart> cover_parts(int cover) const = 0;
-    virtual std::optional<std::vector<CoverPart>> own_outline(const Figure&) const = 0;      // of the picture it shows. None: no such picture
+    virtual std::optional<std::vector<PicturePart>> parts(const Figure&) const = 0;          // of the picture it shows. None: no such picture
 };
 
 // The background as people see it. A tile's height says how far the thing on it
@@ -157,7 +184,7 @@ public:
     std::array<CoverPiece, 96> pieces;
     std::array<std::uint8_t, 48> old_masks{};                            // no longer needed, but still on the screen
     std::array<MaskSheet, 16> sheets; int mask_blocks = 0;
-    Shelf tiles, figure_palettes;
+    Shelf tiles, figure_palettes, scenery_palettes;
     Camera camera;
     std::array<std::uint8_t, 48> cast{};                                 // the script's people -> their tasks
     std::array<std::uint8_t, 5> party{};                                 // the leader first
@@ -181,11 +208,14 @@ public:
     bool remove_figure(int);                                             // false: only the original can
     void sort_figures();
     void shift_figures(int dx, int dy);
+    std::vector<FigurePiece> sprites(bool masks_in_front) const;               // everybody who can be seen, front to back
     bool drop_pieces(int first);
     bool drop_set(int);                                                  // one user less; the last one takes it along
 
     // People
     void turn(Task&, int way);
+    void turn_politely(Task& t, int way) { if (t.habit != 0x15) turn(t, way); }        // statues stay as they are
+    void face(int task, int way);                                        // for good: they will look there again
     void stand(Task&);
     void animate(Task&, int pixels);
     void step_ahead(Task&) const;                                        // the place it is walking to
@@ -193,6 +223,7 @@ public:
     void put_on_screen(const Task&);
     void place(Task&) const;                                             // where the script wants the newcomer
     std::pair<int, int> tile_of(const Task&) const;                      // from the figure, counted from the camera
+    bool dress(Task&);                                                   // gives them a figure
     bool enter(int who, Entry walking);
     bool leave(int who);
     std::optional<int> join_party(Entry walking);
@@ -210,6 +241,8 @@ public:
     bool outline(Figure&, int number, int x, int y);
     void look_behind(Figure&, Backdrop&);
     bool forget_old_masks();
+    bool drop_masks();                                                   // all of them, while the figures are packed away
+    bool renew_masks();
 
     // The camera. Each returns whether another row or column of map comes into view.
     bool scroll_right(int pixels), scroll_left(int pixels), scroll_down(int pixels), scroll_up(int pixels);
@@ -218,19 +251,32 @@ public:
 
 // ---------------------------------------------------------------- people on their own
 
-// Somebody nobody is moving: they stand, stroll or come along.
+// The ground wherever it has been unpacked, not only near the screen.
+class Land : public Ground {
+public:
+    virtual bool solid(int x, int y) const = 0;                          // places on the map
+};
+
+// Somebody nobody is moving: they stand, stroll, come along or keep watch.
+enum class Acted { yes, saw_the_leader, unknown };                       // unknown: left to the original
 class Passerby {
 public:
-    Passerby(Scene& stage, Task& me, const Ground& ground, Random& random, std::uint8_t& manner) : s(stage), me(me), ground(ground), random(random), manner(manner) {}
+    Passerby(Scene& stage, Task& me, const Land& ground, Random& random, std::uint8_t& manner) : s(stage), me(me), ground(ground), random(random), manner(manner) {}
     void arrive();
-    bool act();                                                          // might choose a way to go. False: left to the original
+    Acted act(const Trail&, int goal_x, int goal_y);                     // might choose a way to go. The goal is where the leader is walking to
     std::optional<bool> other_way();                                     // after meeting an obstacle. None: left to the original
     bool free(int way) const;                                            // room for all of me one tile on?
+    mutable int asked = -1;                                              // the last way that was tried
     int towards_leader() const;
+    bool sees_leader() const;                                            // looks that way, and nothing is in between
 private:
-    Scene& s; Task& me; const Ground& ground; Random& random; std::uint8_t& manner;
+    Scene& s; Task& me; const Land& ground; Random& random; std::uint8_t& manner;
     void ahead(int turned, int ways);
     void come_on();
+    struct Gap { std::uint8_t across, down, both; bool touching; };
+    Gap gap(int goal_x, int goal_y) const;
+    bool follow_trail(const Trail&);
+    int random_of(int bits) { return random.byte() & bits; }
 };
 
 // How far from here to there, for "walk until". Nothing if it is behind.

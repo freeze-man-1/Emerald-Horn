@@ -21,6 +21,21 @@ namespace {
 constexpr std::uint32_t low = 0x68u << 13, high = 0x88u << 13, ram_end = 0xF9u << 13;
 struct Memory { std::vector<std::uint8_t> area, ram; std::array<std::uint16_t, 32768> vram; };
 
+// No disc and no sound here: those calls of the card return at once. What they
+// were asked for is noted, to be compared.
+struct Calls { std::string all; };
+bool stand_in(pce::Bus& bus, pce::Cpu& s, Calls* calls = nullptr) {
+    auto* ram = bus.bytes->data();
+    if (s.pc == 0x419B && s.mpr[2] == 0x68) { ++ram[work(0x2241)]; return false; }                                                // waiting for the next picture
+    if (s.pc < 0x3B00 || s.pc >= 0x3B30 || s.mpr[1] != 0xF8) return false;
+    const auto stack = [&](int i) { return ram[work(std::uint32_t(0x2100 | std::uint8_t(s.sp + i)))]; };
+    const int back = stack(1) | stack(2) << 8; const bool card = s.pc == 0x3B1E; const int call = card ? bus.read(s, std::uint16_t(back + 2)) : 0;
+    if (card && (call >= 0xBA || call == 0x36)) return false;                                                                      // arithmetic runs for real
+    if (calls) { char text[80]; if (s.pc != 0x3B0C && s.pc != 0x3B24) for (std::uint32_t i = 0; i < 8; ++i) ram[work(0x20F8 + i)] = 0; std::snprintf(text, sizeof text, "%04X.%02X a%02X x%02X %02X%02X%02X%02X%02X%02X%02X%02X ", s.pc, call, s.pc == 0x3B0C ? 0 : s.a, s.pc == 0x3B18 ? s.x : 0, ram[work(0x20F8)], ram[work(0x20F9)], ram[work(0x20FA)], ram[work(0x20FB)], ram[work(0x20FC)], ram[work(0x20FD)], ram[work(0x20FE)], ram[work(0x20FF)]); calls->all += text; }
+    s.a = 0; s.p &= std::uint8_t(~pce::C); s.sp = std::uint8_t(s.sp + 2); s.pc = std::uint16_t(back + (card ? 4 : 1));
+    return true;
+}
+
 struct Test {
     std::unique_ptr<pce::Bus> bus = std::make_unique<pce::Bus>(); std::uint8_t* ram = bus->bytes->data(); std::mt19937 g;
     std::vector<std::vector<std::uint8_t>> scenes; const std::vector<std::uint8_t>* scene = nullptr;
@@ -64,8 +79,8 @@ struct Test {
             const int tx = cx + ((x + w(0x2025)) >> 3), ty = cy + ((y + w(0x2026)) >> 3);
             w(0x2752 + t) = std::uint8_t(tx); w(0x2778 + t) = std::uint8_t(tx >> 8); w(0x279E + t) = std::uint8_t(ty); w(0x27C4 + t) = std::uint8_t(ty >> 8);
             w(0x27EA + t) = std::uint8_t(1 + below(3)); w(0x2810 + t) = std::uint8_t(1 + below(2));
-            constexpr std::uint8_t habits[] = {0x80, 3, 0x15, 0xC0, 0x84, 0, 0x55, 0x82, 0x43, 0xC2, 1, 0x84, 0x84, 0x89, 0x8A, 0x4A, 0x8F, 0xCF};
-            w(0x28CE + t) = habits[below(18)]; w(0x28F4 + t) = std::uint8_t(one_in(3) ? below(8) : one_in(3) ? 0x40 | below(8) : one_in(6) ? 8 << below(3) : 0xFF);
+            constexpr std::uint8_t habits[] = {5, 0x86, 7, 0x88, 0x89, 0x8A, 0x8B, 0x8D, 0x8E, 0x92, 0x93, 0x94, 0x90, 0x91, 0x8C, 0x85, 0x87, 0x82, 0x84, 1, 0x80, 3, 0x15, 0xC0, 0x84, 0, 0x55, 0x82, 0x43, 0xC2, 1, 0x84, 0x84, 0x89, 0x8A, 0x4A, 0x8F, 0xCF};
+            w(0x28CE + t) = habits[below(38)]; w(0x28F4 + t) = std::uint8_t(one_in(3) ? below(8) : one_in(3) ? 0x40 | below(8) : one_in(6) ? 8 << below(3) : 0xFF);
             w(0x2940 + t) = std::uint8_t(one_in(3) ? g() : 0x10 << below(4)); w(0x2966 + t) = std::uint8_t(below(16)); w(0x291A + t) = std::uint8_t(1 + below(8)); w(0x2A4A + t) = std::uint8_t(below(12)); w(0x28A8 + t) = std::uint8_t(one_in(4) ? 2 + 2 * below(3) : 12);
             w(0x2A70 + t) = std::uint8_t(below(32)); w(0x2882 + t) = std::uint8_t(0x20 * below(6)); w(0x2A96 + t) = std::uint8_t(g() & (one_in(2) ? 0xFF : 0xF0)); w(0x2B2E + t) = std::uint8_t(below(16)); w(0x2ABC + t) = std::uint8_t(one_in(3) ? 0 : one_in(3) ? 1 + below(24) : g());
             w(0x2836 + t) = std::uint8_t(one_in(2) ? cx + below(50) - 9 : below(250)); w(0x2B08 + t) = std::uint8_t(one_in(2) ? cy + below(50) - 9 : below(250));
@@ -86,6 +101,16 @@ struct Test {
         for (int i = 0; i < 16; ++i) { e(0xE318 + i) = std::uint8_t(cx + int(below(32))); e(0xE328 + i) = std::uint8_t(cy + int(below(30))); }
         w(0x2FF4) = std::uint8_t(below(16)); w(0x322D) = std::uint8_t(0x10 << below(3)); w(0x322E) = std::uint8_t(0x20 << below(2));
     }
+    // Tiles that the disc would have brought into the sound chip's memory: some of another area.
+    void fill_chip() {
+        const std::span<const std::uint8_t> other{scenes[scenes.size() > 4 ? 4 : 0]}; auto& chip = bus->adpcm.ram; std::array<int, 257> place{}; int free = 0x400;
+        const auto set = [&](int at, int v) { chip[std::size_t(at)] = std::uint8_t(v); chip[std::size_t(at + 1)] = std::uint8_t(v >> 8); };
+        for (int i = 0; i < 257; ++i) place[std::size_t(i)] = i * 4;
+        const auto put = [&](int number, int like) { if (free > 0xC000) return; place[std::size_t(number)] = free; const auto from = directions::contents(other, like); for (std::uint32_t i = 0; i < 0x2000; ++i) chip[std::size_t(free + 2) + i] = other[from + i]; free += 0x2002; };
+        if (w(0x2FDE)) put(w(0x2FDD), 0x7B);
+        for (int i = 0; i < 16; ++i) if (!(w(0x2BD8 + i) & 0x80) && w(0x2B88 + i) && place[w(0x2B98 + i)] < 0x400) put(w(0x2B98 + i), i % 2 ? 0x73 : 0x7B);
+        for (int i = 0; i < 256; ++i) set(place[std::size_t(i)], place[std::size_t(i + 1)] - place[std::size_t(i)]);
+    }
     std::uint8_t& operand(int i) { const int at = word(0x2093) + i; return ram[(std::uint32_t(0x73 + (at >> 13 & 1)) << 13) | std::uint32_t(at & 0x1FFF)]; }
     int people(bool leader = false) {                            // whose turn; the leader is somebody from the crowd in some scenes
         int who = walkers.empty() ? 0 : walkers[below(unsigned(walkers.size()))];
@@ -102,12 +127,15 @@ bool scratch(std::uint32_t at) {
         const auto span = [&](int bank, int from, int to) { for (int a = from; a <= to; ++a) s.insert(in_code(std::uint32_t(bank), std::uint32_t(a))); };
         const auto all = [&](int from, int to) { for (int a = from; a <= to; ++a) s.insert(work(std::uint32_t(a))); };
         all(0x2000, 0x2024); all(0x202A, 0x202B); all(0x202E, 0x203E); all(0x204A, 0x2053); all(0x205E, 0x2067); all(0x206F, 0x2070); all(0x2089, 0x208B); all(0x2095, 0x2096); all(0x209B, 0x209E); all(0x20A2, 0x20A3); all(0x20EC, 0x20FF); all(0x2100, 0x21FF);
-        all(0x2BE9, 0x2BEB); all(0x2E61, 0x2E63); all(0x2EA5, 0x2F4B); all(0x2F27, 0x2F2F); all(0x2FED, 0x2FED); all(0x3D26, 0x3D26); all(0x22BB, 0x22BB); all(0x2B81, 0x2B81);
-        for (int a = 0xE000; a < 0xE100; ++a) s.insert(stats(std::uint32_t(a)));                                                         // the unpacker's window
+        all(0x2BE9, 0x2BEB); all(0x2E61, 0x2E63); all(0x2EA5, 0x2F4B); all(0x3490, 0x358F); all(0x2F27, 0x2F2F); all(0x2FED, 0x2FED); all(0x3D26, 0x3D26); all(0x22BB, 0x22BB); all(0x2B81, 0x2B81);
+        all(0x2040, 0x2040); all(0x2043, 0x2044); all(0x20F7, 0x20F7);
+        for (int a : {0x48C8, 0x48DF, 0x48E5, 0x46EE, 0x46EF, 0x47A0, 0x47C7, 0x47EF, 0x4798, 0x4A07, 0x4A0D, 0x4A11, 0x4A16, 0x530C, 0x5317, 0x5321, 0x5327, 0x532E, 0x5628, 0x565D, 0x5666, 0x5D4C, 0x5D54, 0x5D58, 0x5D73, 0x5D7B, 0x5D7F, 0x5D8D, 0x5D8F, 0x5DB0, 0x5DB7}) span(0x68, a, a);
+        for (int a : {0x657C, 0x657F, 0x6583, 0x659F, 0x65A2, 0x65A6, 0x65B4, 0x65B6, 0x65CC}) span(0x6B, a, a);
+        for (int a = 0xE000; a < 0xE200; ++a) s.insert(stats(std::uint32_t(a)));                                                         // the unpacker's window
         span(0x68, 0x48B7, 0x48B8); span(0x68, 0x4E25, 0x4E25); span(0x68, 0x57CE, 0x57CF); span(0x68, 0x57E6, 0x57E7); span(0x68, 0x59C8, 0x59C8); span(0x68, 0x59E1, 0x59E1); span(0x68, 0x59EF, 0x59EF); span(0x68, 0x5E38, 0x5E38);
         for (int a : {0x5553, 0x5588, 0x5591, 0x5694, 0x56E0, 0x56EE, 0x551D, 0x5535}) span(0x68, a, a);
         for (int a : {0x613B, 0x6243, 0x6248, 0x6254, 0x6259, 0x633A, 0x633C, 0x6518, 0x651A, 0x676C}) span(0x6B, a, a);
-        for (int a : {0x6025, 0x602E, 0x6036, 0x603F, 0x606E, 0x6077, 0x607F, 0x6088, 0x62F1, 0x6308, 0x6587, 0x6637, 0x6964, 0x69A3, 0x69AC, 0x69C5, 0x69C7, 0x69CC, 0x7257, 0x7259, 0x721C}) span(0x6D, a, a);
+        for (int a : {0x6025, 0x602E, 0x6036, 0x603F, 0x606E, 0x6077, 0x607F, 0x6088, 0x62F1, 0x6308, 0x6587, 0x6637, 0x6964, 0x69A3, 0x69AC, 0x69C5, 0x69C7, 0x69CC, 0x7257, 0x7259, 0x721C, 0x735B, 0x7362, 0x73A4, 0x73AB}) span(0x6D, a, a);
         for (int a : {0x6708, 0x6709, 0x673B, 0x673C}) span(0x6E, a, a);
         for (int a : {0x622C, 0x622D, 0x65EB, 0x65F0, 0x6B21, 0x6B28, 0x6B86, 0x6B93, 0x6BA7, 0x6D55, 0x6D68, 0x6D75, 0x6D85, 0x6D87}) span(0x69, a, a);
         return s;
@@ -145,10 +173,7 @@ int play(int argc, char** argv, const std::vector<std::uint8_t>& card, const std
                     long steps = 0;
                     try {
                         for (; steps < 400000 && s.pc != 0x1234; ++steps) {
-                            // No disc and no sound here: those calls return at once.
-                            if (s.pc >= 0x3B00 && s.pc < 0x3B30 && s.pc != 0x3B1E) { s.a = 0; s.p &= std::uint8_t(~pce::C); const int l = pce::pop(bus, s), h = pce::pop(bus, s); s.pc = std::uint16_t((l | h << 8) + 1); continue; }
-                            if (s.pc == 0x3B1E) { const int back = bus.read(s, std::uint16_t(0x2100 | std::uint8_t(s.sp + 1))) | bus.read(s, std::uint16_t(0x2100 | std::uint8_t(s.sp + 2))) << 8, call = bus.read(s, std::uint16_t(back + 2)); if (call < 0xBA && call != 0x36) { s.a = 0; s.p &= std::uint8_t(~pce::C); s.sp = std::uint8_t(s.sp + 2); s.pc = std::uint16_t(back + 4); continue; } }
-                            if (s.pc == 0x419B && s.mpr[2] == 0x68) ++ram[work(0x2241)];                      // waiting for the next picture
+                            if (stand_in(bus, s)) continue;
                             const auto bankhere = s.mpr[s.pc >> 13]; bool ours = false;
                             if (i && s.pc >> 14 == 1) {
                                 for (const auto& r : direction_live_table) if (r.address == s.pc && r.bank == bankhere && code_matches(r, ram) && r.run({bus, s})) { ++used[r.name]; ours = true; break; }
@@ -156,7 +181,7 @@ int play(int argc, char** argv, const std::vector<std::uint8_t>& card, const std
                                     for (const auto& w : e->writes) ram[w.address] = w.value;
                                     if (e->a) { s.a = *e->a; s.nz(s.a); } if (e->x) s.x = *e->x; if (e->y) s.y = *e->y; if (e->carry) s.p = std::uint8_t(*e->carry ? s.p | pce::C : s.p & ~pce::C);
                                     s.p &= std::uint8_t(~pce::T); ++used[r.name]; ours = true;
-                                    if (e->go_on) s.pc = e->go_on; else { const int l = pce::pop(bus, s), h = pce::pop(bus, s); s.pc = std::uint16_t((l | h << 8) + 1); }
+                                    if (const auto next = e->go_on ? e->go_on : r.exit) s.pc = next; else { const int l = pce::pop(bus, s), h = pce::pop(bus, s); s.pc = std::uint16_t((l | h << 8) + 1); }
                                     break;
                                 }
                             }
@@ -195,11 +220,24 @@ int main(int argc, char** argv) {
     for (int b = 0; b < 0x20; ++b) bus.kind[b] = pce::BankKind::rom;
     for (int b = 0x68; b < 0x88; ++b) bus.kind[b] = pce::BankKind::ram;
     bus.kind[0xF8] = pce::BankKind::ram; bus.kind[0xFF] = pce::BankKind::io; bus.vdc.enabled = bus.vdc.dma_enabled = bus.vce.enabled = true;
-    std::map<std::string, Tally> tally; long wrong = 0; std::map<std::uint32_t, long> surprises;
+    bus.enable_adpcm();
+    std::map<std::string, Tally> tally; long wrong = 0; std::map<std::uint32_t, long> surprises; std::map<std::string, long> stuck;
 
     // Runs the original from the present state until it is where the C++ ended.
+    std::uint64_t clock = 0;                                      // the disc drive's never goes back
     const auto original = [&](pce::Cpu& s, const pce::Cpu& goal) {
+        s.ticks = clock = std::max(clock, s.ticks); const struct Later { std::uint64_t& clock; pce::Cpu& s; ~Later() { clock = std::max(clock, s.ticks); } } later{clock, s};
         try { for (long i = 0; i < 3000000; ++i) { if (i && s.pc == goal.pc && s.sp == goal.sp) return true; if (pce::interpret_step(bus, s, ~0ULL) != pce::Exit::executed) break; } } catch (const pce::Fault& f) { if (only) std::printf("  %s\n", f.what()); }
+        return false;
+    };
+    // Runs on until the command is done or waits.
+    const auto finish = [&](pce::Cpu& s, Calls& calls) {
+        s.ticks = clock = std::max(clock, s.ticks); const struct Later { std::uint64_t& clock; pce::Cpu& s; ~Later() { clock = std::max(clock, s.ticks); } } later{clock, s};
+        try { for (long i = 0; i < 6000000; ++i) {
+            if ((s.pc == 0x1234 && (s.sp == 0xEF || s.sp == 0xED)) || ((s.pc == 0x60C3 || s.pc == 0x6148) && s.sp == 0xED)) return true;
+            if (stand_in(bus, s, &calls)) continue;
+            if (pce::interpret_step(bus, s, ~0ULL) != pce::Exit::executed) break;
+        } } catch (const pce::Fault& f) { if (only) std::printf("  %s at %02X:%04X\n", f.what(), s.mpr[s.pc >> 13], s.pc); }
         return false;
     };
     const auto compare = [&](const std::string& name, const Memory& ours, const pce::Cpu& s, const pce::Cpu& c, bool back, const std::set<std::uint32_t>& promised) {
@@ -216,10 +254,11 @@ int main(int argc, char** argv) {
         }
         auto& mark = tally[name]; ++mark.done;
         if (problem.empty()) return;
+        if (std::getenv("DBG")) for (int i = 0x7E00; i < 0x8000; i += 4) if ((*bus.vdc.vram)[i] != ours.vram[i] || (*bus.vdc.vram)[i+1] != ours.vram[i+1]) std::printf("  %d: %04X %04X %04X %04X  C++ %04X %04X %04X %04X\n", (i & 255) / 4, (*bus.vdc.vram)[i], (*bus.vdc.vram)[i+1], (*bus.vdc.vram)[i+2], (*bus.vdc.vram)[i+3], ours.vram[i], ours.vram[i+1], ours.vram[i+2], ours.vram[i+3]);
         ++wrong; if (mark.wrong++ < 3) std::printf("MISMATCH %s: %s\n", name.c_str(), problem.c_str());
     };
     const auto start = [&](std::uint8_t bank, std::uint16_t address) {
-        pce::Cpu s{}; s.mpr = {0xFF, 0xF8, 0x68, bank, 0x73, 0x74, 0x75, 0x87}; s.sp = 0xEF; s.p = pce::I; s.pc = address; s.y = 1; s.x = ram[work(0x202C)];
+        pce::Cpu s{}; s.mpr = {0xFF, 0xF8, 0x68, bank, 0x73, 0x74, 0x75, 0x87}; s.sp = 0xEF; s.p = pce::I; s.pc = address; s.ticks = clock; s.y = 1; s.x = ram[work(0x202C)];
         pce::push(bus, s, 0x12); pce::push(bus, s, 0x33); return s;
     };
 
@@ -236,7 +275,10 @@ int main(int argc, char** argv) {
         if (name == "leave party" || name == "join party") for (int i = 1; i < 5; ++i) { if (!t.one_in(2)) break; w.w(0x2FEF + i) = std::uint8_t(t.walkers.empty() ? 0xFF : t.walkers[t.below(unsigned(t.walkers.size()))]); }
         if (name == "borrow pictures") w.operand(1) = w.w(0x2BD8 + int(t.below(8)));
         if (name == "nudge camera") { w.operand(1) = std::uint8_t(2 * t.below(4)); w.operand(2) = std::uint8_t(1 + t.below(16)); }
-        if (name == "no window") { w.w(0x3121) = t.one_in(4); w.w(0x2082) = std::uint8_t(8 * t.below(2)); w.operand(1) = std::uint8_t(t.below(3)); }
+        if (name == "start battle") w.w(0x2083) = t.one_in(5);
+        if (name == "enter battle") { w.w(0x3225) = std::uint8_t(t.below(13)); for (int a : {0x322F, 0x347A, 0x347B, 0x347C, 0x347D, 0x347E, 0x347F, 0x3480, 0x3481, 0x3482, 0x348C}) w.w(a) = std::uint8_t(t.g()); w.w(0x3231) = std::uint8_t(t.below(20)); w.w(0x3233) = std::uint8_t(t.below(18)); }
+        if (name == "release portrait") { for (int i = 0; i < 3; ++i) { w.e(0xEDFD + i) = std::uint8_t(i + 5); w.e(0xEDFA + i) = std::uint8_t(1 + t.below(2)); w.e(0xEE00 + i) = w.w(0x2DA1 + int(t.below(8))); w.e(0xEE03 + i) = 1; } s.a = std::uint8_t(5 + t.below(4)); }
+        if (name.find("window") != std::string::npos) w.w(0x3121) = std::uint8_t(t.below(7));
         if (name == "change map") { s.x = std::uint8_t(t.g()); s.a = std::uint8_t(t.below(2)); if (t.one_in(2)) w.w(0x205D) = std::uint8_t(t.below(30)); if (t.one_in(3)) { w.w(0x2F5D) = std::uint8_t(w.word(0x204C) >> 1); w.w(0x2F7D) = std::uint8_t(w.word(0x204E) >> 1); w.w(0x205D) = std::max<std::uint8_t>(w.w(0x205D), 1); }
             for (int i = 0; i < 16; ++i) if (t.one_in(5)) { ram[in_code(0x69, 0x620B + i)] = std::uint8_t(0x80 | t.below(30)); ram[in_code(0x69, 0x621B + i)] = std::uint8_t(t.below(30)); } }
         if (name == "fade colours") { s.x = w.w(0x202C); for (int c : {0x272C, 0x2752, 0x2778, 0x279E}) w.w(c + s.x) = std::uint8_t(t.g()); w.w(0x27C4 + s.x) = std::uint8_t(t.below(8)); w.w(0x2836 + s.x) = std::uint8_t(t.below(2)); }
@@ -259,7 +301,10 @@ int main(int argc, char** argv) {
         const auto before = t.save(); std::set<std::uint32_t> promised;
         for (const auto& e : want->writes) { ram[e.address] = e.value; promised.insert(e.address); }
         const auto ours = t.save(); t.load(before);
-        auto goal = s; goal.pc = want->go_on ? want->go_on : 0x1234; goal.sp = std::uint8_t(want->go_on ? s.sp : s.sp + 2);
+        const auto next = want->go_on ? want->go_on : r.exit; auto goal = s; goal.pc = next ? next : 0x1234; goal.sp = std::uint8_t(next ? s.sp : s.sp + 2);
+        if (name == "enter battle" && next) {                    // the last part belongs to both
+            Calls none; auto c = goal; t.load(ours); finish(c, none); const auto all = t.save(); t.load(before); const bool back = finish(s, none); compare(name, all, s, c, back, promised); continue;
+        }
         const bool back = original(s, goal);
         compare(name, ours, s, goal, back, promised);
         if (back && ((want->a && *want->a != s.a) || (want->x && *want->x != s.x) || (want->carry && *want->carry != bool(s.p & pce::C)))) { ++wrong; if (tally[name].wrong++ < 3) std::printf("MISMATCH %s: registers\n", r.name); }
@@ -268,6 +313,71 @@ int main(int argc, char** argv) {
     for (long n = 0; n < cases; ++n) for (const auto& r : direction_live_table) {
         const std::string name = r.name; if (only && name != only) continue;
         t.prepare(); auto& w = t; int me = t.script;
+        static const std::set<std::string> scene = {"answers leader", "point at data", "unpack tiles", "load pictures", "load portrait", "portrait opens", "portrait closes", "draw portrait", "next square", "unpack around", "draw everything", "set up map", "set up map again", "list sprites", "look behind", "clear stage", "restore stage",
+            "text begins", "text goes on", "text stops", "button awaited", "window drawn", "close window", "text gone", "sound", "menu answer", "script can stop", "speech goes on", "line said"}, later = {"run beside", "stop script", "say", "say and wait", "breathe", "close command", "close portrait", "music", "speak", "speech started"};
+        if (const bool alone = scene.count(name); alone || later.count(name)) {
+            w.w(0x2B55) = 0xED; w.w(0x3285) = std::uint8_t(t.one_in(3) ? 0 : t.below(40)); w.w(0x3286) = std::uint8_t(t.below(40)); w.w(0x2243) = std::uint8_t(t.g()); w.w(0x2634) = std::uint8_t(t.one_in(3) ? 1 + t.below(3) : 0); w.w(0x222D) = w.w(0x2634);
+            if (name != "restore stage") w.w(0x2084) &= 0xFE;
+            pce::Cpu s = start(r.bank, r.address); if (r.bank == 0x68) s.mpr[3] = 0x6E; const auto pages = [&] { std::vector<int> p; for (int i = 0; i < 96 && w.w(0x2DA1 + i); ++i) p.push_back(w.w(0x2DA1 + i)); return p; }();
+            const auto at = [&](int number) { return directions::find_data(t.view(), number); }; const auto page = [&] { return pages[t.below(unsigned(pages.size()))]; };
+            const int windows_open = int(t.below(4));
+            if (r.bank == 0x6C || name.find("clos") == 0 || name.find("portrait") != std::string::npos || name == "say and wait" || name == "breathe" || name.find("text") == 0) {
+                w.w(0x2077) = std::uint8_t(t.below(12)); w.w(0x2078) = std::uint8_t(t.below(10)); w.w(0x2079) = std::uint8_t(4 + t.below(16)); w.w(0x207A) = std::uint8_t(3 + t.below(12)); w.w(0x3121) = std::uint8_t(windows_open); w.w(0x208C) = std::uint8_t(20 + t.below(30)); w.w(0x3251) = std::uint8_t(t.below(20)); w.e(0xEC54 + w.w(0x3251)) = std::uint8_t(t.below(6)); w.w(0x2073) = std::uint8_t(1 + t.below(5)); w.w(0x2074) = std::uint8_t(1 + t.below(3)); w.w(0x311B) = 1; w.w(0x311C) = 1;
+                for (int i = 0; i < 60; ++i) w.e(0xEB94 + i) = std::uint8_t(1 + t.below(5));
+                for (int i = 0; i < 8; ++i) { const int kept[5] = {int(t.below(12)), int(t.below(10)), 4 + int(t.below(16)), 3 + int(t.below(12)), t.one_in(3) ? 0 : page()}; for (int k = 0; k < 5; ++k) ram[in_code(0x6C, std::uint32_t(0x77C2 + 8 * k + i))] = std::uint8_t(kept[k]); }
+                for (int i = 0; i < 3; ++i) { const int kept[5] = {int(t.below(12)), int(t.below(10)), 4 + int(t.below(16)), 3 + int(t.below(12)), t.one_in(3) ? 0 : page()}; for (int k = 0; k < 5; ++k) ram[in_code(0x6E, std::uint32_t(0x7BAE + 3 * k + i))] = std::uint8_t(kept[k]); w.w(0x3476 + i) = std::uint8_t(1 + t.below(10)); }
+                w.w(0x3479) = 6; if (name == "portrait opens") w.w(0x207B) = std::uint8_t(page());
+            }
+            if (name == "answers leader") { me = t.people(); if (t.walkers.empty()) continue; if (t.one_in(2)) w.w(0x2025) = w.w(0x2026) = 0; }
+            if (name == "point at data") s.a = w.w(0x2FE1 + 2 * int(t.below(3)));
+            if (name == "unpack tiles") { const int number = t.one_in(2) && !w.w(0x2FDE) ? w.w(0x2FDD) : w.w(0x2B98); if (!w.w(0x2B88) || number == w.w(0x2FDD)) { } else continue; const auto f = at(number); w.word(0x2010, f.address()); w.word(0x2012, (0x10 + int(t.below(80))) << 8); s.mpr[4] = f.bank; s.mpr[5] = std::uint8_t(f.bank + 1); w.w(0x2F27) = 0x33; }
+            if (name == "load pictures") {
+                const int from = int(t.below(9)); if (w.w(0x2BD8 + from) & 0x80) continue; t.fill_chip();
+                w.w(0x2B82) = w.w(0x2B98 + from); w.w(0x2B83) = w.w(0x2B88 + from); w.w(0x2B84) = w.w(0x2BA8 + from); w.w(0x2B86) = w.w(0x2BB8 + from); s.a = std::uint8_t(t.one_in(4) ? w.w(0x2BD8 + from) : t.one_in(8) ? 0xFF : 0x40 + t.below(32));
+                for (int i = 0; i < 16; ++i) if (w.w(0x2BD8 + i) == s.a && !t.one_in(3)) s.a = 0x7D; }
+            if (name.find("portrait") != std::string::npos) {
+                for (int i = 0; i < 3; ++i) { w.e(0xEDFD + i) = std::uint8_t(t.one_in(3) ? 0xFF : i + 5); w.e(0xEDFA + i) = 1; w.e(0xEE00 + i) = std::uint8_t(page()); w.e(0xEE03 + i) = std::uint8_t(t.below(16)); }
+                w.e(0xEDEA) = std::uint8_t(t.below(3)); t.fill_chip(); w.e(0xEDEB) = w.w(0x2B98); w.e(0xEDEC) = w.w(0x2B88); w.e(0xEDED) = w.w(0x2BA8); s.a = std::uint8_t(5 + t.below(6)); w.w(0x20A4) = std::uint8_t(5 + t.below(3)); w.e(0xEDEF) = w.w(0x2B98); }
+            if (name == "next square" || name.find("up map") != std::string::npos || name == "restore stage" || name == "unpack around") for (int i = 0; i < 16; ++i) { ram[in_code(0x69, std::uint32_t(0x620B + i))] = std::uint8_t(t.one_in(4) ? 0x80 | t.below(12) : t.below(30)); ram[in_code(0x69, std::uint32_t(0x621B + i))] = std::uint8_t(t.below(14)); }
+            if (name.find("up map") != std::string::npos) { t.fill_chip(); if (t.one_in(3)) { ram[in_code(0x69, 0x6000)] = w.w(0x2FDD); ram[in_code(0x69, 0x6001)] = w.w(0x2FDE); } else if (t.one_in(2)) ram[in_code(0x69, 0x6000)] = 0xFF; w.w(0x2081) = std::uint8_t(t.g() & 0x61); }
+            if (name == "clear stage" || name == "restore stage") { w.w(0x205D) = 0; t.fill_chip(); }
+            if (name == "restore stage") { auto c = s; c.pc = 0x49B9; const bool cleared = directions::clear_stage({bus, c}); s.ticks = clock = std::max(clock, c.ticks); if (!cleared) { ++tally[name].left; continue; } w.w(0x20F3) = 8; }
+            if (name == "list sprites") { w.word(0x2214, 0x7E00 | int(t.below(2)) << 8); w.w(0x2216) = 0; ram[in_code(0x6B, 0x65CA)] = t.one_in(2) ? 0x80 : 0; for (int f = 0; f < 32; ++f) if (w.w(0x2C7F + f)) { w.w(0x2CC1 + f) = std::uint8_t(t.one_in(4) ? t.g() : (w.w(0x2CC1 + f) & 0x3E)); w.e(0xE3D8 + f) = t.one_in(5) ? 0x80 : 0; w.w(0x2CA1 + f) = std::uint8_t(t.below(18));
+                    const int x = w.w(0x2D01 + f) | w.w(0x2D21 + f) << 8, y = w.w(0x2D41 + f) | w.w(0x2D61 + f) << 8; w.e(0xE358 + f) = std::uint8_t(x); w.e(0xE378 + f) = std::uint8_t(x >> 8); w.e(0xE398 + f) = std::uint8_t(y); w.e(0xE3B8 + f) = std::uint8_t(y >> 8); }
+                for (int i = 0; i < 96; ++i) w.e(0xE6F8 + i) = t.one_in(2) ? 0x40 : 0; bus.write_vdc(0, 0); const int to = w.word(0x2214); bus.write_vdc(2, std::uint8_t(to)); bus.write_vdc(3, std::uint8_t(to >> 8)); bus.write_vdc(0, 2); w.w(0x20F7) = 2; }
+            if (name.find("text") == 0 || name == "button awaited" || name == "say and wait" || name == "breathe") {
+                if (r.bank == 0x68 || name == "breathe") for (int i = 0; i < 24; ++i) w.w(0x3123 + i) = std::uint8_t(i < 20 ? (t.one_in(6) ? 0x20 : 0x41 + t.below(50)) : 0);
+                w.word(0x207C, 0x3123 + int(t.below(20))); w.word(0x2B59, 0x3123 + int(t.below(20))); w.w(0x2B57) = std::uint8_t(t.below(4) * 8); w.w(0x2B58) = std::uint8_t(t.below(24)); w.w(0x2B5B) = 0; w.w(0x2B5C) = 0; w.w(0x2B56) = 0; w.w(0x2B5E) = 1; w.w(0x2B5F) = 0x33; w.e(0xEB94 + w.w(0x208C) - 3) = std::uint8_t(0x23 + t.below(20)); w.e(0xEB94 + w.w(0x208C) - 4) = 0x31; w.w(0x2B60) = 0x12;
+                ram[in_code(0x68, 0x515A)] = 0x6E; w.w(0x3121) = std::uint8_t(name == "breathe" ? t.below(2) : 1); if (name == "say and wait") w.operand(1) = std::uint8_t(t.below(12)); if (name == "breathe") w.operand(1) = std::uint8_t(0x41 + t.below(20));
+                if (name != "say and wait" && name != "breathe" && name != "text begins") { pce::pop(bus, s); pce::pop(bus, s); s.sp = 0xED; }
+                if (name == "text stops") { if (t.one_in(2)) s.p |= pce::C; if (t.one_in(3)) w.w(0x2B56) = 1; w.w(0x2B5C) = 0; s.sp = 0xED; }
+                if (name == "text begins") s.a = w.w(0x2B57);
+                if (name == "button awaited") { w.w(0x2B5C) = 0; for (int f = 0; f < 32; ++f) if (w.w(0x2C7F + f)) w.w(0x2B5C) = std::uint8_t(f); w.w(0x2B5D) = std::uint8_t(t.g()); w.w(0x322C) = std::uint8_t(t.g()); w.w(0x2082) = t.one_in(2) ? 0x40 : 0; w.w(0x3475) = 0; }
+            }
+            if (name == "close window" || name == "close command") { if (name == "close window") w.w(0x3121) = std::uint8_t(1 + t.below(3)); w.operand(1) = std::uint8_t(t.below(3)); w.w(0x2082) = std::uint8_t(8 * t.below(2)); }
+            if (name == "close portrait") { w.operand(1) = std::uint8_t(t.below(3)); w.w(0x2082) = std::uint8_t(8 * t.below(2)); }
+            if (name == "sound") { s.a = std::uint8_t(t.one_in(2) ? t.below(0x40) : 0xF8 + t.below(8)); }
+            if (name == "music") { w.operand(1) = std::uint8_t(t.one_in(2) ? 0xFD + t.below(3) : t.below(40)); for (int a : {0x3275, 0x3276, 0x3277, 0x3278}) w.w(a) = std::uint8_t(t.below(40)); if (t.one_in(4)) w.w(0x3285) = w.operand(1); w.w(0x2088) = std::uint8_t(8 * t.below(2)); }
+            if (name == "speak") { w.w(0x2088) = std::uint8_t(t.below(2)); w.operand(2) &= 0x7F; w.operand(4) = std::uint8_t(t.below(2)); }
+            if (name == "speech goes on" || name == "menu answer" || name == "script can stop") { me = t.script; w.w(0x2A24 + me) = std::uint8_t(t.one_in(3) ? 0 : t.one_in(3) ? 0x80 | t.below(128) : 1 + t.below(9)); w.w(0x2B08 + me) = std::uint8_t(t.below(3)); w.w(0x20A1) = 1; w.w(0x272C + me) = std::uint8_t(t.g()); w.w(0x2752 + me) = std::uint8_t(t.below(2)); w.w(0x2778 + me) = std::uint8_t(w.w(0x2241) - t.below(6)); }
+            if (name == "run beside") { if (t.walkers.empty()) continue; constexpr std::uint8_t ids[] = {0x39, 0x29, 0x28, 0x2A, 0x64, 1, 2, 3, 0x3B}; w.operand(1) = ids[t.below(9)]; w.operand(2) = w.w(0x272C + t.walkers[t.below(unsigned(t.walkers.size()))]); }
+            if (name == "line said") { me = t.script; w.w(0x29FE + me) = 3; w.w(0x2B08 + 3) = 2; }
+            if (name == "stop script") { w.operand(1) = 0x99; w.operand(2) = 0x20; w.w(0x2099) = std::uint8_t(t.one_in(4) ? t.script : t.walkers.empty() ? t.script : t.walkers[0]); w.w(0x2B08 + w.w(0x2099)) = std::uint8_t(t.below(2)); }
+            if (!alone) { pce::push(bus, s, 0x60); pce::push(bus, s, 0xC2); if (name == "speech started") { pce::push(bus, s, std::uint8_t(t.g())); pce::push(bus, s, std::uint8_t(t.below(2))); } }
+            const auto before = t.save(); const auto registers = bus.vdc.reg; const auto selected = bus.vdc.selected; auto c = s; Calls ours_asked, asked;
+            const bool taken = r.run({bus, c}); clock = std::max(clock, c.ticks);
+            if (!taken) {
+                const auto now = t.save(); if (now.area != before.area || now.vram != before.vram || !std::equal(now.ram.begin() + 0x200, now.ram.end(), before.ram.begin() + 0x200) || c.sp != s.sp || c.pc != s.pc) { ++wrong; if (tally[name].wrong++ < 3) std::printf("MISMATCH %s: gave up halfway\n", r.name); }
+                t.load(before); ++tally[name].left; continue;
+            }
+            const auto stopped = c; const bool done_ours = finish(c, ours_asked); const auto ours = t.save(); t.load(before); bus.vdc.reg = registers; bus.vdc.selected = selected;
+            const bool back = finish(s, asked);
+            if (!back && (!done_ours || name == "run beside")) { ++stuck[name]; continue; }           // endless: that person has no table
+            if (!done_ours) { ++wrong; if (tally[name].wrong++ < 3) std::printf("MISMATCH %s: C++ goes on at %02X:%04X and never ends (%04X)\n", r.name, stopped.mpr[stopped.pc >> 13], stopped.pc, c.pc); continue; }
+            compare(name, ours, s, c, back && s.pc == c.pc && s.sp == c.sp, {});
+            if (asked.all != ours_asked.all) { ++wrong; if (tally[name].wrong++ < 3) std::printf("MISMATCH %s: card asked for\n  %s\n  C++ %s\n", r.name, asked.all.c_str(), ours_asked.all.c_str()); }
+            continue;
+        }
         const bool command = r.bank == 0x6E && name.find("goes on") == std::string::npos && name.find("answers") == std::string::npos && name != "voice over", resumed = r.bank == 0x6E && !command;
         if (r.bank == 0x6D) {
             if (name.find("camera") == 0) { w.w(0x2940 + me) = std::uint8_t(t.one_in(4) ? t.g() : 0x18); w.w(0x2966 + me) = std::uint8_t(t.below(16)); w.w(0x28F4 + me) = std::uint8_t(t.below(8)); w.w(0x2A4A + me) = std::uint8_t(1 + t.below(3)); w.w(0x291A + me) = std::uint8_t(1 + t.below(8)); w.w(0x29FE + me) = 0; }
@@ -289,7 +399,8 @@ int main(int argc, char** argv) {
         if (name == "step" || name == "step one way") { s.a = std::uint8_t(t.below(8) | (t.one_in(2) ? 0x40 : 0)); pce::push(bus, s, 0x6E); pce::push(bus, s, 0xC7); }
         if (name == "leader walks") s.a = std::uint8_t(t.below(8));
         const auto before = t.save(); auto c = s;
-        if (!r.run({bus, c})) {
+        const bool taken = r.run({bus, c}); clock = std::max(clock, c.ticks);
+            if (!taken) {
             const auto now = t.save();
             if (now.area != before.area || std::memcmp(now.ram.data(), before.ram.data(), 0x100) || !std::equal(now.ram.begin() + 0x200, now.ram.end(), before.ram.begin() + 0x200) || c.sp != s.sp || c.pc != s.pc) { ++wrong; if (tally[name].wrong++ < 3) std::printf("MISMATCH %s: gave up halfway\n", r.name); }
             t.load(before); ++tally[name].left; continue;
@@ -300,6 +411,7 @@ int main(int argc, char** argv) {
         if (back && (s.mpr[4] != goal.mpr[4] || s.mpr[5] != goal.mpr[5]) && goal.pc == 0x60C3 && name != "leader arrives") { ++wrong; if (tally[name].wrong++ < 3) std::printf("MISMATCH %s: shows another part of the area\n", r.name); }
     }
     long all = 0; for (const auto& [name, k] : tally) { std::printf("%-16s %8ld compared, %7ld left to the original, %ld mismatches\n", name.c_str(), k.done, k.left, k.wrong); all += k.done; }
+    for (const auto& [name, count] : stuck) std::printf("%s: %ld cases need a device\n", name.c_str(), count);
     int shown = 0; for (const auto& [at, count] : surprises) if (count > 1 && ++shown < 40) std::printf("  %02X:%04X (%ld)\n", at >> 13, at & 0x1FFF, count);
     std::printf("%ld comparisons, %ld mismatches\n", all, wrong);
     return wrong != 0;
