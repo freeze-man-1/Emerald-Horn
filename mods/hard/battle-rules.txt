@@ -1,0 +1,5 @@
+# Tougher enemies that hit harder and get around more.
+enemy_hp_percent = 150
+enemy_damage_percent = 150
+enemy_magic_damage_percent = 150
+enemy_action_points_percent = 125

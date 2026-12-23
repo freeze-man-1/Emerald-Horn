@@ -6,6 +6,7 @@
 #include "party_routines.hpp"
 #include "walking_routines.hpp"
 #include "save_routines.hpp"
+#include "settings.hpp"
 #include "story_memory.hpp"
 #include "turn_player.hpp"
 #include "pce/runtime.hpp"
@@ -21,6 +22,9 @@ public:
     enum class Mode { original, native, verify };
     Mode mode = Mode::original;
     Tuning tuning;
+private:
+    ExtraSettings extra_;
+public:
 
     static std::optional<Mode> parse_mode(const std::string& name) {
         if (name == "original") return Mode::original;
@@ -28,57 +32,56 @@ public:
         if (name == "verify") return Mode::verify;
         return std::nullopt;
     }
-    // Lines of `name = value`; # starts a comment. Returns an error message or "".
-    std::string load(const std::string& path) {
-        std::ifstream file(path);
-        if (!file) return "cannot open rules file";
-        struct Setting { const char* name; unsigned& value; long low, high; } settings[] = {
-            {"party_damage_percent", tuning.battle.party_damage_percent, 0, 10000},
-            {"enemy_damage_percent", tuning.battle.enemy_damage_percent, 0, 10000},
-            {"critical_start", tuning.battle.critical_start, 0, 255},
-            {"hit_bonus", tuning.battle.hit_bonus, 0, 1000},
-            {"hit_roll", tuning.battle.hit_roll, 1, 255},
-            {"party_action_points_percent", tuning.turns.party_action_points_percent, 1, 1000},
-            {"enemy_action_points_percent", tuning.turns.enemy_action_points_percent, 1, 1000},
-            {"party_initiative_bonus", tuning.turns.party_initiative_bonus, 0, 255},
-            {"party_magic_damage_percent", tuning.actions.party_magic_damage_percent, 0, 10000},
-            {"enemy_magic_damage_percent", tuning.actions.enemy_magic_damage_percent, 0, 10000},
-            {"escape_bonus", tuning.actions.escape_bonus, 0, 25},
-            {"fix_confuse_spell", tuning.actions.fix_confuse_spell, 0, 1},
-            {"fix_bow_beam", tuning.actions.fix_bow_beam, 0, 1},
-            {"exp_percent", tuning.party.exp_percent, 0, 10000},
-            {"gold_percent", tuning.party.gold_percent, 0, 10000},
-            {"level_gain_bonus", tuning.party.level_gain_bonus, 0, 50},
-            {"enemy_hp_percent", tuning.enemies.hp_percent, 1, 10000},
-            {"enemy_attack_percent", tuning.enemies.attack_percent, 0, 10000},
-            {"enemy_defense_percent", tuning.enemies.defense_percent, 0, 10000},
-            {"most_enemies", tuning.enemies.most_enemies, 1, 8},
-            {"walk_speed_percent", tuning.walking.walk_speed_percent, 25, 400},
-            {"encounter_percent", tuning.walking.encounter_percent, 0, 1000},
-            {"skip_weak_encounters", tuning.walking.skip_weak_encounters, 0, 1},
-            {"sort_bags", sort_bags_, 0, 1},
-            {"debug_menu", debug_menu_, 0, 1},
-        };
-        std::string line;
+    std::vector<Setting> settings = all_settings(tuning, extra_);
+    MenuChoices choices;
+    ModFolders mods;
+    LiveRules() = default;
+    LiveRules(const LiveRules&) = delete;                    // settings point into this object
+    unsigned disc_speed() const { return extra_.disc_speed; }
+
+    // Reads the folder's own files, then every mod that is on, then what the
+    // player chose in the menu. Returns an error message or "".
+    std::string load(const std::filesystem::path& path) {
+        if (!std::ifstream(path)) return "cannot open rules file";
+        const auto folder = path.parent_path();
+        if (auto problem = load_folder(folder, path); !problem.empty()) return problem;
+        mods.load(folder);
+        if (!mods.problem.empty()) return mods.problem;
+        for (const auto& mod : mods.mods) if (mod.on)
+            if (auto problem = load_folder(mods.folder(mod.name), mods.folder(mod.name) / "battle-rules.txt"); !problem.empty()) return "mod " + mod.name + ", " + problem;
+        choices.load(folder / MenuChoices::file_name);
+        for (const auto& setting : settings) if (const auto found = choices.values.find(setting.name); found != choices.values.end())
+            *setting.value = unsigned(std::clamp(found->second, setting.low, setting.high));
+        return {};
+    }
+    std::string load_folder(const std::filesystem::path& folder, const std::filesystem::path& rules) {
+        for (const auto& problem : {load_rules(rules), load_data(folder / "game-data.txt"), load_text(folder / "text.txt")}) if (!problem.empty()) return problem;
+        return {};
+    }
+    // From the menu: used at once and remembered.
+    void choose(const std::string& name, long value) {
+        for (const auto& setting : settings) if (name == setting.name) *setting.value = unsigned(value);
+        choices.set(name, value);
+    }
+
+    // Lines of `name = value`; # starts a comment.
+    std::string load_rules(const std::filesystem::path& path) {
+        std::ifstream file(path); std::string line;
         for (int number = 1; std::getline(file, line); ++number) {
             line = line.substr(0, line.find('#'));
             std::replace(line.begin(), line.end(), '=', ' ');
             std::istringstream text(line); std::string name, extra; long value = 0;
             if (!(text >> name)) continue;
-            const auto setting = std::find_if(std::begin(settings), std::end(settings), [&](const auto& s) { return name == s.name; });
-            if (setting == std::end(settings) || !(text >> value) || value < setting->low || value > setting->high || (text >> extra))
+            const auto setting = std::find_if(settings.begin(), settings.end(), [&](const auto& s) { return name == s.name; });
+            if (setting == settings.end() || !(text >> value) || value < setting->low || value > setting->high || (text >> extra))
                 return "rules file: problem on line " + std::to_string(number);
-            setting->value = unsigned(value);
+            *setting->value = unsigned(value);
         }
-        // An optional second file beside this one changes items, enemies and actions.
-        const auto slash = path.find_last_of("/\\");
-        const auto data = (slash == std::string::npos ? std::string() : path.substr(0, slash + 1)) + "game-data.txt";
-        if (std::ifstream(data)) if (auto problem = load_data(data); !problem.empty()) return problem;
-        return load_text((slash == std::string::npos ? std::string() : path.substr(0, slash + 1)) + "text.txt");
+        return {};
     }
 
     // Lines like `Killer Snake => Garden Snake`. The file is optional.
-    std::string load_text(const std::string& path) {
+    std::string load_text(const std::filesystem::path& path) {
         std::ifstream file(path); std::string line;
         for (int number = 1; std::getline(file, line); ++number) {
             if (!line.empty() && line.back() == '\r') line.pop_back();
@@ -89,9 +92,8 @@ public:
     }
 
     // Lines like `enemy 0x70 hp=200 exp=5`, for items, enemies and battle actions.
-    std::string load_data(const std::string& path) {
+    std::string load_data(const std::filesystem::path& path) {
         std::ifstream file(path);
-        if (!file) return "cannot open game data file";
         using D = DataChange;
         struct Name { const char* name; D::Field field; long low, high; };
         static constexpr Name item_fields[] = {{"price", D::price, 0, 65535}, {"attack", D::attack, 0, 999}, {"defense", D::defense, 0, 999}, {"intelligence", D::intelligence, -128, 127},
@@ -133,7 +135,7 @@ public:
         if (mode == Mode::verify) turns_.verify(bus, cpu);
         if (mode == Mode::native && turns_.native(bus, cpu, tuning)) return;
         if (cpu.mpr[3] == 0x6E && (cpu.pc == story::next_command || cpu.pc == story::prepare_checked || cpu.pc == story::prepare_unchecked) && tell_story(bus, cpu)) return;
-        if (cpu.pc == main_menu && sort_bags_ && mode == Mode::native && cpu.mpr[3] == 0x6A) tidy_bags(bus);
+        if (cpu.pc == main_menu && extra_.sort_bags && mode == Mode::native && cpu.mpr[3] == 0x6A) tidy_bags(bus);
         const auto& here = lookup()[cpu.pc & 0x3FFF];            // $4000-$7fff
         if (!here || (cpu.pc >> 14) != 1) return;
         if (turns_.watching() && cpu.mpr[3] == 0x6B && cpu.pc >= 0x6F00 && cpu.pc < 0x7090) return;      // covered by checking the whole turn
@@ -165,7 +167,7 @@ private:
         const bool check = mode == Mode::verify;
         // The developers' own menu, still in the game. The setting is saved with
         // the player's options, so switching it off here has to clear it.
-        if (!check) { auto& options = game[memory::work(0x2086)]; options = std::uint8_t((options & 0x7F) | (debug_menu_ ? 0x80 : 0)); }
+        if (!check) { auto& options = game[memory::work(0x2086)]; options = std::uint8_t((options & 0x7F) | (extra_.debug_menu ? 0x80 : 0)); }
         if (cpu.pc == story::next_command) {
             std::array<std::uint8_t, 8> map{}; for (int i = 0; i < 8; ++i) map[i] = cpu.mpr[i];
             MappedMemory memory(game, map, check);
@@ -215,7 +217,6 @@ private:
         pending_.push_back({index, pc, sp, std::move(effects)});
     }
     TextChanges text_changes_;
-    unsigned debug_menu_ = 0, sort_bags_ = 0;
 
     struct Pending { std::size_t routine; std::uint16_t return_pc; std::uint8_t return_sp; Effects effects; };
     std::vector<Pending> pending_;
@@ -257,7 +258,7 @@ private:
         if (mode == Mode::verify) {
             const auto stack = [&](unsigned sp) { return game[memory::work_ram | 0x100 | (sp & 0xFF)]; };
             // The console stirs the random numbers at any moment; this check isn't part of a watched turn.
-            if (routine.run == routines::check_encounter) std::erase_if(effects->writes, [](const auto& w) { return w.address >= memory::random_low && w.address <= memory::random_entropy; });
+            if (routine.run == routines::check_encounter || routine.run == routines::slot_machine) std::erase_if(effects->writes, [](const auto& w) { return w.address >= memory::random_low && w.address <= memory::random_entropy; });
             if (pending_.size() >= 16) { pending_.erase(pending_.begin()); ++dropped_; }
             pending_.push_back({index, next ? next : std::uint16_t((stack(cpu.sp + 1) | stack(cpu.sp + 2) << 8) + 1), std::uint8_t(next ? cpu.sp : cpu.sp + 2), *effects});
             return;

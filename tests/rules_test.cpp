@@ -1,6 +1,9 @@
 // Checks that need no game data, so they can run anywhere. Everything else is
 // compared with the original code; see the other tests.
+#include "../src/port/settings.hpp"
+#include "../src/rules/casino.hpp"
 #include "../src/rules/engine.hpp"
+#include "../src/rules/map.hpp"
 #include "../src/rules/menu.hpp"
 #include "../src/rules/save_file.hpp"
 #include "../src/rules/script.hpp"
@@ -50,6 +53,26 @@ int main() {
         const MenuPlace places[] = {{2, 1}, {13, 1}, {2, 5}, {13, 5}};
         CHECK(next_option(places, 0, {1, 0}, true) == 1); CHECK(next_option(places, 1, {1, 0}, true) == 0); CHECK(next_option(places, 0, {0, 1}, true) == 2); CHECK(!next_option(places, 1, {1, 0}, false));
         std::array<std::uint8_t, bag_size> bag{9, 0, 3, 0, 9, 1, 0, 0}; sort_bag(bag); CHECK((bag == std::array<std::uint8_t, bag_size>{1, 3, 9, 9, 0, 0, 0, 0}));
+    }
+    {   // The slot machine: 1, 3, 10, 15 and 20 chances in 256.
+        std::array<int, 6> count{};
+        for (int roll = 0; roll < 256; ++roll) { const std::uint8_t value = std::uint8_t(roll); RandomTape tape{&value, 1}; Random random; random.tape = &tape; ++count[spin(random)]; }
+        CHECK((count == std::array<int, 6>{1, 3, 10, 15, 20, 207})); CHECK(after_win(50, 5) == 50); CHECK(after_win(50, 4) == 150); CHECK(after_win(most_gold - 1, 0) == most_gold);
+    }
+    {   // Settings: the menu always offers the original's value, and every choice is allowed.
+        Tuning tuning; ExtraSettings extra;
+        for (const auto& s : all_settings(tuning, extra)) {
+            CHECK(long(*s.value) >= s.low && long(*s.value) <= s.high); bool offered = s.choices.empty(); long before = -1;
+            for (const auto& [label, value] : s.choices) { CHECK(!label.empty() && long(value) >= s.low && long(value) <= s.high && long(value) > before); before = value; offered |= value == *s.value; }
+            CHECK(offered);
+        }
+        const auto folder = std::filesystem::temp_directory_path() / "emerald-horn-test"; std::filesystem::remove_all(folder);
+        for (auto name : {"b", "a", "c"}) std::filesystem::create_directories(folder / name);
+        ModFolders mods; mods.load(folder); CHECK(mods.mods.size() == 3 && !mods.mods[0].on && mods.mods[0].name == "a");
+        mods.set("c", true); mods.load(folder); CHECK(mods.mods[0].name == "c" && mods.mods[0].on && !mods.mods[1].on);
+        MenuChoices choices; CHECK(!choices.load(folder / "menu-choices.txt")); CHECK(choices.set("exp_percent", 200)); MenuChoices again; CHECK(again.load(folder / "menu-choices.txt") && again.values["exp_percent"] == 200);
+        std::ofstream(folder / "enabled.txt") << "../x\n"; ModFolders bad; bad.load(folder); CHECK(!bad.problem.empty());
+        std::filesystem::remove_all(folder);
     }
     std::puts(failures ? "some checks failed" : "all checks passed");
     return failures != 0;

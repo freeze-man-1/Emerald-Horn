@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, eighth build: saves now in C++ too, with a save editor)
+EMERALD DRAGON - PC PORT (static recompilation, ninth build: widescreen, an in-game settings menu, mods and more speed)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
@@ -17,9 +17,18 @@ CONTROLS
 
   F5 / F9  quick save / quick load     Tab  fast-forward (hold)
   F12      screenshot                  F8   mark a problem
+  F1       settings
   F11      fullscreen (Enter to keep)  Space pause     Esc  quit
   Gamepad: hold Back, then RB save, LB load, RT fast-forward,
            Y screenshot, X mark.
+
+IN-GAME MENU (F1)
+  Widescreen, fullscreen, display style, loading speed, walking speed, random
+  battles, damage, enemy strength, EXP and more, changed while you play. Mods
+  are switched on here too and count from the next start. Gamepad: Back + Start.
+  Your choices are kept in mods\menu-choices.txt. Delete it to forget them.
+  Widescreen shows more of the map to the left and right while walking about.
+  Battles, menus and cutscenes keep the original picture.
 
 SAVES
   In-game saves (Menu > System > Save) are in data\save.bram, written about a
@@ -50,9 +59,12 @@ MODDING
   The values it ships with are the original game's. To use the game's own code
   instead, set --battle-rules original in options.txt.
 
+  Three ready-made mods are in the mods folder: easy, hard and quick-battles.
+  mods\README.txt says how to make your own.
+
 DEBUG MENU
-  The developers left a hidden menu in the game. In mods\battle-rules.txt set
-  debug_menu = 1 and restart. While walking about, hold Run (Enter) and press
+  The developers left a hidden menu in the game. Switch on
+  "Developers' menu" in the settings (F1). While walking about, hold Run (Enter) and press
   Select (Shift). WARP travels anywhere, ITEM, GOLD and LVL give things,
   PATH OFF walks through walls, ENCNT OFF stops random battles.
   Pressing Select BEFORE Run resets the game instead. Keep a copy of

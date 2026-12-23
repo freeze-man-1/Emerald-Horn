@@ -1,0 +1,133 @@
+// Every setting a player can change: what it is called in the files, what it is
+// called in the in-game menu, and which values the menu offers.
+#pragma once
+#include "../rules/turns.hpp"
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace ed {
+
+struct Setting {
+    const char* name; unsigned* value; long low, high;
+    const char *section, *label, *help;                              // for the menu
+    std::vector<std::pair<std::string, unsigned>> choices;
+};
+
+// Settings that are not about the rules of the game.
+struct ExtraSettings { unsigned sort_bags = 0, debug_menu = 0, disc_speed = 1; };
+
+inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
+    using Choices = std::vector<std::pair<std::string, unsigned>>;
+    const auto percent = [](std::initializer_list<unsigned> list) { Choices c; for (const auto v : list) c.push_back({std::to_string(v) + "%", v}); return c; };
+    const auto damage = percent({0, 25, 50, 75, 100, 125, 150, 200, 300, 500}), strength = percent({25, 50, 75, 100, 125, 150, 200, 300}), reward = percent({0, 50, 100, 150, 200, 300, 500, 1000});
+    const Choices off_on{{"Off", 0}, {"On", 1}};
+    return {
+        {"walk_speed_percent", &tuning.walking.walk_speed_percent, 25, 400, "Game", "Walking speed", "Holding button I doubles it", percent({50, 75, 100, 125, 150, 200, 300})},
+        {"encounter_percent", &tuning.walking.encounter_percent, 0, 1000, "Game", "Random battles", "How often they happen", {{"None", 0}, {"25%", 25}, {"50%", 50}, {"75%", 75}, {"100%", 100}, {"150%", 150}, {"200%", 200}}},
+        {"skip_weak_encounters", &tuning.walking.skip_weak_encounters, 0, 1, "Game", "Skip weak battles", "The original skips them, so On", off_on},
+        {"disc_speed", &extra.disc_speed, 1, 16, "Game", "Loading", "How fast the disc is read", {{"Original", 1}, {"2x", 2}, {"4x", 4}, {"8x", 8}}},
+        {"sort_bags", &extra.sort_bags, 0, 1, "Game", "Keep bags sorted", "Sorted whenever the main menu opens", off_on},
+        {"debug_menu", &extra.debug_menu, 0, 1, "Game", "Developers' menu", "Hold Run, press Select while walking", off_on},
+        {"party_damage_percent", &tuning.battle.party_damage_percent, 0, 10000, "Battle", "Your damage", "", damage},
+        {"party_magic_damage_percent", &tuning.actions.party_magic_damage_percent, 0, 10000, "Battle", "Your magic", "Also techniques and items", damage},
+        {"party_action_points_percent", &tuning.turns.party_action_points_percent, 1, 1000, "Battle", "Your action points", "Steps and attacks each turn", percent({50, 75, 100, 150, 200, 300})},
+        {"party_initiative_bonus", &tuning.turns.party_initiative_bonus, 0, 255, "Battle", "You always go first", "", {{"Off", 0}, {"On", 255}}},
+        {"enemy_damage_percent", &tuning.battle.enemy_damage_percent, 0, 10000, "Battle", "Enemy damage", "", damage},
+        {"enemy_magic_damage_percent", &tuning.actions.enemy_magic_damage_percent, 0, 10000, "Battle", "Enemy magic", "", damage},
+        {"enemy_action_points_percent", &tuning.turns.enemy_action_points_percent, 1, 1000, "Battle", "Enemy action points", "", percent({50, 75, 100, 150, 200})},
+        {"enemy_hp_percent", &tuning.enemies.hp_percent, 1, 10000, "Battle", "Enemy HP", "From the next battle on", strength},
+        {"enemy_attack_percent", &tuning.enemies.attack_percent, 0, 10000, "Battle", "Enemy attack", "From the next battle on", strength},
+        {"enemy_defense_percent", &tuning.enemies.defense_percent, 0, 10000, "Battle", "Enemy defense", "From the next battle on", strength},
+        {"most_enemies", &tuning.enemies.most_enemies, 1, 8, "Battle", "Most enemies", "In a random battle", {{"1", 1}, {"2", 2}, {"3", 3}, {"4", 4}, {"5", 5}, {"6", 6}, {"7", 7}, {"8", 8}}},
+        {"hit_bonus", &tuning.battle.hit_bonus, 0, 1000, "Battle", "Attacks hit", "Yours and theirs", {{"Less", 120}, {"Original", 160}, {"More", 200}, {"Always", 1000}}},
+        {"escape_bonus", &tuning.actions.escape_bonus, 0, 25, "Battle", "Running away", "", {{"Original", 0}, {"Easier", 8}, {"Always works", 25}}},
+        {"exp_percent", &tuning.party.exp_percent, 0, 10000, "Rewards", "EXP", "", reward},
+        {"gold_percent", &tuning.party.gold_percent, 0, 10000, "Rewards", "Pulse", "The game's money", reward},
+        {"level_gain_bonus", &tuning.party.level_gain_bonus, 0, 50, "Rewards", "Extra gain per level", "Added to every stat", {{"None", 0}, {"+1", 1}, {"+2", 2}, {"+3", 3}, {"+5", 5}}},
+        {"fix_confuse_spell", &tuning.actions.fix_confuse_spell, 0, 1, "Original mistakes", "Fix confusion spell", "It works when it should fail", off_on},
+        {"fix_bow_beam", &tuning.actions.fix_bow_beam, 0, 1, "Original mistakes", "Fix piercing arrow", "It was meant to widen as it flies", off_on},
+        // Only in the files.
+        {"critical_start", &tuning.battle.critical_start, 0, 255, "", "", "", {}},
+        {"hit_roll", &tuning.battle.hit_roll, 1, 255, "", "", "", {}},
+    };
+}
+
+// What the player chose in the menu, kept beside the other files.
+// Also holds choices about the window, which the desktop program looks up.
+class MenuChoices {
+public:
+    static constexpr const char* file_name = "menu-choices.txt";
+    std::map<std::string, long> values;
+
+    bool load(const std::filesystem::path& path) {
+        path_ = path; values.clear();
+        std::ifstream file(path); std::string line;
+        while (std::getline(file, line)) {
+            line = line.substr(0, line.find('#')); std::replace(line.begin(), line.end(), '=', ' ');
+            std::istringstream text(line); std::string name; long value;
+            if (text >> name >> value) values[name] = value;
+        }
+        return !values.empty();
+    }
+    // Written to a second file first, so that a crash can't leave half of it.
+    bool set(const std::string& name, long value) {
+        values[name] = value;
+        if (path_.empty()) return false;
+        auto fresh = path_; fresh += ".new";
+        {
+            std::ofstream file(fresh, std::ios::trunc);
+            file << "# What you chose in the in-game menu (F1). These win over the other files.\n# Delete this file to forget them.\n";
+            for (const auto& [key, number] : values) file << key << " = " << number << '\n';
+            if (!file.flush()) return false;
+        }
+        std::error_code problem; std::filesystem::rename(fresh, path_, problem);
+        return !problem;
+    }
+private:
+    std::filesystem::path path_;
+};
+
+// A mod is a folder inside mods/. Which ones are on, in order, is in mods/enabled.txt.
+class ModFolders {
+public:
+    struct Mod { std::string name; bool on; };
+    std::vector<Mod> mods;                                           // those that are on first, in their order
+    std::string problem;
+
+    void load(const std::filesystem::path& root) {
+        root_ = root; mods.clear();
+        std::ifstream file(root / "enabled.txt"); std::string line;
+        while (std::getline(file, line)) {
+            line = line.substr(0, line.find('#'));
+            while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back()))) line.pop_back();
+            line.erase(0, line.find_first_not_of(" \t") == std::string::npos ? line.size() : line.find_first_not_of(" \t"));
+            if (line.empty()) continue;
+            if (line.find_first_of("/\\:") != std::string::npos || line == ".." || !std::filesystem::is_directory(folder(line))) { problem = "mods/enabled.txt: there is no folder called " + line; return; }
+            if (std::none_of(mods.begin(), mods.end(), [&](const Mod& m) { return m.name == line; })) mods.push_back({line, true});
+        }
+        std::vector<Mod> off; std::error_code none;
+        for (const auto& entry : std::filesystem::directory_iterator(root, none)) if (entry.is_directory(none)) {
+            const auto wide = entry.path().filename().u8string(); const std::string name(wide.begin(), wide.end());
+            if (std::none_of(mods.begin(), mods.end(), [&](const Mod& m) { return m.name == name; })) off.push_back({name, false});
+        }
+        std::sort(off.begin(), off.end(), [](const Mod& a, const Mod& b) { return a.name < b.name; });
+        mods.insert(mods.end(), off.begin(), off.end());
+    }
+    std::filesystem::path folder(const std::string& name) const { return root_ / std::filesystem::path(std::u8string(name.begin(), name.end())); }
+    void set(const std::string& name, bool on) {
+        for (auto& mod : mods) if (mod.name == name) mod.on = on;
+        std::ofstream file(root_ / "enabled.txt", std::ios::trunc);
+        file << "# Mods that are switched on: names of folders in here, one per line.\n# Later ones win. The in-game menu (F1) changes this list too.\n";
+        for (const auto& mod : mods) if (mod.on) file << mod.name << '\n';
+    }
+private:
+    std::filesystem::path root_;
+};
+
+} // namespace ed

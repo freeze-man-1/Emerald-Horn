@@ -1,0 +1,8 @@
+# Easier fights, for playing for the story.
+party_damage_percent = 150
+party_magic_damage_percent = 150
+enemy_damage_percent = 50
+enemy_magic_damage_percent = 50
+escape_bonus = 8
+exp_percent = 150
+gold_percent = 150

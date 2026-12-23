@@ -1,0 +1,7 @@
+# Fewer and shorter fights that are worth as much: you grow at about the same rate.
+encounter_percent = 50
+party_damage_percent = 200
+party_magic_damage_percent = 200
+party_initiative_bonus = 255
+exp_percent = 200
+gold_percent = 200

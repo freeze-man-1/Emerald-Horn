@@ -8,7 +8,7 @@ time. No game data is included: you need your own disc image and System Card.
 |---|---|
 | `src/rules/` | Game rules in plain C++, with no console code |
 | `src/port/` | Connects those rules to the running game |
-| `mods/` | Settings players can edit |
+| `mods/` | Settings players can edit, and three example mods |
 | `tests/` | Runs the original code beside the C++ and compares results |
 | `docs/` | How the original game works |
 | `launcher/`, `toolkit/` | Launcher, and our patch to PC Engine Recomp |
@@ -32,10 +32,29 @@ time. No game data is included: you need your own disc image and System Card.
 | Text: unpacking, control codes, shared phrases | Matches the original |
 | Walking, collisions, followers, random encounters | Matches the original |
 | Save file, menu cursor | Matches the original |
+| Map: unpacking, story changes to it | Matches the original |
+| Slot machine odds | Matches the original |
 
 Small routines are run beside the original on 100,000 random cases each
 (`tests/verify_battle.cpp`). Whole turns are compared too, with every stat, random roll and
 on-screen event in order (`tests/verify_engine.cpp`), and again in live battles. See `docs/progress/index.html` for the full list.
+
+## Widescreen, menu and mods
+
+| Part | Where |
+|---|---|
+| Wide picture: the original frame in the middle, more of the map and its people at the sides | `src/port/renderer.cpp` |
+| Every setting, for the files and for the in-game menu (F1) | `src/port/settings.hpp` |
+| Mod folders | `mods/README.txt` |
+
+`--port-setting check=1` with a wide view also draws the middle and counts the dots that
+differ from the original's frame.
+
+## Building
+
+`scripts/build-windows.sh` builds the public Windows package on Linux. It contains no game
+code: what has not been rewritten yet runs from the player's own disc. Run
+`git config core.hooksPath .githooks` once, and git refuses commits with game data in them.
 
 ## How a turn runs
 

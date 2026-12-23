@@ -1,5 +1,6 @@
 // Connects the walking rules to the original's memory.
 #pragma once
+#include "../rules/casino.hpp"
 #include "../rules/walking.hpp"
 #include "rewritten_routines.hpp"
 
@@ -175,6 +176,14 @@ inline std::optional<Effects> place_camera(Ram ram, Registers, const Tuning&) {
     return out;
 }
 
+inline std::optional<Effects> slot_machine(Ram ram, Registers, const Tuning&) {
+    Random random{ram[memory::random_low], ram[memory::random_high], ram[memory::random_entropy]};
+    const auto prize = spin(random);
+    Effects out; out.x = prize;
+    out.writes = {{memory::work(0x2CFA), prize}, {memory::random_low, random.low}, {memory::random_high, random.high}};
+    return out;
+}
+
 } // namespace routines
 
 inline constexpr Routine walking_table[] = {
@@ -186,6 +195,7 @@ inline constexpr Routine walking_table[] = {
     {"line up",        0x6D, 0x63D5, {0xA2,0x0F,0x8E,0xF4,0x2F,0xA5,0x68,0x9D}, routines::line_up_party},
     {"place camera",   0x6D, 0x6314, {0xA5,0x68,0x38,0xE9,0x0F,0x85,0x46,0xAA}, routines::place_camera},
     {"encounter check",0x6E, 0x7C94, {0x3F,0x86,0x15,0xEE,0x93,0x7C,0x20,0x94}, routines::check_encounter},
+    {"slot machine",   0x69, 0x629A, {0x20,0x1E,0x3B,0x2C,0xBA,0xE0,0x85,0x10}, routines::slot_machine},
 };
 
 } // namespace ed

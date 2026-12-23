@@ -45,6 +45,9 @@ skip_weak_encounters = 1             # 1 = as in the original: none where you ar
 # Menus
 sort_bags = 0                        # 1 = every bag is sorted when the menu opens
 
+# Loading
+disc_speed = 1                       # 4 = the disc is read four times as fast
+
 # The developers' hidden menu. 1 = on. Hold Run and press Select while walking
 # about: travel anywhere, get items, gold and levels, walk through walls
 # (PATH OFF), no random battles (ENCNT OFF). Keep a copy of your save first.

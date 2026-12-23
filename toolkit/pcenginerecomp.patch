@@ -1,5 +1,5 @@
 diff --git a/cmake/PCEConsumer.cmake b/cmake/PCEConsumer.cmake
-index 1eebce0..a5d240f 100644
+index 1eebce0..4bda7d2 100644
 --- a/cmake/PCEConsumer.cmake
 +++ b/cmake/PCEConsumer.cmake
 @@ -261,6 +261,12 @@ function(pce_add_consumer target)
@@ -8,13 +8,23 @@ index 1eebce0..a5d240f 100644
    add_executable(${target} "${_PCE_CONSUMER_ROOT}/runtime/src/headless.cpp")
 +  if(ED_PORT_DIR)
 +    target_sources(${target} PRIVATE "${ED_PORT_DIR}/src/rules/battle.cpp" "${ED_PORT_DIR}/src/rules/turns.cpp"
-+      "${ED_PORT_DIR}/src/rules/paths.cpp" "${ED_PORT_DIR}/src/rules/actions.cpp" "${ED_PORT_DIR}/src/rules/ai.cpp" "${ED_PORT_DIR}/src/rules/party.cpp" "${ED_PORT_DIR}/src/rules/script.cpp" "${ED_PORT_DIR}/src/rules/text.cpp" "${ED_PORT_DIR}/src/rules/walking.cpp" "${ED_PORT_DIR}/src/rules/save_file.cpp")
++      "${ED_PORT_DIR}/src/rules/paths.cpp" "${ED_PORT_DIR}/src/rules/actions.cpp" "${ED_PORT_DIR}/src/rules/ai.cpp" "${ED_PORT_DIR}/src/rules/party.cpp" "${ED_PORT_DIR}/src/rules/script.cpp" "${ED_PORT_DIR}/src/rules/text.cpp" "${ED_PORT_DIR}/src/rules/walking.cpp" "${ED_PORT_DIR}/src/rules/save_file.cpp" "${ED_PORT_DIR}/src/rules/map.cpp")
 +    target_include_directories(${target} PRIVATE "${ED_PORT_DIR}/src")
 +    target_compile_definitions(${target} PRIVATE ED_PORT=1)
 +  endif()
    target_link_libraries(${target} PRIVATE ${_module})
    if(WIN32)
      target_link_libraries(${target} PRIVATE shell32)
+@@ -301,6 +307,9 @@ function(pce_add_consumer target)
+     endif()
+     target_compile_definitions(${target} PRIVATE PCE_DESKTOP=1)
+     target_link_libraries(${target} PRIVATE pce-desktop-host)
++    if(ED_PORT_DIR AND NOT PCE_PORT_RENDERER)
++      set(PCE_PORT_RENDERER "${ED_PORT_DIR}/src/port/renderer.cpp")
++    endif()
+     if(PCE_PORT_RENDERER)
+       target_sources(${target} PRIVATE "${PCE_PORT_RENDERER}")
+       target_compile_definitions(${target} PRIVATE PCE_PORT_RENDERER=1)
 diff --git a/runtime/include/pce/adpcm.hpp b/runtime/include/pce/adpcm.hpp
 index 867a0c1..cde3fdd 100644
 --- a/runtime/include/pce/adpcm.hpp
@@ -30,11 +40,32 @@ index 867a0c1..cde3fdd 100644
  private:
      void flags();
      void consume_sample();
+diff --git a/runtime/include/pce/desktop.hpp b/runtime/include/pce/desktop.hpp
+index 0d566c1..d034127 100644
+--- a/runtime/include/pce/desktop.hpp
++++ b/runtime/include/pce/desktop.hpp
+@@ -27,6 +27,7 @@ struct DesktopOptions {
+     bool hidden=false;
+     bool paced=true;
+     DisplayMode display_mode=DisplayMode::integer;
++    unsigned window_width=0;  // 0: 256 times the scale
+     DisplayFilter display_filter=DisplayFilter::nearest;
+     bool fullscreen=false;
+     DisplayShader display_shader=DisplayShader::off;
 diff --git a/runtime/include/pce/runtime.hpp b/runtime/include/pce/runtime.hpp
-index bdd8fee..8d5f805 100644
+index bdd8fee..e574a08 100644
 --- a/runtime/include/pce/runtime.hpp
 +++ b/runtime/include/pce/runtime.hpp
-@@ -402,7 +402,27 @@ struct Bus {
+@@ -140,6 +140,8 @@ struct CdControl {
+     CdSubchannelProfile subchannel_profile=CdSubchannelProfile::synthesized;
+     CdSubchannel subchannel;
+     std::uint64_t unknown_commands=0;
++    // Host choice: seeks and sectors take this many times less. 1 is the real drive.
++    unsigned read_speed=1;
+     std::uint64_t invalid_commands=0; // Completed NEC-profile invalid CDB responses.
+     // Bounded diagnostics. Counts dispatched attempts in all profiles; unknown_commands
+     // continues to count only accepted reference-profile responses.
+@@ -402,7 +404,27 @@ struct Bus {
      void enable_continuous_video(); // Full video plus guest-clock frame publication.
      void enable_video_timing(); // Adds the master-clock raster profile.
      void enable_joypad(bool japanese=true, bool cd=false);
@@ -75,6 +106,20 @@ index 6e5ae09..334908f 100644
      void end_line(const Vdc&, const Vce*);
      void frame_boundary(const Vdc&, const Vce* palette=nullptr);
  private:
+diff --git a/runtime/include/pce/video.hpp b/runtime/include/pce/video.hpp
+index 7c72dd3..4af6129 100644
+--- a/runtime/include/pce/video.hpp
++++ b/runtime/include/pce/video.hpp
+@@ -30,6 +30,9 @@ struct VideoFrame {
+     // 4x sets 4, so display shaders place scanlines and LCD cells per game
+     // pixel instead of per image pixel. 1 to 8; guest frames are 1.
+     unsigned pixel_scale=1;
++    // Width / height this picture should have on screen; 0 leaves it to the display
++    // mode. A port that widens a picture whose dots are not square sets it.
++    double display_aspect=0;
+ };
+ 
+ // Standard RGB keeps the existing floor(three-bit-channel * 255 / 7)
 diff --git a/runtime/src/block.cpp b/runtime/src/block.cpp
 index 09edba6..31d0a70 100644
 --- a/runtime/src/block.cpp
@@ -119,8 +164,90 @@ index 09edba6..31d0a70 100644
      {
          detail::BusTraceFetch suppress_nested(*this,cpu);
          remaining_base=write_timed(cpu,address,value,remaining_base);
+diff --git a/runtime/src/desktop.cpp b/runtime/src/desktop.cpp
+index 6780f71..9dd9c8e 100644
+--- a/runtime/src/desktop.cpp
++++ b/runtime/src/desktop.cpp
+@@ -8,6 +8,7 @@
+ #include "pce/display_shader_data.hpp"
+ #endif
+ #include <algorithm>
++#include <cmath>
+ #include <array>
+ #include <cctype>
+ #include <cstdio>
+@@ -134,6 +135,7 @@ struct DesktopHost::Impl {
+     SDL_GPUShader* shader=nullptr;
+     SDL_GPURenderState* shader_state=nullptr;
+     unsigned pixel_scale=1;  // Of the uploaded image (#176)
++    double display_aspect=0;
+ #endif
+     void pulse(std::array<unsigned,12>& pending,std::uint16_t mask) {
+         // An event can arrive just before a frame completes. Two boundaries
+@@ -324,6 +326,7 @@ struct DesktopHost::Impl {
+         }
+     }
+     void image(const VideoFrame& frame,const PresentationStamp* stamp) {
++        display_aspect=std::clamp(frame.display_aspect,0.0,4.0);
+         const auto pixels=std::uint64_t(frame.width)*frame.height;
+         if(!pixels || pixels>MAX_DISPLAY_PIXELS || frame.width>8192 || frame.height>8192 ||
+            frame.rgb.size()!=pixels*3)throw Fault("invalid desktop RGB frame");
+@@ -372,7 +375,11 @@ struct DesktopHost::Impl {
+     checked(SDL_SetRenderLogicalPresentation(p.renderer,0,0,SDL_LOGICAL_PRESENTATION_DISABLED),"menu presentation");
+     // Layout in 8 px text cells (scaled): 48 columns, rows of 1.5 cells.
+     constexpr int columns=48;
+-    const int lines=static_cast<int>(rows.size())+8;
++    // A long menu shows the part around the selected line.
++    constexpr int most=18;
++    int chosen=0;for(std::size_t n=0;n<rows.size();++n)if(rows[n].selected)chosen=static_cast<int>(n);
++    const int count=static_cast<int>(rows.size()),shown=std::min(count,most),from=std::clamp(chosen-most/2,0,count-shown);
++    const int lines=shown+(count>most ? 11:9);
+     const int scale=std::max(1,std::min(output_w/((columns+4)*8),output_h/((lines*3/2+4)*8)));
+     const float cell=8.0f*scale,row=cell*1.5f;
+     const float panel_w=(columns+4)*cell,panel_h=(lines*1.5f+2)*cell;
+@@ -392,7 +399,8 @@ struct DesktopHost::Impl {
+     float y=y0+cell;
+     text(x0+2*cell,y,255,255,255,title);y+=row*1.5f;
+     std::string section;const std::string* help=nullptr;
+-    for(const auto& item:rows) {
++    for(int n=from;n<from+shown;++n) {
++        const auto& item=rows[static_cast<std::size_t>(n)];
+         if(item.section!=section) {
+             section=item.section;
+             y+=row*0.25f;
+@@ -443,6 +451,10 @@ struct DesktopHost::Impl {
+             case DisplayMode::four_three:logical_width=4;logical_height=3;break;
+             case DisplayMode::sixteen_nine:logical_width=16;logical_height=9;break;
+             }
++            if(display_aspect>0) {
++                mode=SDL_LOGICAL_PRESENTATION_LETTERBOX;
++                logical_width=static_cast<int>(std::lround(display_aspect*9000));logical_height=9000;
++            }
+             checked(SDL_SetRenderLogicalPresentation(renderer,logical_width,logical_height,mode),
+                     "set desktop letterbox");
+         }
+@@ -630,7 +642,9 @@ DesktopHost::DesktopHost(const DesktopOptions& options):impl_(std::make_unique<I
+     p.shader_parameters=options.shader_parameters;
+     p.effect_settings=options.effect_settings;
+     p.display_palette=options.display_palette;
+-    p.windowed_extent={256*options.scale,240*options.scale};
++    // 4:3 and wide pictures get a window of their own shape.
++    const unsigned first_width=options.window_width ? options.window_width:256*options.scale;
++    p.windowed_extent={first_width,240*options.scale};
+     p.input=options.input_profile.empty() ? default_desktop_input_profile():read_desktop_input_profile(options.input_profile);
+     if(p.input.hotkeys.gamepad_index>=0) {
+         for(unsigned slot=0;slot<p.input.slots.size();++slot)
+@@ -644,7 +658,7 @@ DesktopHost::DesktopHost(const DesktopOptions& options):impl_(std::make_unique<I
+     p.initialized=true;
+     const SDL_WindowFlags flags=SDL_WINDOW_RESIZABLE|SDL_WINDOW_HIGH_PIXEL_DENSITY|
+         (options.hidden ? SDL_WINDOW_HIDDEN:0)|(options.fullscreen ? SDL_WINDOW_FULLSCREEN:0);
+-    p.window=SDL_CreateWindow(p.title.c_str(),static_cast<int>(256*options.scale),static_cast<int>(240*options.scale),flags);
++    p.window=SDL_CreateWindow(p.title.c_str(),static_cast<int>(first_width),static_cast<int>(240*options.scale),flags);
+     checked(p.window!=nullptr,"create desktop window");
+     if(!options.window_icon.empty()) {
+         // A file that cannot be read or decoded is refused. A platform that
 diff --git a/runtime/src/headless.cpp b/runtime/src/headless.cpp
-index fb99e29..f8a1939 100644
+index fb99e29..ce6477d 100644
 --- a/runtime/src/headless.cpp
 +++ b/runtime/src/headless.cpp
 @@ -22,6 +22,11 @@
@@ -135,18 +262,19 @@ index fb99e29..f8a1939 100644
  #include <filesystem>
  #include <iostream>
  #include <limits>
-@@ -354,6 +359,10 @@ int main(int argc, char** argv) {
+@@ -354,6 +359,11 @@ int main(int argc, char** argv) {
          }
          const char* bram_path=nullptr;
          const char* bram_out_path=nullptr;
 +#ifdef ED_PORT
 +        ed::LiveRules live_rules;
++        [[maybe_unused]] bool use_menu_shader=true;  // off: the launcher found that this computer can't do it
 +#endif
 +        const char* bram_live_path=nullptr;  // Emerald Dragon port: continuously persisted save memory.
          const char* frame_path=nullptr;
          const char* toc_path=nullptr;
          const char* disc_path=nullptr;
-@@ -462,6 +471,18 @@ int main(int argc, char** argv) {
+@@ -462,6 +472,19 @@ int main(int argc, char** argv) {
              else if(name=="--boot-state-out" && !boot_state_out) boot_state_out=argv[option+1];
              else if(name=="--bram" && !bram_path) bram_path=argv[option+1];
              else if(name=="--bram-out" && !bram_out_path) bram_out_path=argv[option+1];
@@ -157,15 +285,33 @@ index fb99e29..f8a1939 100644
 +                live_rules.mode=*mode;
 +            }
 +            else if(name=="--battle-rules-file") {
-+                const auto problem=live_rules.load(argv[option+1]);
++                const auto problem=live_rules.load(std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(argv[option+1]))));
 +                if(!problem.empty())throw pce::Fault(problem);
 +            }
++            else if(name=="--menu-shader") use_menu_shader=std::string(argv[option+1])!="off";
 +#endif
 +            else if(name=="--bram-live" && !bram_live_path) bram_live_path=argv[option+1];
              else if(name=="--toc" && !toc_path) toc_path=argv[option+1];
              else if(name=="--frame-out" && !frame_path) frame_path=argv[option+1];
              else if(name=="--disc" && !disc_path) disc_path=argv[option+1];
-@@ -838,7 +859,7 @@ int main(int argc, char** argv) {
+@@ -700,6 +723,16 @@ int main(int argc, char** argv) {
+         if(vdc_access && std::string(vdc_access)!="queued" && std::string(vdc_access)!="immediate")
+             throw pce::Fault("--vdc-access requires queued or immediate");
+ #ifdef PCE_DESKTOP
++#ifdef ED_PORT
++        // What the player chose in the menu wins over the command line.
++        const auto chosen=[&](const char* name,std::initializer_list<const char*> names,const char*& argument) {
++            const auto found=live_rules.choices.values.find(name);
++            if(found!=live_rules.choices.values.end() && found->second>=0 && found->second<static_cast<long>(names.size()))argument=names.begin()[found->second];
++        };
++        chosen("widescreen",{"guest","16:9","21:9","auto"},port_view_arg);
++        chosen("fullscreen",{"off","on"},fullscreen);
++        if(use_menu_shader)chosen("shader",{"off","sharp","crt","smooth","lcd","mono","crt-mask"},display_shader);
++#endif
+         if(output_mode!="continuous") throw pce::Fault("desktop requires continuous video output");
+         const auto scale=window_scale ? number(window_scale):3;
+         if(scale<1 || scale>6) throw pce::Fault("--window-scale requires 1..6");
+@@ -838,7 +871,7 @@ int main(int argc, char** argv) {
          const auto load=reset_boot ? 0:number(argv[2]), pc=reset_boot ? 0:number(argv[3]);
          const auto max_steps=number(argv[reset_boot ? 4:5]), tick_allowance=number(argv[reset_boot ? 5:6]);
          auto deadline=tick_allowance;
@@ -174,7 +320,7 @@ index fb99e29..f8a1939 100644
          const std::string tier=argv[reset_boot ? 6:7];
          if(tier!="native" && tier!="hybrid") throw pce::Fault("tier must be native or hybrid");
          pce::Cpu s;
-@@ -1145,6 +1166,8 @@ int main(int argc, char** argv) {
+@@ -1145,6 +1178,8 @@ int main(int argc, char** argv) {
          std::string checkpoint_identity;
          std::vector<std::filesystem::path> checkpoint_binaries;
          const auto compute_checkpoint_identity=[&](const char* context=nullptr,bool memory_card=true) {
@@ -183,7 +329,92 @@ index fb99e29..f8a1939 100644
              pce::checkpoint::Writer identity;
              identity.string("pce-host-checkpoint-identity-v1");identity.string(context ? context:checkpoint_context);
              for(const auto& path:checkpoint_binaries) {
-@@ -1794,7 +1817,15 @@ int main(int argc, char** argv) {
+@@ -1353,11 +1388,18 @@ int main(int argc, char** argv) {
+         std::uint64_t next_poll=0;
+ #ifdef PCE_DESKTOP
+         pce::DesktopHost host({
++#ifdef ED_PORT
++            .title="Emerald Dragon",
++#else
+             .title="PC Engine Recomp - development host",
++#endif
+             .scale=static_cast<unsigned>(scale),
+             .hidden=hidden && std::string(hidden)=="on",
+             .paced=!fast_forward,
+             .display_mode=presentation,
++#ifdef PCE_PORT_RENDERER
++            .window_width=presentation!=pce::DisplayMode::four_three ? 0U:static_cast<unsigned>(port_view==pce::PortView::twenty_one_nine ? 560*scale:port_view && port_view!=pce::PortView::four_three ? 427*scale:320*scale),
++#endif
+             .display_filter=filter=="linear" ? pce::DisplayFilter::linear:pce::DisplayFilter::nearest,
+             .fullscreen=fullscreen && std::string(fullscreen)=="on",
+             .display_shader=shader,
+@@ -1384,6 +1426,9 @@ int main(int argc, char** argv) {
+         }
+         // In-game menu (#172): only when the input profile binds a menu hotkey.
+         pce::DesktopMenu menu;
++#ifdef ED_PORT
++        std::map<std::string,std::vector<unsigned>> menu_values;  // what each choice of a rule stands for
++#endif
+         pce::VideoFrame menu_background,menu_image;
+         std::uint64_t menu_refresh=0,menu_opens=0,menu_changes=0;
+         std::chrono::steady_clock::time_point menu_drawn{};
+@@ -1398,8 +1443,14 @@ int main(int argc, char** argv) {
+                 if(port_menu_arg)menu.items=pce::parse_port_menu(port_menu_arg,port_settings);
+                 {   // Widescreen is host-owned: offered live, including off.
+                     pce::DesktopMenuItem view;view.id="host.port_view";view.section="Video";view.label="Widescreen";
++#ifdef ED_PORT
++                    // 4:3 is the original picture here.
++                    view.choices={"Off","16:9","21:9","Fit window"};view.min=0;view.max=3;
++                    view.value=port_view && *port_view!=pce::PortView::four_three ? static_cast<std::int64_t>(*port_view):0;
++#else
+                     view.choices={"Off","4:3","16:9","21:9","Fit window"};view.min=0;view.max=4;
+                     view.value=port_view ? static_cast<std::int64_t>(*port_view)+1:0;
++#endif
+                     view.help="Off shows the original picture";
+                     menu.items.push_back(view);
+                 }
+@@ -1414,6 +1465,31 @@ int main(int argc, char** argv) {
+                 preset.value=static_cast<std::int64_t>(shader);preset.next_launch=true;
+                 preset.help="Applies the next time the game starts";
+                 menu.items.push_back(preset);
++#ifdef ED_PORT
++                if(live_rules.mode==ed::LiveRules::Mode::native)for(const auto& setting:live_rules.settings) {
++                    if(setting.choices.empty())continue;
++                    pce::DesktopMenuItem item;item.id=std::string("rule.")+setting.name;
++                    item.section=setting.section;item.label=setting.label;item.help=setting.help;
++                    // A value from the files that the menu doesn't offer gets a place of its own.
++                    auto& values=menu_values[item.id];
++                    for(const auto& [label,value]:setting.choices){item.choices.push_back(label);values.push_back(value);}
++                    auto at=std::find(values.begin(),values.end(),*setting.value);
++                    if(at==values.end()) {
++                        const auto place=std::upper_bound(values.begin(),values.end(),*setting.value)-values.begin();
++                        values.insert(values.begin()+place,*setting.value);
++                        item.choices.insert(item.choices.begin()+place,std::to_string(*setting.value));
++                        at=values.begin()+place;
++                    }
++                    item.value=at-values.begin();item.max=static_cast<std::int64_t>(values.size())-1;
++                    menu.items.push_back(item);
++                }
++                for(const auto& mod:live_rules.mods.mods) {
++                    pce::DesktopMenuItem item;item.id="mod."+mod.name;item.section="Mods";item.label=mod.name;
++                    item.choices={"Off","On"};item.max=1;item.value=mod.on;item.next_launch=true;
++                    item.help="Applies the next time the game starts";
++                    menu.items.push_back(item);
++                }
++#endif
+                 const auto action=[&](const char* id,const char* label) {
+                     pce::DesktopMenuItem item;item.kind=pce::DesktopMenuItem::Kind::action;
+                     item.id=id;item.section="System";item.label=label;menu.items.push_back(item);
+@@ -1579,7 +1655,7 @@ int main(int argc, char** argv) {
+                 display_newest=(display_newest+1)%3;
+                 auto& slot=display_frames[display_newest];
+                 slot.snapshot.capture(bus,presentation_epoch);
+-                slot.image.width=frame->width;slot.image.height=frame->height;slot.image.pixel_scale=frame->pixel_scale;  // #176: shaders need it
++                slot.image.width=frame->width;slot.image.height=frame->height;slot.image.pixel_scale=frame->pixel_scale;slot.image.display_aspect=frame->display_aspect;  // #176: shaders need it
+                 slot.image.rgb.assign(frame->rgb.begin(),frame->rgb.end());
+                 slot.stamp=stamp;
+                 display_count=std::min(display_count+1,3u);
+@@ -1794,7 +1870,15 @@ int main(int argc, char** argv) {
              state.firmware_suspensions=saved_suspensions();
              return state;
          };
@@ -199,7 +430,7 @@ index fb99e29..f8a1939 100644
              const auto slot=quick_root/"quick.pcec",fresh=quick_root/"quick-new.pcec";
              std::error_code ignored;std::filesystem::remove(fresh,ignored);  // A stale half-write.
              (void)pce::save_checkpoint_file(fresh,quick_identity,bus,s,quick_host_state());
-@@ -1827,6 +1858,9 @@ int main(int argc, char** argv) {
+@@ -1827,6 +1911,9 @@ int main(int argc, char** argv) {
              const auto old_frame=bus.vdc.video.sequence();
              if(dev)dev->restore_input_masks(file.host.remote);
              bus=std::move(file.machine->bus);s=file.machine->cpu;
@@ -209,7 +440,35 @@ index fb99e29..f8a1939 100644
              firmware=std::move(services);
              if(!card.empty() && bus.cd.enabled)bus.load(0xF7u<<13,card.data(),card.size());
              if(title_adapter_enabled)title_adapter.commit_restore(file.host.adapter->state);
-@@ -2554,6 +2588,7 @@ int main(int argc, char** argv) {
+@@ -2198,12 +2285,27 @@ int main(int argc, char** argv) {
+         };
+         const auto menu_apply=[&](const pce::DesktopMenuItem& item) {
+             ++menu_changes;
++#ifdef ED_PORT
++            if(item.id.rfind("mod.",0)==0) {live_rules.mods.set(item.id.substr(4),item.value!=0);return;}
++            if(item.id.rfind("rule.",0)==0) {live_rules.choose(item.id.substr(5),menu_values[item.id][static_cast<std::size_t>(item.value)]);return;}
++            if(item.id=="host.port_view")live_rules.choose("widescreen",item.value);
++            if(item.id=="host.fullscreen")live_rules.choose("fullscreen",item.value);
++            if(item.id=="host.shader")live_rules.choose("shader",item.value);
++#endif
+             if(item.next_launch) {menu_persist();return;}
+             if(item.id=="host.fullscreen")host.set_fullscreen(item.value!=0);
+ #ifdef PCE_PORT_RENDERER
+             else if(item.id=="host.port_view") {
+                 if(item.value==0)port_view.reset();
++#ifdef ED_PORT
++                else {port_view=static_cast<pce::PortView>(item.value);bus.vdc.video.capture_state(true);}
++                if(presentation==pce::DisplayMode::four_three && !host.display_settings().fullscreen) {  // the window takes the picture's shape
++                    const auto now=host.drawable_size();
++                    if(item.value<3)host.resize_window(std::clamp(now.height*(item.value==1 ? 16U:item.value==2 ? 21U:12U)/9U,128U,4096U),std::max(now.height,120U));
++                }
++#else
+                 else {port_view=static_cast<pce::PortView>(item.value-1);bus.vdc.video.capture_state(true);}
++#endif
+                 ++presentation_epoch;
+             } else port_settings.values[item.id]=item.value;
+ #endif
+@@ -2554,6 +2656,7 @@ int main(int argc, char** argv) {
  #ifdef PCE_DESKTOP
                  if(paused()) host.reset_pacing();
  #endif
@@ -217,12 +476,13 @@ index fb99e29..f8a1939 100644
                  while(paused() && !host_quit && !wall_expired) {
                      pump();
                      std::this_thread::sleep_for(std::chrono::milliseconds(1));
-@@ -2575,6 +2610,44 @@ int main(int argc, char** argv) {
+@@ -2575,6 +2678,45 @@ int main(int argc, char** argv) {
                          return false;
                      }
                  }
 +#ifdef ED_PORT
 +                if(save_when_settled && !live_rules.busy()) {host_actions.push_back(HostAction::quick_save);return false;}
++                bus.cd.read_speed=live_rules.disc_speed();
 +                live_rules.before_instruction(bus,s);
 +                // The game waits for the next frame in a two-instruction loop at
 +                // $419B: nine cycles, until the frame counter changes. Nothing can
@@ -262,7 +522,7 @@ index fb99e29..f8a1939 100644
                  if(code_capture && (!capture_start_frame || bus.vdc.video.sequence()>=observation_start)) {
                      if(!capture_started) {
                          capture_started=true;capture_actual_frame=bus.vdc.video.sequence();capture_actual_ticks=s.ticks;
-@@ -2638,8 +2711,43 @@ int main(int argc, char** argv) {
+@@ -2638,8 +2780,43 @@ int main(int argc, char** argv) {
              // time, so a crash or kill loses at most that much.
              auto residual_due=std::chrono::steady_clock::now()+std::chrono::seconds(30);
              std::uint64_t residual_poll=0;  // Loop passes; the clock is read every 4096.
@@ -307,7 +567,7 @@ index fb99e29..f8a1939 100644
                  if(residual_log_path && (++residual_poll&4095)==0 && std::chrono::steady_clock::now()>=residual_due) {
                      code_capture->write_residual(utf8_path(residual_log_path));
                      residual_due=std::chrono::steady_clock::now()+std::chrono::seconds(30);
-@@ -2886,6 +2994,10 @@ int main(int argc, char** argv) {
+@@ -2886,6 +3063,10 @@ int main(int argc, char** argv) {
              std::copy_n(bus.bytes->data()+(0xF7u<<13),snapshot.size(),snapshot.begin());
              pce::export_bram_new(std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(bram_out_path))),snapshot);
          }
@@ -450,6 +710,33 @@ index 56aaa20..ea68d9f 100644
  void VideoOutput::end_line(const Vdc& vdc, const Vce* palette) {
      if(active_ && latched_) {
          vram_last_=vdc.vram_changes;
+diff --git a/runtime/src/scsi.cpp b/runtime/src/scsi.cpp
+index fc2bb66..1d50361 100644
+--- a/runtime/src/scsi.cpp
++++ b/runtime/src/scsi.cpp
+@@ -85,11 +85,11 @@ void CdControl::read_sectors() {
+     scsi.load_lba=lba; scsi.load_remaining=scsi.command[4] ? scsi.command[4]:256;
+     audio.stop(true);scsi.read_active=true; scsi.response_size=0; scsi.response_index=0;
+     // One sector at 1x follows the separately selected seek model.
+-    schedule_load(delay); phase(data_phase);
++    schedule_load(delay/read_speed); phase(data_phase);
+ }
+ void CdControl::load_sector() {
+     if(scsi.response_index<scsi.response_size) {
+-        ++read_retries; schedule_load(6228408); return; // 290 ms at 1x.
++        ++read_retries; schedule_load(read_speed>1 ? 21477:6228408); return; // 290 ms at 1x.
+     }
+     try {
+         if(!provider) throw Fault("CD READ lost its read-only sector provider");
+@@ -121,7 +121,7 @@ void CdControl::load_sector() {
+     scsi.load_lba=(scsi.load_lba+1)&0x1FFFFF;
+     --scsi.load_remaining; ++sectors_read;
+     scsi.response_size=2048; scsi.response_index=0;
+-    if(scsi.load_remaining) schedule_load(286363); // floor(master_clock / 75).
++    if(scsi.load_remaining) schedule_load(286363/read_speed); // floor(master_clock / 75).
+     handshake();
+ }
+ void CdControl::start_status(std::uint8_t value,unsigned length) {
 diff --git a/runtime/src/vdc.cpp b/runtime/src/vdc.cpp
 index 9af8db3..ece7d32 100644
 --- a/runtime/src/vdc.cpp

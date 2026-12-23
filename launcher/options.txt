@@ -1,4 +1,4 @@
-# Display options passed to the game. Lines starting with # are ignored.
+# Display options passed to the game. What you pick in the in-game menu (F1) wins. Lines starting with # are ignored.
 --window-scale 3
 --display-mode 4:3
 --display-shader sharp

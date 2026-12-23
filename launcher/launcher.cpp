@@ -207,12 +207,14 @@ int main(int argc,char** argv){
         while(opt>>t){if(t[0]=='#'){std::getline(opt,t);continue;}a.push_back(t);}
         for(int i=1;i<argc;i++)a.push_back(argv[i]);
         std::cout<<"Starting. Arrows move, Z = I (talk/confirm), X = II (menu/cancel), Enter = Run, Shift = Select.\n"
-                   "F5/F9 quick save/load, Tab fast-forward, F8 mark a problem, F11 fullscreen, Esc quit.\n"<<std::flush;
+                   "F5/F9 quick save/load, Tab fast-forward, F1 settings, F8 mark a problem, F11 fullscreen, Esc quit.\n"<<std::flush;
         int c=run(game,a,data/"last-run.txt");
         // Some graphics drivers can't do the sharp shader. The plain picture always works.
-        if(const auto shader=std::find(a.begin(),a.end(),fs::path("--display-shader"));c&&shader!=a.end()){
+        if(c){
             std::ifstream log(data/"last-run.txt");const std::string why((std::istreambuf_iterator<char>(log)),{});
-            if(why.find("shader")!=std::string::npos){a.erase(shader,shader+2);c=run(game,a,data/"last-run.txt");}
+            if(why.find("shader")!=std::string::npos){
+                if(const auto shader=std::find(a.begin(),a.end(),fs::path("--display-shader"));shader!=a.end())a.erase(shader,shader+2);
+                a.push_back("--menu-shader");a.push_back("off");c=run(game,a,data/"last-run.txt");}
         }
         if(c)fail("The game stopped with an error (code "+std::to_string(c)+"). Details are in data\\last-run.txt.");
         return 0;
