@@ -327,6 +327,11 @@ inline bool multiply(Core& m) {                                      // a * y: h
     m.put(at::result_high, high); m.put(at::factor, factor); m.cpu.a = std::uint8_t(a); m.cpu.y = 0; m.cpu.nz(0); m.flag(pce::C, carry);
     return m.done(200);
 }
+inline bool divide(Core& m) {                                        // a / y: the rest in y
+    const int by = m.cpu.y; int left = 0, result = m.cpu.a;
+    for (int i = 0; i < 8; ++i) { left = left << 1 | result >> 7; result = result << 1 & 0xFF; left &= 0xFF; if (left >= by) { left -= by; result |= 1; } }
+    m.put(at::result_high, result); m.put(at::factor, by); m.cpu.y = std::uint8_t(left); m.flag(pce::C, result & 1); return m.done(220, result);
+}
 // Numbers of up to three bytes at $00, lowest first. The rest of a division by ten in a.
 inline int take_digit(Core& m, int most = 3) {
     const int bytes = most > 2 && m.get(0x2002) ? 3 : most > 1 && m.get(0x2001) ? 2 : 1; int number = 0;
@@ -427,10 +432,15 @@ inline bool place_figure(Core& m) {
 
 // --- texts in memory
 
-inline bool skip_texts(Core& m) {                                    // a texts, each with a zero at the end, from x and y on
-    int at = m.cpu.x | m.cpu.y << 8; const int count = m.cpu.a; bool carry = m.cpu.p & pce::C;
-    for (int i = 0; i < count; ++i) { int length = 0; while (length < 256 && m.get(at + length)) ++length; if (length == 256) return false; carry = (at & 0xFF) + length + 1 > 0xFF; at += length + 1; m.cpu.a = std::uint8_t(at); }
-    m.word(0x207C, at); m.flag(pce::C, carry); m.cpu.nz(m.cpu.x); return m.done(unsigned(30 + count * 100));
+inline bool skip_texts_there(Core& m) {                              // a texts, each with a zero at the end
+    int at = m.word(0x207C); const int count = m.cpu.a; bool carry = m.cpu.p & pce::C; unsigned time = 45;
+    for (int i = 0; i < count; ++i) { int length = 0; while (length < 256 && m.get(at + length)) ++length; if (length == 256) return false; carry = (at & 0xFF) + length + 1 > 0xFF; at += length + 1; time += unsigned(length * 13 + 45); m.cpu.a = std::uint8_t(at); }
+    m.word(0x207C, at); m.flag(pce::C, carry); m.cpu.nz(m.cpu.x); return m.done(time);
+}
+inline bool skip_texts(Core& m) {                                    // from x and y on
+    const int before = m.word(0x207C); m.word(0x207C, m.cpu.x | m.cpu.y << 8);
+    if (skip_texts_there(m)) return true;
+    m.word(0x207C, before); return false;
 }
 inline bool start_inner_text(Core& m) {
     for (const int at : {0x207D, 0x207C, 0x2B5B, 0x2B57}) put_aside(m, m.get(at));
@@ -576,6 +586,10 @@ template <int Code, int Memory> bool unpack_byte(Core& m) {          // Code: ho
     }
     if (copy) { value = m.get(Memory + m.get(from)); m.put(from, m.get(from) + 1); m.put(Code, left - 1); } else value = next();
     m.put(Memory + m.get(to), value); m.put(to, m.get(to) + 1); m.cpu.a = std::uint8_t(value); m.cpu.nz(m.get(to)); return m.done(60);
+}
+inline bool begin_unpacking(Core& m) {                               // from x and a on
+    m.put(0x2032, m.cpu.a); m.put(0x2031, m.cpu.x); m.put(0x2035, 1); m.put(0x551D, 0); for (int i = 0; i < 256; ++i) m.put(0xE000 + i, 0);
+    m.cpu.x = 0; m.put(0x5591, 0xEF); m.put(0x5553, 0); return m.done(3200, 0xEF);
 }
 // How high every tile of the map is, and which of its dots hide what is behind.
 inline bool load_tile_heights(Core& m) {
@@ -815,6 +829,9 @@ inline constexpr LiveRoutine live_table[] = {
     {"show text at once", 0x68, 0x504C, {0x62,0x8C,0x81,0x2B,0x8D,0x57,0x2B,0xBA}, live<show_text_at_once>},
     {"show buffer", 0x68, 0x5044, {0xA9,0x23,0x85,0x7C,0xA9,0x31,0x85,0x7D}, live<show_buffer>},
     {"choose place", 0x68, 0x4A76, {0x38,0x2A,0xAA,0x68,0x8D,0x82,0x4A,0x68}, live<choose_place>},
+    {"skip texts there", 0x68, 0x4586, {0xDA,0x5A,0xAA,0xF0,0x14,0xA0,0xFF,0xC8}, live<skip_texts_there>},
+    {"divide", 0x68, 0x45A2, {0x85,0x00,0x84,0x01,0x62,0xA0,0x08,0x06}, live<divide>},
+    {"begin unpacking", 0x68, 0x553C, {0x20,0x00,0x55,0x9C,0x1D,0x55,0x82,0x9E}, live<begin_unpacking>},
 };
 
 } // namespace ed::kernel
