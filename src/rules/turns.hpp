@@ -3,6 +3,7 @@
 #pragma once
 #include "battle.hpp"
 #include "party.hpp"
+#include "walking.hpp"
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -33,7 +34,7 @@ struct DataChange {
 };
 
 struct Tuning {
-    BattleTuning battle; TurnTuning turns; ActionTuning actions; PartyTuning party; EnemyTuning enemies;
+    BattleTuning battle; TurnTuning turns; ActionTuning actions; PartyTuning party; EnemyTuning enemies; WalkTuning walking;
     std::vector<DataChange> data;
 };
 

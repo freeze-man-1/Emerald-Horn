@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, sixth build: battles, characters, items, scripts and text in C++)
+EMERALD DRAGON - PC PORT (static recompilation, seventh build: walking and encounters now in C++ too)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
@@ -12,7 +12,7 @@ Windows may warn about an unknown app, because the program is not signed.
 CONTROLS
   Arrows  move            Z  button I  (talk, confirm)
   Enter   Run             X  button II (menu, cancel)
-  Shift   Select
+  Shift   Select          Hold Z while walking to run
   Gamepads work too: A = I, B = II, Start = Run, Back = Select.
 
   F5 / F9  quick save / quick load     Tab  fast-forward (hold)
@@ -36,8 +36,8 @@ HELPING THE RECOMPILATION
 MODDING
   Whole battles now run on rewritten C++ rules: attacks, magic, items, enemy
   and party behaviour. Edit mods\battle-rules.txt to change damage, magic,
-  hit chance, action points, turn order, escaping, EXP, gold or enemy strength,
-  then restart. It can also fix two mistakes in the original game.
+  hit chance, action points, turn order, escaping, EXP, gold, enemy strength,
+  walking speed or how often random battles happen, then restart. It can also fix two mistakes in the original game.
   To change single items, enemies or spells, edit mods\game-data.txt.
   mods\game-data-list.txt shows every item and enemy with its number.
   To change what people say, or the name of an enemy, put a line in

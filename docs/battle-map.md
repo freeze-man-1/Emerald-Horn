@@ -311,3 +311,11 @@ The C++ in `src/rules/` has been compared with the original turn by turn. Where 
 - Area n is on the disc at n * $40000 + $1000 of the data track. Pointer 3 leads to its scripts, pointer 4 to its text.
 - Text: 6e:7d18. Letter groups at 71:6e74, item names at 71:65c8.
 - Debug menu: bit 7 of $2086 (found by the writers of tcrf.net). Known original bug, also from there: starting the slot machine with 100-199 gold makes the money underflow.
+
+## 6. Walking (bank 6d) and encounters (6e:7c94)
+- 6d:69ec where a step leads (way in A, carry = blocked). Tile test 6d:6cc1: map byte & 8 is a wall, then people (6d:62d3).
+- 6d:6432 pixels this frame: (speed + rest) / unit, at most 8; three quarters of the speed on diagonals. Unit is stored in the code at 6d:6458.
+- 6d:6909 / 6d:6600 the trail at $e318/$e328 (head $2ff4) and following it. 6d:63d5 lines it up on arrival.
+- 6d:6314 camera on arrival. Scrolling itself: 6d:6092-61d3.
+- Speeds: $322d normal, $40 with button I held. The English patch removed the debug check in front of that (6a:60af), so running works for everyone.
+- 6e:7c93 steps since the last battle; $35a9 ground, $35a8 rank.

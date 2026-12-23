@@ -30,6 +30,7 @@ time. No game data is included: you need your own disc image and System Card.
 | Enemies arriving: number, place, stats | Matches the original |
 | Event scripts: the language itself, conditions, variables, flags | Matches the original |
 | Text: unpacking, control codes, shared phrases | Matches the original |
+| Walking, collisions, followers, random encounters | Matches the original |
 
 Small routines are run beside the original on 100,000 random cases each
 (`tests/verify_battle.cpp`). Whole turns are compared too, with every stat, random roll and
@@ -85,6 +86,29 @@ line of all 32 areas with both versions.
 The developers left a debug menu in the game (travel, items, walk through walls).
 `debug_menu = 1` in `mods/battle-rules.txt` turns it on: hold Run, press Select.
 
+## Walking and random battles
+
+`src/rules/walking.hpp`. Places are tiles of 8 x 8 pixels.
+
+- `StepFinder` decides where a step leads. It slips around corners, slides along walls and
+  tells people who are in the way.
+- Everybody in line walks to one of the leader's last 16 places, at up to twice the speed
+  when more than two tiles behind.
+- Random battles: a counter goes up on every dangerous step. The battle starts when it
+  passes `least + random(0..more)`, rolled again each step.
+
+| Ground | least | more |
+|---|---|---|
+| 0 | 128 | 127 |
+| 1 | 128 | 63 |
+| 2 | 64 | 127 |
+| 3 | 64 | 63 |
+
+  None start when the leader's level / 4 is at least 7 above the area's rank.
+
+`tests/verify_walking.cpp` builds random maps and crowds and compares all of memory.
+Smooth scrolling is still the original's code.
+
 ## Mistakes in the original
 
 Kept by default, because they are part of how the game plays:
@@ -96,6 +120,9 @@ Kept by default, because they are part of how the game plays:
 - With all 64 storage places full, storing someone's things wipes out the cheapest item
   for every empty equipment slot they have.
 - Badly hurt casters mean to flee but usually just lose a point.
+- On arriving somewhere the party is meant to stand behind the leader. That only works
+  facing right, because a table has four ways where the game counts eight.
+- Some event scripts ask for encounter ground 5, but only 0 to 3 exist, so they get 1.
 
 One is not kept: an enemy that copies itself half outside the field can freeze the
 original. Here it passes instead. In that situation other moves can differ slightly too.

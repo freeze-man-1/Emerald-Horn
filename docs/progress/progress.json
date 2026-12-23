@@ -177,17 +177,22 @@
     },
     {
       "name": "World and story",
-      "about": "Scripts and dialogue are done. Moving around the maps is next.",
+      "about": "Scripts, dialogue, walking and encounters are done. Scenes, scrolling and minigames remain.",
       "items": [
         [
-          "todo",
-          "Walking, scrolling and collisions",
-          ""
+          "done",
+          "Walking and collisions",
+          "Steps, corners, walls, people in the way, running and following the leader."
         ],
         [
-          "todo",
+          "part",
+          "Scrolling",
+          "Where the camera starts is done. Smooth scrolling belongs with the graphics work."
+        ],
+        [
+          "done",
           "Random encounters",
-          ""
+          "Four kinds of ground, with a step counter and a level limit."
         ],
         [
           "done",
@@ -289,6 +294,11 @@
         ],
         [
           "done",
+          "Walking speed and encounter rate",
+          "25% to 400% speed. No random battles, fewer or more."
+        ],
+        [
+          "done",
           "Compare mode",
           "Runs old and new rules together, now whole turns at a time."
         ],
@@ -346,7 +356,7 @@
         [
           "todo",
           "Private repository",
-          "Ready to push. Needs a name and your sign-in."
+          "Ready to upload with GitHub Desktop."
         ],
         [
           "todo",
@@ -369,8 +379,8 @@
   "next": [
     [
       "Rewrite next",
-      "Walking, collisions and random encounters",
-      "The part you control most. It allows run speed, encounter rate and, later, widescreen maps."
+      "Main menu screens and the save file",
+      "Gives a save editor, sorting for the bag, and is a first step to an in-game mod menu."
     ],
     [
       "Needs your recordings",
@@ -379,11 +389,15 @@
     ],
     [
       "Needs you",
-      "Pick a repository name and start the Windows build",
+      "Create the GitHub project and start the Windows build",
       "Tell me whether it opens and whether the sound is right."
     ]
   ],
   "proof": [
+    [
+      "240,000",
+      "random steps, crowds and encounter checks run by both versions, no differences"
+    ],
     [
       "434,556",
       "random script commands run by both versions, no differences"
@@ -391,10 +405,6 @@
     [
       "11,246",
       "lines of text prepared by both versions, all identical"
-    ],
-    [
-      "36",
-      "places walked through live with both versions running, no real differences"
     ],
     [
       "1,400,000",

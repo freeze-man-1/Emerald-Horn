@@ -37,6 +37,11 @@ enemy_attack_percent = 100
 enemy_defense_percent = 100
 most_enemies = 8                     # in a random battle
 
+# Walking about
+walk_speed_percent = 100             # 150 = half as fast again. Holding button I already doubles the speed
+encounter_percent = 100              # 50 = half as many random battles, 0 = none
+skip_weak_encounters = 1             # 1 = as in the original: none where you are about 28 levels too strong
+
 # The developers' hidden menu. 1 = on. Hold Run and press Select while walking
 # about: travel anywhere, get items, gold and levels, walk through walls
 # (PATH OFF), no random battles (ENCNT OFF). Keep a copy of your save first.

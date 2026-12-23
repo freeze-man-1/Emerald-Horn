@@ -4,6 +4,7 @@
 //   verify:   the game's code decides, and the C++ answer is checked against it
 #pragma once
 #include "party_routines.hpp"
+#include "walking_routines.hpp"
 #include "story_memory.hpp"
 #include "turn_player.hpp"
 #include "pce/runtime.hpp"
@@ -51,6 +52,9 @@ public:
             {"enemy_attack_percent", tuning.enemies.attack_percent, 0, 10000},
             {"enemy_defense_percent", tuning.enemies.defense_percent, 0, 10000},
             {"most_enemies", tuning.enemies.most_enemies, 1, 8},
+            {"walk_speed_percent", tuning.walking.walk_speed_percent, 25, 400},
+            {"encounter_percent", tuning.walking.encounter_percent, 0, 1000},
+            {"skip_weak_encounters", tuning.walking.skip_weak_encounters, 0, 1},
             {"debug_menu", debug_menu_, 0, 1},
         };
         std::string line;
@@ -202,7 +206,7 @@ private:
 
     struct Pending { std::size_t routine; std::uint16_t return_pc; std::uint8_t return_sp; Effects effects; };
     std::vector<Pending> pending_;
-    static constexpr std::size_t routine_count = std::size(rewritten) + std::size(party_table);
+    static constexpr std::size_t routine_count = std::size(rewritten) + std::size(party_table) + std::size(walking_table);
     static constexpr std::size_t script_index = routine_count, text_index = routine_count + 1;
     static const char* name_of(std::size_t i) { return i == script_index ? "script command" : i == text_index ? "text" : routine(i).name; }
     std::uint64_t calls_[routine_count + 2]{}, mismatches_ = 0, dropped_ = 0;
@@ -211,7 +215,7 @@ private:
     static const Routine& routine(std::size_t i) {
         static const auto all = [] {
             std::array<Routine, routine_count> r{};
-            std::copy(std::begin(party_table), std::end(party_table), std::copy(std::begin(rewritten), std::end(rewritten), r.begin()));
+            std::copy(std::begin(walking_table), std::end(walking_table), std::copy(std::begin(party_table), std::end(party_table), std::copy(std::begin(rewritten), std::end(rewritten), r.begin())));
             std::stable_sort(r.begin(), r.end(), [](const auto& a, const auto& b) { return a.address < b.address; });
             return r;
         }();
@@ -238,6 +242,8 @@ private:
         ++calls_[index];
         if (mode == Mode::verify) {
             const auto stack = [&](unsigned sp) { return game[memory::work_ram | 0x100 | (sp & 0xFF)]; };
+            // The console stirs the random numbers at any moment; this check isn't part of a watched turn.
+            if (routine.run == routines::check_encounter) std::erase_if(effects->writes, [](const auto& w) { return w.address >= memory::random_low && w.address <= memory::random_entropy; });
             if (pending_.size() >= 16) { pending_.erase(pending_.begin()); ++dropped_; }
             pending_.push_back({index, routine.exit ? routine.exit : std::uint16_t((stack(cpu.sp + 1) | stack(cpu.sp + 2) << 8) + 1), std::uint8_t(routine.exit ? cpu.sp : cpu.sp + 2), *effects});
             return;
