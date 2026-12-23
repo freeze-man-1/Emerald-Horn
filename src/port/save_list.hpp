@@ -41,7 +41,7 @@ inline Found look_at(const Screen& s, const BackupMemory& m, int place) {
 }
 
 // ---- the game in memory
-using Rule = std::optional<Effects> (*)(Ram, Registers, const Tuning&);
+using Rule = std::optional<Effects> (*)(routines::Ram, Registers, const Tuning&);
 // Runs one of the rules that work on the whole memory.
 inline void apply(Screen& s, Rule rule, Registers in = {}) {
     std::vector<std::uint8_t> now(s.game_before().begin(), s.game_before().end()); for (const auto& [at, value] : s.changes()) now[at] = value;
