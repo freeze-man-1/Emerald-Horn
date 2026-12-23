@@ -819,7 +819,7 @@ inline auto bytes_from(Ram ram, std::uint32_t at) { return [ram, at]() mutable {
 inline void to_picture(Machine& m, int at, std::uint16_t value) { auto& word = (*m.bus.vdc.vram)[std::size_t(at & 0x7FFF)]; if (word != value) { word = value; ++m.bus.vdc.vram_changes; } }
 
 inline bool point_at_data(Machine m) {                           // for original code that reads it itself
-    const auto ram = game(m); if (m.cpu.mpr[1] != 0xF8 || m.cpu.a & 0x80) return false;
+    const auto ram = game(m); if (m.cpu.mpr[1] != 0xF8) return false;
     const auto f = find_data(ram, m.cpu.a); if (!f.in_memory || f.bank > 0x87) return false;     // no such thing
     const auto area = ram[work(0x203F)];
     ram[work(0x2040)] = std::uint8_t(area + ram[std::uint32_t(area << 13) + 15]);
@@ -836,7 +836,7 @@ public:
     Loading(Machine& m, Loaded& stage) : m(m), stage(stage), ram(stage.ram) {}
     // Tiles: how many words, how they are stored, then packed. They get whole pages.
     std::optional<int> tiles(int number, int elsewhere, bool even) {
-        if (elsewhere ? !m.bus.adpcm.enabled : number & 0x80) return std::nullopt;
+        if (elsewhere && !m.bus.adpcm.enabled) return std::nullopt;
         const Source from{ram, elsewhere ? &m.bus.adpcm.ram : nullptr, elsewhere ? beside_the_speech(number) : contents(ram, number)};
         auto byte = from; const int first = byte(); pages = (byte() & 0x7F) + (first != 0);
         if (pages >= 0x80) return std::nullopt;
