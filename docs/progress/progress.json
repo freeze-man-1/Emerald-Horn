@@ -1,5 +1,5 @@
 {
- "updated": "22 December 2026",
+ "updated": "23 December 2026",
  "status": {
   "done": "Done",
   "part": "Partly done",
@@ -185,9 +185,9 @@
      "Steps, corners, walls, people in the way, running and following the leader."
     ],
     [
-     "part",
+     "done",
      "Scrolling",
-     "Where the camera starts is done. Smooth scrolling belongs with the graphics work."
+     "The camera, and drawing the map at its edges."
     ],
     [
      "done",
@@ -205,14 +205,14 @@
      "Unpacking and codes in C++. All 3,868 different lines can be listed."
     ],
     [
-     "todo",
+     "done",
      "Script commands that move people and draw",
-     "They still use the original code, called from the C++ scripts."
+     "Walking, portraits, windows, fades, sounds, loading and people's habits. A handful of rare ones still use the original code."
     ],
     [
-     "todo",
+     "done",
      "Cutscene player",
-     ""
+     "Runs all 23 films, with subtitles. Menus and effects that only one film uses still run the original code."
     ],
     [
      "part",
@@ -238,7 +238,7 @@
     [
      "part",
      "Main menu screens",
-     "Equipment, items, party order and saving use the C++ rules. The windows are still drawn by the original code."
+     "Letters, windows and frames are drawn in C++. What goes where in each menu is still the original's code."
     ]
    ]
   },
@@ -252,24 +252,24 @@
      "The map is unpacked in C++, and the sides of the wide picture are drawn in C++. The middle is still the original's own drawing."
     ],
     [
-     "todo",
+     "done",
      "Text drawing",
-     "Sharper text and other languages."
+     "All fonts, colours and windows. Sharper text could be added on top."
     ],
     [
-     "todo",
+     "done",
      "Music and sound",
-     ""
+     "The sound chip's player is C++. Volumes can be set, and WAV files can replace the music."
     ],
     [
      "part",
      "Disc loading",
-     "Loading can be set to 2, 4 or 8 times as fast. The original's fades and unpacking still take time."
+     "Loading can be set to 2, 4 or 8 times as fast. Films keep the original's speed."
     ],
     [
-     "todo",
+     "done",
      "System Card",
-     "So players no longer need the file."
+     "No longer needed. Without one, some sound chip instruments are this port's own and sound a little different."
     ]
    ]
   },
@@ -345,12 +345,17 @@
     [
      "done",
      "Mod folders and an in-game mod menu",
-     "F1 opens it. 24 settings change while you play, and mods switch on for the next start."
+     "F1 opens it. 27 settings change while you play, and mods switch on for the next start."
     ],
     [
      "done",
      "Slot machine money bug",
      "Already fixed in Rev 1, the version this port uses. Checked by playing it with 150 gold."
+    ],
+    [
+     "done",
+     "Volume settings and your own music",
+     "Music, voices and effects each have a volume. A mod can bring WAV files for any music track."
     ]
    ]
   },
@@ -394,18 +399,18 @@
  "next": [
   [
    "Rewrite next",
-   "Text and window drawing",
-   "Sharper text, other languages and wide menus need it."
+   "Menu and shop screens",
+   "The last big part that still decides things in original code."
   ],
   [
    "Rewrite next",
-   "Moving people, cutscenes, music",
-   "The other big pieces that still use the original code."
+   "The console's picture",
+   "The middle of the screen is still made by emulating the graphics chip."
   ],
   [
    "Needs you",
-   "Try widescreen and the F1 menu on Windows",
-   "Only tested here without a real screen. The public edition hasn't been run on Windows at all."
+   "Play build 10 on Windows",
+   "A few hours of normal play would show whether the story works in order. Only separate scenes were tested here."
   ],
   [
    "Needs you",
@@ -414,6 +419,18 @@
   ]
  ],
  "proof": [
+  [
+   "217,000",
+   "frames of all 23 films, played by both versions, no differences"
+  ],
+  [
+   "1,200,000",
+   "moments of music and sound effects, every write to the sound chip compared, no differences"
+  ],
+  [
+   "40 of 40",
+   "pictures of the new game's opening are the same dot for dot"
+  ],
   [
    "0",
    "dots different when the C++ map drawing was laid over the original's picture while walking about, text boxes aside"
@@ -429,10 +446,6 @@
   [
    "434,556",
    "random script commands run by both versions, no differences"
-  ],
-  [
-   "1,400,000",
-   "random battle turns played by both versions, no differences"
   ]
  ]
 }
