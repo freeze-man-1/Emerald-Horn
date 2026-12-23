@@ -28,11 +28,14 @@ CONTROLS
            Y screenshot, X mark.
 
 IN-GAME MENU (F1)
-  Widescreen, fullscreen, FPS display, collision boxes, display style,
-  volume of music, voices and effects, loading speed, walking speed, random
-  battles, damage, enemy strength, EXP and more, changed while you play. Mods
-  are switched on here too and count from the next start. Gamepad: Back + Start.
+  Widescreen, fullscreen, smooth picture, FPS display, collision boxes,
+  display style, volume of music, voices and effects, loading speed, walking
+  speed, random battles, damage, enemy strength, EXP and more, changed while
+  you play. Mods are switched on here too and count from the next start.
+  Gamepad: Back + Start.
   Your choices are kept in mods\menu-choices.txt. Delete it to forget them.
+  Smooth picture (2x to 4x) draws slanted lines instead of staircases. Off is
+  the original look.
   Widescreen shows more of the map to the left and right while walking about.
   Battles, menus and cutscenes keep the original picture.
 
