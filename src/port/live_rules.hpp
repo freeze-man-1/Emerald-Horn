@@ -42,7 +42,12 @@ public:
     ModFolders mods;
     LiveRules() = default;
     LiveRules(const LiveRules&) = delete;                    // settings point into this object
-    unsigned disc_speed() const { return extra_.disc_speed; }
+    // Films keep the original's speed: their speech runs along with the loading.
+    unsigned disc_speed(const pce::Bus& bus) const {
+        if (extra_.disc_speed == 1) return 1;
+        static const auto& field = *std::find_if(std::begin(direction_table), std::end(direction_table), [](const Routine& r) { return std::string_view(r.name) == "sort figures"; });
+        return code_matches(field, view(bus)) ? extra_.disc_speed : 1;
+    }
     const ExtraSettings& extra() const { return extra_; }
     OwnMusic music;
 

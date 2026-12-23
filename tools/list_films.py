@@ -27,7 +27,7 @@ FILM = [
 ]
 ANIMATION = [
     ('picture {0}, shifted by {b1}, {b2}{rest3}', 4), ('palette {0}', 1), ('picture {0}{rest1}', 2), ('{times0}go to {t1}', 3), ('wait {0}', 1), ('{seen0}', 1),
-    ('shift back', 0), ('shift to {b1}, {b0}', 2), ('go to {t0}', 2), ('shift by {b1}, {b0}{rest2}', 3), ('wait up to {0}', 1), ('shake by {b1}, {b0}', 2),
+    ('shift back', 0), ('shift to {b1}, {b0}', 2), ('go to {t0}', 2), ('shift by {b1}, {b0}{rest2}', 3), ('wait up to {0}', 1), ('shake by {b0}, {b1}', 2),
     ('{seen0}, wait {1}', 2), ('{times0}go to {t1}', 3), ('walk {s0}, {s2} for {w4} frames', 6),
 ]
 FADES = ('colours in steps', 'end at once', 'fade to black', 'fade from black', 'colours in steps, back', 'mix colours', 'fade to white', 'fade from white', 'fade across')
@@ -35,6 +35,14 @@ CONSOLE = {0xE081: 'raster effects off', 0xE084: 'interrupts on', 0xE08A: 'backg
            0xE096: 'screen on', 0xE099: 'screen off'}
 VARIABLES = {0xE261: 'fades running', 0xE23A: 'pictures loading', 0x202F: 'picture file', 0x2030: 'background file'}
 
+PIECES = [
+    ('show the colours', '20....4c574e'), ('show the colours', '20....4ce24e'), ('show the colours', '20....4cf54e'), ('show the colours', '20....4c014f'),
+    ('all white', 'a9ff8d3ce2a9ff8d3de2'), ('stop scrolling', 'a64fa9009d162760'), ('freeze the figures', 'ee6240ee6f4060'), ('figures go on', '9c62409c6f4060'),
+    ('mouth {1} may move', 'a9019d....8e....60'), ('mouth {1} stops', '9e....60'), ('voice {0}', '48a9..8525a9..8526a92020c641689df62660'), ('load voice {0} and play it', '0aaadabd....85febd....85fd64fabd'),
+    ('load voice {0} and play it', '48da5a200f3b7afa680aaada'), ('two sets of colours in turn: {1} and {2}, {0} frames each', '860084018502a9..8525a9..8526a91420c641a5009df626a5019d1627a5029d3627'),
+    ('move mouth: script {0} at {1}, {2}', '850086018402a9..8525a9..8526a91420c641a5000aa8b9'), ('load file {0} from the disc', '20093ba90485ffa9..18652185fa201e3b2c09e060'),
+    ('load file from the disc', 'a9..20093ba90485ff'), ('sound {0}', 'da5aa830'), ('copy picture {0} to {1}, {2}', '0a0a8500641198'), ('music driver on', '64f862'), ('music: beat', 'a9014c243b'),
+]
 LETTERS = str.maketrans({'^': '...', '{': '"', '}': '"'})                 # drawn differently by the game
 
 
@@ -59,6 +67,14 @@ class Film:
 
     def word(self, at):
         return self.byte(at) | self.byte(at + 1) << 8
+
+    def piece(self, at):
+        """Pieces of code that look the same in every film that has them."""
+        for text, pattern in PIECES:
+            code = self.data[at - BASE:at - BASE + len(pattern) // 2]
+            if len(code) * 2 == len(pattern) and all(pattern[i * 2] == '.' or int(pattern[i * 2:i * 2 + 2], 16) == b for i, b in enumerate(code)):
+                return text
+        return None
 
     def words(self, text, arg, start):
         """Fills in the operands."""
@@ -109,7 +125,7 @@ class Film:
             elif kind == 'console':
                 out += CONSOLE.get(value(0), f'console routine {value(0):04x}')
             elif kind == 'call':
-                known = self.routines.get(value(0))
+                known = self.routines.get(value(0)) or self.piece(value(0))
                 # Handed over: the third operand in X, the fourth in Y, the fifth in A.
                 a, x, y = (arg[4], arg[2], arg[3]) if len(arg) == 5 else (0, 0, 0)
                 out += known.format(a, x, y, a + 1) if known else f'call {value(0):04x}' + (f' with {a}, {x}, {y}' if len(arg) == 5 else '')

@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <memory>
 #include <random>
@@ -53,7 +54,7 @@ struct Side {
     }
     // Until it returns, or comes to `stop` again.
     bool run(int stop = -1) {
-        try { for (long i = 0; i < 4000000; ++i) { if (!disc_drive() && pce::interpret_step(*bus, cpu, ~0ULL) != pce::Exit::executed) return false; if (cpu.pc == 0x1234 || cpu.pc == stop) return true; } } catch (const pce::Fault& e) { std::printf("fault at %04x: %s\n", cpu.pc, e.what()); }
+        try { for (long i = 0; i < 4000000; ++i) { cpu.p |= pce::I; if (!disc_drive() && pce::interpret_step(*bus, cpu, ~0ULL) != pce::Exit::executed) return false; if (cpu.pc == 0x1234 || cpu.pc == stop) return true; } } catch (const pce::Fault& e) { std::printf("fault at %04x: %s\n", cpu.pc, e.what()); }
         return false;
     }
 };
@@ -61,7 +62,9 @@ struct Side {
 // Working space of the replaced code that is always filled again before it is used.
 bool scratch(std::uint32_t at, const std::string& name, bool returned) {
     const auto bank = at >> 13; const int a = at & 0x1FFF;
+    if (bank == 0x68) return a == 0x16A;                                            // an instruction's operand, written before it is used
     if (bank != 0xF8) return false;
+    if ((a >= 0xEC && a <= 0xEF) || (a >= 0xF8 && a <= 0xFF) || a == 0x33 || a == 0x34 || a == 0x2BB || a == 0x1D26 || a == 0x1D27) return true;      // the console's working space
     if (a >= 0x100 && a < 0x200) return true;                                       // stack
     if (a < 0x1A || (a >= 0x23 && a <= 0x26) || a == 0x28 || (a >= 0x38 && a <= 0x43)) return true;
     if (a >= 0xAD8 && a <= 0xADA) return true;                                      // looking for memory
@@ -164,6 +167,7 @@ struct Checker {
         if (name == "film: figure" && one_in(2)) own(figure_task::with_background) = 0;
         if (name == "film: figure" && one_in(4)) own(0) = own(1) = 0;
         if (name == "film: scrolling" && !one_in(4)) own(0) = 1;
+        if (name == "film: scrolling" && layout->shakes) ram[memory::in_code(0x68, layout->scroll + 0x63u)] = std::uint8_t(below(2));
         if (name == "film: scrolling" && one_in(3)) { own(1) = std::uint8_t(below(2)); own(2) = std::uint8_t(below(2)); }
         if (name == "film: free picture memory" && one_in(2)) in.a = ram[memory::work(0x2A78 + below(8))];
         if (name.find("fade") != std::string::npos || name == "film: figure" || name == "film: scrolling") ram[memory::work(0x2027)] = in.x;
@@ -250,44 +254,94 @@ struct Checker {
         original.load_all(); int from = 0; for (int at = 0x4000; at < 0x4060 && !from; ++at) if (byte(at) == 0x20 && word(at + 1) == 0x4179) from = at;
         int to = from; while (to < 0x4070 && !(byte(to) == 0x64 && byte(to + 1) == 0x2E)) ++to;
         original.prepare(std::uint16_t(from), {}); original.cpu.mpr[4] = 0x7E;
-        original.ram()[memory::in_code(0x68, 0x4155)] = 0x60;                       // no waiting for the next frame
+        original.ram()[memory::in_code(0x68, 0x4155)] = 0x60;                       // no waiting for the next frame, no interrupts
+        auto* added = original.ram() + memory::stats(0xF000); for (int i = 0; i < 0xFF0; ++i) if (added[i] == 0xEE && added[i + 3] == 0x58 && added[i + 4] == 0x60) added[i + 3] = 0xEA;
         if (!from || to == 0x4070 || !original.run(to)) return false;
+        original.ram()[memory::work(0x20F3)] &= std::uint8_t(~4);                   // no effects by line yet
         for (const auto b : touched) std::copy_n(original.ram() + (b << 13), 0x2000, clean.data() + (b << 13));
         return true;
     }
+    // Working space during whole films, more than in a single call.
+    std::map<std::string, long> answered;
+    bool passing(std::uint32_t at) const {
+        const int a = at & 0x1FFF, bank = int(at >> 13);
+        if (bank == 0xF8) return scratch(at, "film: script", true) || scratch(at, "film: animation", true) || scratch(at, "film: sprite", true) || (a >= 0x74 && a <= 0x7F);
+        // Operands inside the subtitles' own code, written just before they are used.
+        static const std::set<int> operands{0xEAE9, 0xEBCF, 0xEBD0, 0xEBF8, 0xEBF9, 0xECFE, 0xED07, 0xED09, 0xED0D, 0xED0E, 0xED11, 0xED12, 0xED7D, 0xED7F, 0xEECA, 0xEF66, 0xEFD1, 0xEFD3, 0xF161, 0xF162, 0xF18E, 0xF219, 0xF21A, 0xF949, 0xF94A};
+        for (const auto& mouth : routines::film_mouths) if (bank == mouth.bank && layout && byte(mouth.start) == 0xBD && word(mouth.start + 1) == 0x26F6)
+            for (const int i : {14, 17, 23, 26}) if ((word(mouth.start + i) & 0x1FFF) == a) return true;
+        return bank == 0x68 ? scratch(at, "", true) : bank == 0x87 && operands.count((a | 0xE000) - subtitles_moved);
+    }
+    int subtitles_moved = 0;
     // The film goes on from the snapshot, once with the original's code alone and
     // once with all the C++ in place, and has to stay the same in every frame.
     // The disc answers at once; sound and waiting are left out.
     void go_on(int frames) {
-        Side original(true), ours(true); if (!disc.empty()) original.voice = ours.voice = first_voice;
+        Side original(true), ours(true), probe(true); long tried = 0; if (!disc.empty()) original.voice = ours.voice = first_voice;
         original.load_all(); ours.load_all(); *ours.bus->vdc.vram = *original.bus->vdc.vram; long commands_done = 0; int frame = 0; std::string problem;
-        const auto replaced = [&] {
-            auto& cpu = ours.cpu; auto* ram = ours.ram(); if (cpu.pc < 0x4000 || cpu.pc >= 0x6000 || cpu.mpr[2] != 0x68) return false;
-            for (const auto& r : film_table) if (r.address == cpu.pc && code_matches(r, std::span<const std::uint8_t>{ram, 0x200000})) if (const auto e = r.run({ram, 0x200000}, {cpu.a, cpu.x, cpu.y}, {})) {
+        const auto replaced = [&]() -> const char* {
+            auto& cpu = ours.cpu; auto* ram = ours.ram(); if ((cpu.pc >> 14) != 1) return nullptr;
+            const auto bank = cpu.mpr[cpu.pc >> 13];
+            for (const auto& r : film_live_table) if (r.address == cpu.pc && r.bank == bank && code_matches(r, ram)) {
+                // Now and then the original does the same beside it, to compare the time.
+                auto& t = tally[r.name]; const bool timed = t.timed < 40 || !(++tried % (std::getenv("FILM_TIMES") ? 41 : 997)); const auto before = cpu;
+                if (timed) { std::copy_n(ram, 0x200000, probe.ram()); *probe.bus->vdc.vram = *ours.bus->vdc.vram; probe.voice = ours.voice; }
+                if (!r.run(Machine{*ours.bus, cpu})) continue;
+                if (timed) {
+                    probe.cpu = before; probe.cpu.ticks = std::max(probe.cpu.ticks, probe.bus->vdc.raster.master_ticks); bool there = false;
+                    try { for (long i = 0; i < 100000 && !there; ++i) { probe.cpu.p |= pce::I; if (!probe.disc_drive()) pce::interpret_step(*probe.bus, probe.cpu, ~0ULL); there = probe.cpu.pc == cpu.pc && probe.cpu.sp == cpu.sp; } } catch (const pce::Fault&) {}
+                    if (there) { ++t.timed; t.cycles += double(probe.cpu.cycles - before.cycles); t.ours += double(cpu.cycles - before.cycles);
+                        if (std::getenv("FILM_TIMES")) std::printf("T %s %llu %llu\n", r.name, (unsigned long long)(cpu.cycles - before.cycles), (unsigned long long)(probe.cpu.cycles - before.cycles)); }
+                }
+                return r.name;
+            }
+            for (const auto& r : film_table) if (r.address == cpu.pc && r.bank == bank && code_matches(r, std::span<const std::uint8_t>{ram, 0x200000})) if (const auto e = r.run({ram, 0x200000}, {cpu.a, cpu.x, cpu.y}, {})) {
                 for (const auto& w : e->writes) ram[w.address] = w.value;
                 if (e->a) cpu.a = *e->a;
                 if (e->carry) cpu.p = std::uint8_t(*e->carry ? cpu.p | pce::C : cpu.p & ~pce::C);
                 if (e->go_on) cpu.pc = e->go_on; else Machine{*ours.bus, cpu}.go_back();
-                return true;
+                return r.name;
             }
-            for (const auto& r : film_live_table) if (r.address == cpu.pc && code_matches(r, ram) && r.run(Machine{*ours.bus, cpu})) return true;
+            return nullptr;
+        };
+        // What the console does in every frame, as far as the film sees it: the
+        // subtitles, last frame's sprites, all tasks, the scrolling.
+        struct Part { int pc, stop; }; std::vector<Part> parts;
+        for (int at = 0x6000; at < 0x7FF0; ++at) if (byte(at) == 0x43 && byte(at + 1) == 0x80 && byte(at + 2) == 0x48 && byte(at + 3) == 0xA9 && byte(at + 4) == 0x1F && byte(at + 9) == 0x80) { parts.push_back({at, -1}); for (const auto& f : routines::film_subtitles) if (f.hook == at) subtitles_moved = f.moved; }
+        parts.push_back({0x4061, 0x4068}); parts.push_back({0x4190, -1}); parts.push_back({layout->scroll + (layout->shakes ? 0xE5 : 0x81), -1});
+        // Runs until it is back. The disc takes a while, and the subtitles go on in
+        // the meantime; the English version relies on that.
+        const std::function<bool(Side&, bool, int)> finish = [&](Side& side, bool cpp, int stop) {
+            auto& cpu = side.cpu;
+            try { for (long i = 0; i < 4000000; ++i) {
+                cpu.p |= pce::I;
+                if (cpu.pc == 0xE009 && !cpu.mpr[7] && parts.size() > 3) {
+                    const auto before = cpu;
+                    for (int k = 0; k < 90; ++k) { cpu.mpr[7] = 0x87; cpu.mpr[3] = 0x69; cpu.pc = std::uint16_t(parts[0].pc); pce::push(*side.bus, cpu, 0x12); pce::push(*side.bus, cpu, 0x33); if (!finish(side, cpp, -1)) return false; }
+                    const auto ticks = cpu.ticks; cpu = before; cpu.ticks = ticks;
+                }
+                if (const auto* name = cpp ? replaced() : nullptr) { ++commands_done; ++answered[name]; }
+                else if (!side.disc_drive() && pce::interpret_step(*side.bus, cpu, ~0ULL) != pce::Exit::executed) return false;
+                if (cpu.pc == 0x1234 || cpu.pc == stop) return true;
+            } } catch (const pce::Fault& e) { std::printf("fault at %04x: %s\n", cpu.pc, e.what()); }
             return false;
         };
         for (; frame < frames && problem.empty() && original.ram()[memory::stats(0xE66D)] != 4; ++frame) {
-            for (const std::uint16_t part : {std::uint16_t(0x4190), std::uint16_t(layout->scroll + (layout->shakes ? 0xE5 : 0x81))}) {
-                for (auto* side : {&original, &ours}) { side->prepare(part, {}); side->cpu.mpr[3] = 0x69; if (part == 0x4190) side->ram()[memory::work(0x2216)] = 0; }
-                if (!original.run()) goto over;
-                bool back = false;
-                try { for (long i = 0; i < 4000000 && !back; ++i) { if (replaced()) ++commands_done; else if (!ours.disc_drive()) pce::interpret_step(*ours.bus, ours.cpu, ~0ULL); back = ours.cpu.pc == 0x1234; } } catch (const pce::Fault& e) { problem = e.what(); }
+            for (const auto part : parts) {
+                for (auto* side : {&original, &ours}) { side->prepare(std::uint16_t(part.pc), {}); side->cpu.mpr[3] = 0x69; }
+                if (!finish(original, false, part.stop)) { std::printf("  stopped at %04x\n", original.cpu.pc); goto over; }
+                const bool back = finish(ours, true, part.stop);
                 if (!back && problem.empty()) problem = "did not return";
+                if (problem.empty() && ours.cpu.sp != original.cpu.sp) problem = "stack";
+                if (!problem.empty()) { char text[60]; std::snprintf(text, sizeof text, " (part %04x, frame %d, at %04x)", unsigned(part.pc), frame, ours.cpu.pc); problem += text; break; }
             }
             for (auto* side : {&original, &ours}) { side->cpu.ticks += 5000; side->bus->sync(side->cpu); }      // the last words reach video memory
             for (std::uint32_t at = 0; at < 0x200000 && problem.empty(); ++at) {
-                if (original.ram()[at] == ours.ram()[at] || at >> 13 == 0xFF) continue;
-                const int a = at & 0x1FFF; if (at >> 13 == 0xF8 && (scratch(at, "film: script", true) || scratch(at, "film: animation", true) || scratch(at, "film: sprite", true) || (a >= 0x74 && a <= 0x7F))) continue;
+                if (original.ram()[at] == ours.ram()[at] || at >> 13 == 0xFF || passing(at)) continue;
                 problem = "frame " + std::to_string(frame) + ": " + at_text(at, original.ram()[at], ours.ram()[at]);
             }
             if (problem.empty() && *ours.bus->vdc.vram != *original.bus->vdc.vram) problem = "frame " + std::to_string(frame) + ": video memory";
+            if (problem.empty() && ours.bus->vce.palette != original.bus->vce.palette) problem = "frame " + std::to_string(frame) + ": colours";
         }
     over:
         tally["frames in a row"].compared += frame - 1; report("frames in a row", problem);
@@ -308,14 +362,14 @@ int main(int argc, char** argv) {
         const auto* l = checker->layout; std::set<int> mine{0x4257, 0x42B9, l->fades, l->fades - 0x0D, l->fades + 0x0D, l->fades + 0x1C, l->fades + 0x2B, l->fades + 0x2D8, l->fades + 0x2F8, l->scroll, l->figure + 3, l->animation + 0x1A, l->script, l->scroll + (l->shakes ? 0xE5 : 0x81)};
         for (const int at : mine) if (std::none_of(film_table.begin(), film_table.end(), [&](const auto& r) { return r.address == at && code_matches(r, clean); })) { std::printf("%s: %04x isn't the original's code\n", what, unsigned(at)); ++wrong; }
         for (const auto& r : film_table) if (mine.count(r.address) && code_matches(r, clean)) for (long n = 0; n < times * (r.address == l->script || r.address == l->animation + 0x1A ? 4 : 1); ++n) checker->routine(r);
-        for (const auto& r : film_live_table) if (r.address == 0x4341 || r.address == l->figure + 0x15C) {
+        for (const auto& r : film_live_table) if (std::string(r.name) == "film: picture byte" || (std::string(r.name) == "film: sprite" && r.address == l->figure + 0x15C)) {
             const auto unpacking = memory::in_code(0x68, 0x4342); auto look = std::vector<std::uint8_t>(clean.begin() + (0x68 << 13), clean.begin() + (0x69 << 13)); look[unpacking & 0x1FFF] = 0;
             if (!std::equal(std::begin(r.code), std::end(r.code), look.begin() + (r.address & 0x1FFF))) { std::printf("%s: %04x isn't the original's code\n", what, unsigned(r.address)); ++wrong; continue; }
             for (long n = 0; n < times * 2; ++n) checker->live(r);
         }
     };
     // The card's routines for the disc, the voice chip and the screen's shape: "done".
-    for (int at = 0; at < 0xDB; at += 3) if (at < 0xA0 || at > 0xC6) { clean[std::size_t(at)] = 0xA9; clean[std::size_t(at + 1)] = 0; clean[std::size_t(at + 2)] = 0x60; }
+    for (int at = 0; at < 0xDB; at += 3) if (at < 0x8A || (at > 0x9A && at < 0xA0) || at > 0xC6) { clean[std::size_t(at)] = 0xA9; clean[std::size_t(at + 1)] = 0; clean[std::size_t(at + 2)] = 0x60; }
     check(argv[1], cases); checker->go_on(1200); checker->pictures();
     if (argc > 4) {
         // The pictures of all films, each time with the first film's player.
@@ -328,12 +382,14 @@ int main(int argc, char** argv) {
         for (int number = 0x20; number < 0x4F; ++number) {
             const std::span<const std::uint8_t> program(disc.data() + number * 0x40000 + 0x1000, 0x3E000);
             if (program[0] != 0x64 || program[1] != 0x2E || program[2] != 0xA9 || program[3] != 0x16) continue;
+            if (const char* only = std::getenv("FILM_ONLY"); only && std::strtol(only, nullptr, 16) != number) continue;
             std::copy(program.begin(), program.end(), clean.begin() + (0x68 << 13)); std::copy_n(program.begin() + 0x2C20D, 0x1800, clean.begin() + (0x87 << 13) + 0x800);
             char name[32]; std::snprintf(name, sizeof name, "program %02x", unsigned(number)); check(name, std::max(cases / 20, 20L));
             checker->first_voice.assign(program.begin() + 0x2E000, program.end());
             if (checker->start_film()) checker->go_on(frames); else { std::puts("  did not start"); ++wrong; }
         }
     }
+    std::printf("answered by C++ in whole films:"); for (const auto& [name, count] : checker->answered) std::printf(" %s %ld,", name.c_str() + 6, count); std::puts("");
     long all = 0; for (const auto& [name, t] : tally) { std::printf("%-26s %8ld compared, %7ld left to the original, %ld mismatches", name.c_str(), t.compared, t.left, t.bad); if (t.cycles > 0) std::printf("  (cycles %.0f, ours %.0f)", t.cycles / double(t.timed), t.ours / double(t.timed)); std::puts(""); all += t.compared; }
     std::printf("%ld bytes of pictures; %ld sprites shown\n%ld comparisons, %ld mismatches\n", checker->bytes, checker->shown, all, wrong);
     return wrong != 0;

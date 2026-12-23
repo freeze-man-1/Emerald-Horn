@@ -8,6 +8,7 @@
 // every figure, every figure's animation and every fade. Each frame it asks each
 // task once, those with the lowest priority number first.
 #pragma once
+#include "random.hpp"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -24,8 +25,8 @@ inline constexpr int film_tasks = 32, film_slots = 16;
 struct FilmTask {
     std::uint8_t next = film_tasks + 1, priority = 0;                               // next in line; priority 0: free
     std::uint16_t routine = 0;                                                      // the original's code for it, and where that is
-    std::uint8_t bank = 0, rest = 0;                                                // frames to sleep; 255: until woken
-    std::array<std::uint8_t, 27> own{};                                             // what each kind of task keeps, see below
+    std::uint8_t bank = 0, rest = 0, first = 0;                                                // rest: frames to sleep; 255: until woken
+    std::array<std::uint8_t, 27> own{};                                             // what each kind of task keeps, see below; `first`, too
     int word(int low, int high) const { return own[low] | own[high] << 8; }
     void word(int low, int high, int value) { own[low] = std::uint8_t(value); own[high] = std::uint8_t(value >> 8); }
 };
@@ -37,12 +38,16 @@ namespace figure_task { enum { steps, steps_high, speed_x, speed_x_pixels, speed
     visible, picture, picture_high, block = 20, look, shift_x, shift_y, with_background, sign_x, sign_y }; }
 namespace animation_task { enum { on, loops, pictures, slot, start, start_high, place, place_high, outer_loops }; }
 namespace fade_task { enum { palettes = 2, colours = 6, colours_high, step, frames_per_step = 14 }; }
+namespace mouth_task { enum { cells, place, column, row, frames, flag = 12, script, script_high }; }      // cells: the pictures' list, its low byte in `first`
+namespace twinkle_task { enum { second, frames }; }
+namespace loading_task { enum { at_once, pieces, pieces_high, place, place_high, figure = 8, depth, number = 11, bank = 12 }; }
 namespace scroll_task { enum { on, frames, frames_high, speed_x_pixels, sign_x, speed_y_pixels, sign_y, x, x_high, y, y_high, x_part, y_part, speed_x, speed_y }; }
 
 // Memory for pictures in the graphics chip, in blocks of 512 bytes. The first 16
 // hold the background's layout. Kept in order, zeros after the last one.
 struct FilmPictures {
-    static constexpr int most = 48, first_block = 0x10, full = 0x80;
+    static constexpr int most = 48, full = 0x80;
+    std::uint8_t lowest = 0x10;
     std::array<std::uint8_t, most> start{}, end{};
     std::optional<std::uint8_t> take(std::uint8_t blocks);                          // the first gap that is large enough
     bool give_back(std::uint8_t block);
@@ -60,6 +65,8 @@ struct Film {
     std::uint16_t scroll_x = 0, scroll_y = 0, shown_x = 0, shown_y = 0, moved_x = 0, moved_y = 0;
     std::uint8_t width = 32, height = 240, new_size = 0;                            // of the picture: tiles, lines; what changed
     std::uint8_t script_state = 0, script_result = 0, next_program = 0;
+    std::uint8_t screen = 0;                                                        // what the console shows, one bit each
+    Random random;
     std::uint8_t slot = 0, pictures = 0, look = 0, block = 0, with_background = 0;  // of the figure last worked on
 
     int start_task(int routine, int priority);                                      // its number, or -1
@@ -79,18 +86,27 @@ struct FilmMemory {
     std::optional<int> word(int at) const { const auto low = read(at), high = read(at + 1); return low && high ? std::optional(*low | *high << 8) : std::nullopt; }
 };
 
+// The pieces of the original's code that films call, apart from a few that only
+// one film has. `routine` is the task to start, `data` belongs to the piece.
+enum class FilmCall { unknown, show_colours, keep_colours, colours_changed, all_black, all_white, forget_pictures, picture_memory_from, stop_scrolling,
+    figure_picture, figure_palette, figure_visible, figure_rest, freeze, go_on, talk, be_quiet, start_mouth, start_speech, start_twinkle };
+struct FilmCallee { FilmCall call = FilmCall::unknown; int routine = 0, data = 0; int flag = 0; };
+
 // Where this film keeps the code of its tasks and its lists of pictures.
-struct FilmPlaces { int figure = 0, animation = 0, picture_lists = 0; std::array<std::uint16_t, 9> fades{}; };
+struct FilmPlaces { int figure = 0, animation = 0, picture_lists = 0; std::array<std::uint16_t, 9> fades{}; std::function<FilmCallee(int address)> callee; };
+
+struct Palettes { static constexpr int count = 32, size = 16; std::array<std::uint16_t, count * size> shown{}, wanted{}; };
 
 enum class FilmStep { next, rest, over, not_mine };                                 // go on with the next command; until next frame; task ended; left to the original
 class FilmPlayer {
 public:
-    FilmPlayer(Film& film, FilmMemory& memory, const FilmPlaces& places) : film(film), memory(memory), places(places) {}
+    FilmPlayer(Film& film, FilmMemory& memory, const FilmPlaces& places, Palettes& painted) : film(film), memory(memory), places(places), painted(painted) {}
     // One command at `place`, which moves on. When resting, the task remembers where.
     FilmStep script(std::uint16_t& place);
     FilmStep animation(std::uint16_t& place);
 private:
-    Film& film; FilmMemory& memory; const FilmPlaces& places;
+    Film& film; FilmMemory& memory; const FilmPlaces& places; Palettes& painted;
+    bool call(int address, int a, int x, int y);
     bool stop_animation(int slot);
     bool stop_figure(int slot);
     std::optional<int> find_picture(int list, int number) const;
@@ -102,16 +118,20 @@ private:
 
 // One frame of the scrolling, of a figure's way.
 // Four films have a later version of the scrolling that can also shake.
-void scroll_background(Film&, FilmTask& scroll, bool later_version);
+void scroll_background(Film&, FilmTask& scroll, bool later_version, bool shaking = false);
 void show_scroll(Film&, bool later_version);
 void move_figure(const Film&, FilmTask& figure);
+
+// A talking mouth, or anything else that is redrawn over and over: a script of
+// picture numbers and frames. Nothing: it has ended.
+struct MouthPicture { std::uint8_t number; };
+std::optional<MouthPicture> next_mouth(FilmTask& mouth, const std::function<std::uint8_t(int address)>& read, bool simple, bool careful);
 
 // Colours: three bits each of green, red and blue. A fade changes the chosen
 // palettes a little in each step, from what they are meant to look like.
 enum class Fade { to_black, from_black, to_white, from_white, across };
 std::uint16_t dimmed(std::uint16_t colour, int brightness, int added);              // 7, 0: as it is
 std::uint16_t nudged(std::uint16_t from, std::uint16_t to);                         // each part one closer
-struct Palettes { static constexpr int count = 32, size = 16; std::array<std::uint16_t, count * size> shown{}, wanted{}; };
 void fade_step(Palettes&, Fade, std::uint8_t step, std::uint32_t which);
 std::optional<std::uint8_t> next_fade_step(Fade, std::uint8_t step);                // nothing: that was the last
 

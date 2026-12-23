@@ -29,7 +29,7 @@ bool Film::stop_task(int number) {
 // ---- Memory for pictures ------------------------------------------------------
 
 std::optional<std::uint8_t> FilmPictures::take(std::uint8_t blocks) {
-    std::uint8_t at = first_block;
+    std::uint8_t at = lowest;
     for (int i = 0; i < most; ++i) {
         if (start[i] && (start[i] < at || start[i] - at < blocks)) { at = end[i]; continue; }
         if (start[most - 1]) return std::nullopt;                                   // the list is full
@@ -173,7 +173,21 @@ FilmStep FilmPlayer::script(std::uint16_t& place) {
         break; }
     case 0x1E: { const auto block = memory.read(word(0)); if (!block) return FilmStep::not_mine; film.memory.give_back(*block); break; }
     case 0x20: { const auto block = film.memory.take(op[2]); if (!block) return FilmStep::not_mine; memory.changed.push_back({std::uint16_t(word(0)), *block}); break; }
+    case 0x00: if (!call(word(0), op[4], op[2], op[3])) return FilmStep::not_mine; break;
+    case 0x14: if (!call(word(0), op[1], command, 1)) return FilmStep::not_mine; break;
     case 0x24: break;
+    case 0x36: {                                                                    // the console's own routines, by address
+        constexpr std::uint8_t figures = 0x40, background = 0x80;
+        switch (word(0)) {
+        case 0xE08A: film.screen |= background; break;
+        case 0xE08D: film.screen &= std::uint8_t(~background); break;
+        case 0xE090: film.screen |= figures; break;
+        case 0xE093: film.screen &= std::uint8_t(~figures); break;
+        case 0xE096: film.screen |= figures | background; break;
+        case 0xE099: film.screen &= std::uint8_t(~(figures | background)); break;
+        default: return FilmStep::not_mine;
+        }
+        break; }
     case 0x2C: {
         using namespace scroll_task; auto& task = film.tasks[film.scroll % film_tasks];
         film.scroll_x = std::uint16_t(word(0)); film.scroll_y = std::uint16_t(word(2));
@@ -192,10 +206,64 @@ FilmStep FilmPlayer::script(std::uint16_t& place) {
     case 0x3C: if (op[0] >= film_slots) return FilmStep::not_mine; film.figure(op[0]).own[figure_task::visible] = op[1]; break;
     case 0x3E: if (film.pictures_loading) return rest(here); break;
     case 0xFF: film.script_state = 0; film.script_result = 4; film.next_program = op[0]; return film.stop_task(film.current) ? FilmStep::over : FilmStep::not_mine;
-    default: return FilmStep::not_mine;                                             // loading, drawing and calling need the console
+    default: return FilmStep::not_mine;                                             // loading and drawing: see the port
     }
     place = next;
     return FilmStep::next;
+}
+
+// The pieces of code a film calls.
+bool FilmPlayer::call(int address, int a, int x, int y) {
+    const auto callee = places.callee(address);
+    const auto flag = [&](int value) { memory.changed.push_back({std::uint16_t(callee.data + x), std::uint8_t(value)}); };
+    const auto start = [&](int priority) -> FilmTask* { const int number = film.start_task(callee.routine, priority); return number < 0 ? nullptr : &film.tasks[number]; };
+    switch (callee.call) {
+    case FilmCall::show_colours: painted.shown = painted.wanted; film.colours_changed = 1; return true;
+    case FilmCall::keep_colours: painted.wanted = painted.shown; return true;
+    case FilmCall::colours_changed: film.colours_changed = 1; return true;
+    case FilmCall::all_black: painted.shown.fill(0); return true;
+    case FilmCall::all_white: std::fill_n(painted.shown.begin(), callee.data * Palettes::size, std::uint16_t(0x1FF)); film.colours_changed = 1; return true;
+    case FilmCall::forget_pictures: film.memory = {}; return true;
+    case FilmCall::picture_memory_from: film.memory = {}; film.memory.lowest = std::uint8_t(a); return true;
+    case FilmCall::stop_scrolling: film.tasks[film.scroll % film_tasks].own[scroll_task::on] = 0; return true;
+    case FilmCall::figure_picture: return y < film_slots && show_picture(y, x, a);
+    case FilmCall::figure_palette: if (x >= film_slots) return false; film.figure(x).own[figure_task::look] = std::uint8_t(a); return true;
+    case FilmCall::figure_visible: if (x >= film_slots) return false; film.figure(x).own[figure_task::visible] = std::uint8_t(a); return true;
+    case FilmCall::figure_rest: if (x >= film_slots) return false; film.figure(x).rest = std::uint8_t(a); return true;
+    case FilmCall::freeze: case FilmCall::go_on:                                    // both steps of drawing the figures
+        for (const int at : {callee.data, callee.flag}) memory.changed.push_back({std::uint16_t(at), std::uint8_t(callee.call == FilmCall::freeze ? byte(at) + 1 : 0)});
+        return true;
+    case FilmCall::talk: flag(1); memory.changed.push_back({std::uint16_t(callee.flag), std::uint8_t(x)}); return true;
+    case FilmCall::be_quiet: flag(0); return true;
+    case FilmCall::start_mouth: {                                                   // which script, column, row
+        const auto script = memory.word(callee.data + (a * 2 & 0xFF)); if (!script) return false;
+        const auto pictures = memory.word(*script); auto* mouth = pictures ? start(0x14) : nullptr; if (!mouth) return false;
+        using namespace mouth_task; auto& its = mouth->own;
+        mouth->first = std::uint8_t(*pictures); its[cells] = std::uint8_t(*pictures >> 8); mouth->word(mouth_task::script, script_high, *script + 2);
+        its[place] = 0; its[column] = std::uint8_t(x); its[row] = std::uint8_t(y); if (callee.flag >= 0) its[mouth_task::flag] = std::uint8_t(callee.flag);
+        return true; }
+    case FilmCall::start_speech: { auto* speech = start(0x20); if (speech) speech->first = std::uint8_t(a); return speech; }
+    case FilmCall::start_twinkle: {                                                 // between two sets of colours
+        auto* twinkle = start(0x14); if (!twinkle) return false;
+        twinkle->first = std::uint8_t(x); twinkle->own[twinkle_task::second] = std::uint8_t(y); twinkle->own[twinkle_task::frames] = std::uint8_t(a); return true; }
+    case FilmCall::unknown: break;
+    }
+    return false;
+}
+
+std::optional<MouthPicture> next_mouth(FilmTask& mouth, const std::function<std::uint8_t(int)>& read, bool simple, bool careful) {
+    using namespace mouth_task; auto& its = mouth.own;
+    for (int tries = 0; tries < 1000; ++tries) {
+        const int script = mouth.word(mouth_task::script, script_high); const auto number = read(script + its[place]);
+        if (number == 0xFF) { its[place] = 0; continue; }                           // from the beginning
+        if (!simple && number == 0xFE) return std::nullopt;
+        if (!simple && (number == 0xFD || (!careful && number >= 0x80))) {          // go on with what comes next
+            mouth.word(mouth_task::script, script_high, script + its[place] + 2); its[place] = 0; continue;
+        }
+        its[frames] = read(script + std::uint8_t(its[place] + 1)); its[place] = std::uint8_t(its[place] + 2);
+        return MouthPicture{number};
+    }
+    return std::nullopt;
 }
 
 // ---- A figure's animation -----------------------------------------------------
@@ -234,7 +302,12 @@ FilmStep FilmPlayer::animation(std::uint16_t& place) {
         if (command == 0xFF) { const int number = film.figures[film.slot]; if (!film.stop_task(number)) return FilmStep::not_mine; film.figures[film.slot] = 0; --film.figure_count; --film.both_count; }
         --film.animation_count; --film.both_count; film.animations[film.slot] = 0;
         return film.stop_task(film.current) ? FilmStep::over : FilmStep::not_mine; }
-    default: return FilmStep::not_mine;                                             // the two with random numbers
+    case 0x14: return rest(film.random.below(op[0]));
+    case 0x16: {                                                                    // shaking, either way
+        const auto any = [&](std::uint8_t most) { return most < 0x80 ? int(film.random.below(most)) : -int(film.random.below(std::uint8_t(-most))); };
+        const int across = any(op[0]), down = any(op[1]);
+        his[shift_x] = std::uint8_t(his[shift_x] + across); his[shift_y] = std::uint8_t(his[shift_y] + down); break; }
+    default: return FilmStep::not_mine;
     }
     place = next; me.word(animation_task::place, animation_task::place_high, next);
     return FilmStep::next;
@@ -250,7 +323,7 @@ void advance(std::array<std::uint8_t, 27>& own, int part, int low, int high, int
 }
 }
 
-void scroll_background(Film& film, FilmTask& task, bool later_version) {
+void scroll_background(Film& film, FilmTask& task, bool later_version, bool shaking) {
     using namespace scroll_task;
     auto& own = task.own;
     const bool moves = own[on] == 1;
@@ -260,6 +333,10 @@ void scroll_background(Film& film, FilmTask& task, bool later_version) {
         advance(own, x_part, x, x_high, speed_x, speed_x_pixels, sign_x);
         advance(own, y_part, y, y_high, speed_y, speed_y_pixels, sign_y);
         film.scroll_x = std::uint16_t(task.word(x, x_high)); film.scroll_y = std::uint16_t(task.word(y, y_high)); ++film.scrolled;
+    }
+    if (shaking) {                                                                  // up to three pixels off, without losing the way
+        const auto off = [&] { const int a = film.random.byte() & 3; return (film.random.byte() & 3) - a; };
+        film.scroll_x = std::uint16_t(task.word(x, x_high) + off()); film.scroll_y = std::uint16_t(task.word(y, y_high) + off()); ++film.scrolled;
     }
     // How far everything in the picture moves. The later version also notices jumps.
     if (later_version ? film.scrolled != 0 : moves) { film.moved_x = std::uint16_t(film.shown_x - film.scroll_x); film.moved_y = std::uint16_t(film.shown_y - film.scroll_y); }

@@ -342,7 +342,9 @@ The C++ in `src/rules/` has been compared with the original turn by turn. Where 
 - Figures: slots $53, animations $63; moved at 68:5401, drawn at 68:5501. Fades from 68:4a6d: shown colours $3400, wanted $e263, running $e261.
 - Pictures: size, kind (bit 6 figure, bits 0-1 depth), count, then packed like the text. Unpacker 68:4341. Picture memory 68:4257/42b9.
 - Colours and backgrounds "from the store" come from the voice chip's memory. Speech and music are one disc track.
-- Subtitles: a separate script in bank 87 (film 25: commands $eb06, text from $fa87), timed in frames since the track began.
+- Subtitles: a separate script in bank 87 (film 25: commands $eb06, text from $fa87), timed in frames since the track began. Hook 69:6b8b (others in `film_subtitles`), every frame. Clock $e97e, track $e982, script position $f845, letters $f21b, widths $f5db.
+- Mouths: flags from $e686 (3a: $e692). Loader task 68:4609. Backgrounds are stored as differences. $4062/$406f freeze the figures. Sprite list address: operands at 68:43dc/43e1.
+- Film 37 copies its next subtitles from bank 7f while the disc is still loading over it, so its loading must not be sped up.
 
 ## 10. Letters and windows (bank 6c)
 - Text loop 68:504d -> 71:6000; codes below $20: table 71:607e. Style $2b5b: bits 0-1 font (0 normal, 1 small, 2 narrow), bit 7 bold.
