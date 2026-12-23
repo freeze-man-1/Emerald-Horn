@@ -116,7 +116,7 @@ inline bool hide_panels(Screen& s) {
     if (i == 16) return s.give_up();
     for (; i < 15; ++i) { s.set(0x2E65 + i, s.look(0x2E66 + i)); s.set(0x2E75 + i, s.look(0x2E76 + i)); }
     s.set(0x2E74, 0xFF); s.set(0x2E84, 0xFF);
-    if (!s.bit(0x2082, 3)) s.bit(0x2084, 6, true);                   // the map is drawn anew anyway
+    if (s.bit(0x2082, 3)) s.bit(0x2084, 6, true);                    // the map is drawn anew anyway
     s.close_window(); s.bit(0x2080, 5, false); return s.fine();
 }
 inline bool panel_of(Screen& s) { return show_panel_of(s, s.called.x); }
