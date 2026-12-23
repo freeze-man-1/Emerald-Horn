@@ -163,6 +163,7 @@ public:
     // Either waiting, or going on with a part of the original (or another one of
     // ours), which returns to where we would have, or to `then`.
     int next = 0, then = 0, x_after = -1; Called with;
+    bool forget_caller = false;                                      // a routine that waits must take its return address off the stack, which all tasks share
     bool call(int at, int a, int x, int y, int back_to = 0) { next = at; with = {a, x, y, 0}; then = back_to; return fine(); }
     void sound(int number) { next = 0x4ACD; with.a = number; }       // after everything else
     bool wait() { return fine(); }                                   // until the next picture; goes on where it did last time
@@ -336,6 +337,7 @@ template <bool (*work)(Screen&)> bool on_screen(Machine m) {
     if (s.looked()) { m.put(0x20F7, 2); m.video(0, 2); }
     m.cpu.p &= std::uint8_t(~pce::T);
     m.spend(40);
+    if (s.forget_caller) { pce::pop(m.bus, m.cpu); pce::pop(m.bus, m.cpu); }
     if (s.then) { pce::push(m.bus, m.cpu, std::uint8_t((s.then - 1) >> 8)); pce::push(m.bus, m.cpu, std::uint8_t(s.then - 1)); }
     if (s.next) { m.cpu.a = std::uint8_t(s.with.a); m.cpu.x = std::uint8_t(s.with.x); m.cpu.y = std::uint8_t(s.with.y); m.cpu.pc = std::uint16_t(s.next); }
     else { if (s.x_after >= 0) m.cpu.x = std::uint8_t(s.x_after); m.go_back(); }

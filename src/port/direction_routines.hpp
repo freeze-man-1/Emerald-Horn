@@ -1550,6 +1550,17 @@ inline bool party_member_idle(Machine m) {
 }
 inline bool party_member_waits(Machine m) { if (!my_turn(m)) return false; Loaded stage(game(m)); auto& t = stage.me(); t.way = waiting; t.speed = 0x20; return wait(m, stage, 0x641E, 60); }
 
+// Someone of the party appears: in line from now on, and waiting.
+inline bool member_comes_on(Machine m) {
+    if (!my_turn(m)) return false;
+    auto ram = game(m); Loaded stage(ram); auto& t = stage.me();
+    if (!walker_valid(stage) || stage.crowd_size > 23) return false;
+    stage.crowd[stage.crowd_size++] = stage.now; t.rest = 0; t.stride_so_far = 0; t.pixels_left = 0;
+    Picture picture(m); if (!stage.cover(t, 8, picture)) return false;
+    if (stage.now == stage.party[0]) { note_place(ram, t); return leader_waits(m, stage, 3000); }
+    t.way = waiting; t.speed = 0x20; return wait(m, stage, 0x641E, 3000);
+}
+
 // The command that puts the party where the leader is.
 inline bool leader_arrives(Machine m) {
     if (!script_ready(m)) return false;
@@ -1672,6 +1683,7 @@ inline constexpr LiveRoutine direction_live_table[] = {
     {"step one way",     0x6D, 0x6708, {0x29,0x07,0xA6,0x2C,0x9D,0xF4,0x28,0x68}, directions::start_step<true>},
     {"step goes on",     0x6D, 0x6731, {0x20,0x32,0x64,0xF0,0x08,0x20,0xC1,0x64}, directions::next_step_frame},
     {"comes on",         0x6D, 0x6DDC, {0x20,0xB7,0x73,0x20,0xA5,0x62,0xA6,0x2C}, directions::come_on},
+    {"member comes on",  0x6D, 0x6DB6, {0x20,0xA5,0x62,0xA6,0x2C,0x9E,0x66,0x29}, directions::member_comes_on},
     {"idle again",       0x6D, 0x6DEA, {0xA6,0x2C,0xA9,0xFF,0x9D,0xF4,0x28,0x20}, directions::idle_again},
     {"idle",             0x6D, 0x6DF4, {0x8F,0x83,0x31,0xCF,0x80,0x2E,0xCF,0x82}, directions::idle},
     {"follower waits",   0x6D, 0x640F, {0xA6,0x2C,0xA9,0xFF,0x9D,0xF4,0x28,0xA9}, directions::party_member_waits},
