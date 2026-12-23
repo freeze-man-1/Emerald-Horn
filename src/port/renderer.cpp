@@ -167,8 +167,16 @@ void ed::draw_collision_boxes(const pce::DesktopFrameInput& input, pce::VideoFra
     if (const auto scene = on_the_map(input, *video, map)) {
         const auto work = [&](int at) { return int(input.peek(memory::work(std::uint32_t(at))).value_or(0)); };
         const int left = (int(frame.width) - int(input.guest.width)) / 2, wall_bit = work(0x206E), wide = map.source.width * 128, high = map.source.height * 128;
+        // Windows cover the map: there the picture shows other tiles than the map has.
+        const int across = 256 << std::min(video->vdc_registers[9] >> 4 & 3, 2), down = video->vdc_registers[9] & 0x40 ? 512 : 256, base = work(0x2054), base_high = work(0x2055);
+        const auto covered = [&](int x, int y) {
+            if (x < left || x >= left + int(input.guest.width) || !video->line_displayed[std::size_t(y)]) return false;
+            const int bx = ((video->line_scroll_x[std::size_t(y)] + x - left) & (across - 1)) >> 3, by = (video->line_scroll_y[std::size_t(y)] & (down - 1)) >> 3;
+            const auto& tile = map.at((scene->world_x + x - left) >> 3, (scene->world_y + y) >> 3); const int low = tile.number + base;
+            return video->vram[std::size_t((by * (across >> 3) + bx) & 0x7FFF)] != std::uint16_t((low & 0xFF) | ((tile.look & 0xF1) + base_high + (low >> 8)) << 8);
+        };
         const auto tint = [&](int x, int y, Colour c, int percent) {
-            if (x < 0 || y < 0 || x >= int(frame.width) || y >= int(frame.height)) return;
+            if (x < 0 || y < 0 || x >= int(frame.width) || y >= int(frame.height) || covered(x, y)) return;
             auto* dot = &frame.rgb[(std::size_t(y) * frame.width + std::size_t(x)) * 3]; const std::uint8_t to[3] = {c.r, c.g, c.b};
             for (int i = 0; i < 3; ++i) dot[i] = std::uint8_t((dot[i] * (100 - percent) + to[i] * percent) / 100);
         };
