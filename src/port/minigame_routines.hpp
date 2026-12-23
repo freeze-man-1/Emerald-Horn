@@ -114,8 +114,8 @@ inline void show_gold(Machine& m, const Digits& d) {
 // The goal is at `goal` in the program's own code. False if the most is reached.
 inline bool set_goal(Machine& m, int goal, std::uint32_t prize) {
     const auto then = gold(m) + prize;
-    if (then > most_gold) { set_gold(m, most_gold); return false; }
     for (int i = 0; i < 3; ++i) m.put(goal + i, int(then >> 8 * i));
+    if (then > most_gold) { set_gold(m, most_gold); return false; }
     return true;
 }
 inline bool count_to_goal(Machine& m, int at) {                  // a hundred at a time; true at the end
@@ -330,10 +330,10 @@ inline bool cork_starts(Machine m) {
 inline bool cork_flies(Machine m) {
     const int cork = mine(m); int hit = -1; bool on = false;
     // Its speeds are tables of steps for each mark of the needle and of the bar.
-    const int x = m.word(0x6B1D + m.get(swing) * 2 % 256) + m.get(x_rest + cork); m.put(x_rest + cork, x); const int x_now = (x >> 8) + m.get(x_at + cork) & 0xFF;
+    const int x = m.word(0x6B1D + m.get(swing) * 2 % 256) + m.get(x_rest + cork); m.put(x_rest + cork, x); const int x_now = ((x >> 8) + m.get(x_at + cork)) & 0xFF;
     if (x_now >= 8 && x_now < 0xA8) {
         m.put(x_at + cork, x_now); m.put(0x2000, x_now);
-        const int y = m.word(0x6AFD + m.get(power) * 2) + m.get(y_rest + cork); m.put(y_rest + cork, y); const int y_now = (y >> 8) + m.get(y_at + cork) & 0xFF;
+        const int y = m.word(0x6AFD + m.get(power) * 2) + m.get(y_rest + cork); m.put(y_rest + cork, y); const int y_now = ((y >> 8) + m.get(y_at + cork)) & 0xFF;
         if (y_now >= 0x20) {
             m.put(y_at + cork, y_now); m.put(0x2001, y_now); on = true;
             const int list = moved(m) + object_list;
@@ -344,7 +344,7 @@ inline bool cork_flies(Machine m) {
     }
     m.put(0x201E, hit >= 0); m.spend(400);
     if (on && hit < 0) return rest(m, 0x674D);
-    const int left = m.get(shots_left); m.put(struck + shots - left, hit >= 0 ? m.get(palette + hit) : missed);
+    const int left = m.get(shots_left); m.put(struck + ((shots - left) & 0xFF), hit >= 0 ? m.get(palette + hit) : missed);
     m.put(x_at + m.get(needle), 0xD0); remove_object(m, cork); m.put(shots_left, left - 1);
     if (left != 1) { m.put(state, 0); return task_ends(m); }
     return rest(m, 0x6784, 30);
@@ -379,7 +379,7 @@ inline bool bar_goes_on(Machine m) {
 // The result: two lines of text at the side.
 inline void write_line(Machine& m, int row, int& from) {         // up to an $FF
     const int base = m.get(0xE672) << 4;
-    for (int at = row * 64 + 3;; ++at) { const int letter = m.get(from++); if (letter == 0xFF) return; to_picture(m, at, std::uint16_t(base + (letter + 0x40 & 0xFF))); }
+    for (int at = row * 64 + 3;; ++at) { const int letter = m.get(from++); if (letter == 0xFF) return; to_picture(m, at, std::uint16_t(base + ((letter + 0x40) & 0xFF))); }
 }
 inline void fill_line(Machine& m, int row, int tile) { const int base = m.get(0xE672) << 4; for (int i = 0; i < 18; ++i) to_picture(m, row * 64 + 3 + i, std::uint16_t(base + tile)); }
 inline void picture_done(Machine& m) { m.put(0x20F7, 2); m.video(0, 2); m.spend(1500); }

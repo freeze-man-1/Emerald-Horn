@@ -16,7 +16,7 @@ constexpr bool breaks_after(std::uint8_t c) { return c == '-' || c == '^' || c =
 std::string digits_of(std::uint32_t value, int digits, char instead_of_zeros) {
     std::string out(std::size_t(digits), '0');
     for (int i = digits; i-- > 0; value /= 10) out[std::size_t(i)] = char('0' + value % 10);
-    if (!value) for (int i = 0; i + 1 < digits && out[std::size_t(i)] == '0'; ++i) out[std::size_t(i)] = instead_of_zeros;
+    if (value % 10 == 0) for (int i = 0; i + 1 < digits && out[std::size_t(i)] == '0'; ++i) out[std::size_t(i)] = instead_of_zeros;
     return out;
 }
 
