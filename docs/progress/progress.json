@@ -39,7 +39,7 @@
     [
      "part",
      "Gamepad and sound",
-     "Both are in place. Neither has been checked by a person."
+     "Sound was heard on the player's PC and works. The gamepad hasn't been tried by a person."
     ],
     [
      "part",
@@ -228,7 +228,7 @@
   },
   {
    "name": "Menus and saves",
-   "about": "The menus are done. Shop price lists and the save list still use the original code to draw.",
+   "about": "The menus and shops are done. Only the save list still uses the original code to draw.",
    "items": [
     [
      "done",
@@ -246,9 +246,9 @@
      "Equip, Items, Info, Status, Order and System, dot for dot in 495 pictures."
     ],
     [
-     "part",
+     "done",
      "Shop, inn and storage screens",
-     "Prices and payments are C++. Drawing the price rows and the conversation flow are not."
+     "Price lists, selling, who carries what, the storehouse and the inn. The conversation is in the game's own scripts."
     ]
    ]
   },
@@ -257,9 +257,9 @@
    "about": "These work today through the toolkit's PC Engine hardware layer. Native versions allow bigger improvements.",
    "items": [
     [
-     "part",
+     "done",
      "Graphics and sprites",
-     "Sprites, scrolling, map edges and loading pictures are C++. The graphics chip itself is still emulated."
+     "The port draws every line itself, the same dot for dot. The toolkit only keeps the screen's clock."
     ],
     [
      "done",
@@ -371,6 +371,11 @@
      "done",
      "Volume settings and your own music",
      "Music, voices and effects each have a volume. A mod can bring WAV files for any music track."
+    ],
+    [
+     "done",
+     "FPS display",
+     "In the F1 menu, under Video."
     ]
    ]
   },
@@ -414,18 +419,18 @@
  "next": [
   [
    "Needs you",
-   "Play build 13 on Windows",
+   "Play build 14 on Windows",
    "A few hours of normal play would show whether the story works in order. Only separate scenes were tested here."
   ],
   [
    "Rewrite next",
    "The last rare pieces",
-   "Shop price rows, the save list, setting up a fight, loading an area, and a few script commands."
+   "The save list, setting up a fight, loading an area, and a few script commands."
   ],
   [
    "Rewrite next",
-   "The console's picture",
-   "Drawing with the graphics card instead of emulating the graphics chip."
+   "Sharper picture",
+   "The port draws its own picture now, so larger or smoother drawing is possible."
   ],
   [
    "Needs you",
@@ -434,6 +439,10 @@
   ]
  ],
  "proof": [
+  [
+   "10,000,000",
+   "lines of the picture drawn by the port and by the emulated chip. 10 differ, by a few dots"
+  ],
   [
    "99.4%",
    "of the original instructions that ran in seven typical scenes are gone. Most of the rest is waiting for the next frame"

@@ -39,7 +39,8 @@ struct View {
     int places_across = 64, places_down = 32;// size of the background's table
     bool background = true, figures = true;
     // The console could show 16 pieces of figures in a line and left the rest
-    // out, which made crowds flicker. 0: no limit.
+    // out. The films count on that: their subtitle bar is made of see-through
+    // pieces that use up the 16. 0: no limit.
     int pieces_in_a_line = 16;
 };
 

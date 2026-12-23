@@ -12,8 +12,6 @@ namespace ed {
 
 class Picture : public pce::PictureEngine {
 public:
-    unsigned all_figures = 0;                // setting: no limit for pieces in a line
-
     static Picture& instance() { static Picture one; return one; }
 
     // Returns false for modes the game never uses; the toolkit draws those.
@@ -22,7 +20,7 @@ public:
         screen::View view;
         view.scroll_x = l.scroll_x; view.scroll_y = l.scroll_y;
         view.places_across = l.mode >> 4 & 2 ? 128 : l.mode >> 4 & 1 ? 64 : 32; view.places_down = l.mode & 0x40 ? 64 : 32;
-        view.background = l.control & 0x80; view.figures = l.control & 0x40; view.pieces_in_a_line = all_figures ? 0 : 16;
+        view.background = l.control & 0x80; view.figures = l.control & 0x40;
         screen::draw_line({*chip.vram, chip.satb, {}}, view, int(l.row), dots);
         if (checking_) check(chip, l, dots);
         return true;

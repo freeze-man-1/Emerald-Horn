@@ -42,6 +42,8 @@ time. No game data is included: you need your own disc image. A System Card is n
 | Main menu: equipment, items, status, order, settings | Matches the original |
 | The picture of a fight, the player's turn | Matches the original |
 | Messages in full, slot machine, shooting gallery | Matches the original |
+| Shops, inns, storehouse | Matches the original |
+| The picture: background, figures, colours | Drawn by `src/rules/picture.cpp`, the same dot for dot |
 | System Card | Not needed: `src/port/system_card.cpp` |
 
 Small routines are run beside the original on 100,000 random cases each
@@ -53,6 +55,7 @@ on-screen event in order (`tests/verify_engine.cpp`), and again in live battles.
 | Part | Where |
 |---|---|
 | Wide picture: the original frame in the middle, more of the map and its people at the sides | `src/port/renderer.cpp` |
+| The picture's connection to the toolkit, which keeps the screen's clock | `src/port/picture.hpp` |
 | Every setting, for the files and for the in-game menu (F1) | `src/port/settings.hpp` |
 | Mod folders, own music | `mods/README.txt` |
 | Lists of films and songs | `tools/list_films.py`, `tools/list_songs.py` |
@@ -159,7 +162,9 @@ else is rebuilt from their record, equipment and boosts.
 `tests/save-editor.test.js` checks it against saves packed by the original code.
 
 The menus themselves are in `src/port/menu_routines.hpp`, built from the pieces in
-`src/port/menu_screen.hpp`. Shops' price rows and the save list still use the original's code.
+`src/port/menu_screen.hpp`. Shops, inns and the storehouse are in
+`src/port/shop_routines.hpp`; what is said there is in the game's scripts. Only the save list still uses the
+original's code.
 
 ## Mistakes in the original
 

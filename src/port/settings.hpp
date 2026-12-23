@@ -20,7 +20,7 @@ struct Setting {
 };
 
 // Settings that are not about the rules of the game.
-struct ExtraSettings { unsigned sort_bags = 0, debug_menu = 0, disc_speed = 1, music_volume = 100, voice_volume = 100, effects_volume = 100, show_fps = 0, all_figures = 0; };
+struct ExtraSettings { unsigned sort_bags = 0, debug_menu = 0, disc_speed = 1, music_volume = 100, voice_volume = 100, effects_volume = 100, show_fps = 0; };
 
 inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
     using Choices = std::vector<std::pair<std::string, unsigned>>;
@@ -30,7 +30,6 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
     const auto volume = percent({0, 10, 25, 50, 75, 100, 125, 150, 200});
     return {
         {"show_fps", &extra.show_fps, 0, 1, "Video", "Show FPS", "Pictures shown per second, in a corner", off_on},
-        {"all_figures", &extra.all_figures, 0, 1, "Video", "Figures per line", "Off the original's limit, crowds don't flicker", {{"Original", 0}, {"No limit", 1}}},
         {"music_volume", &extra.music_volume, 0, 200, "Sound", "Music", "The music on the disc", volume},
         {"voice_volume", &extra.voice_volume, 0, 200, "Sound", "Voices", "", volume},
         {"effects_volume", &extra.effects_volume, 0, 200, "Sound", "Sound effects", "And the music made by the sound chip", volume},

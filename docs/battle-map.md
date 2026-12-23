@@ -409,6 +409,16 @@ The C++ in `src/rules/` has been compared with the original turn by turn. Where 
 ## 18. What still runs as original code
 Seven typical scenes ran 250 million original instructions before this step and 1.6 million after it; most of those are the two-instruction wait for the next frame. The rest is rarely needed:
 - Loading an area (6b, 6d, 6e, 7e), setting up and leaving a fight, victory text.
-- Price rows and conversation flow of shops, inns and storage; the save list's calls to the backup memory.
+- The save list's calls to the backup memory.
 - Script commands 0f, 39, 4f, 68, 6a-6c, 81, habits 0c and 11.
 - Subtitle commands 0d, 15, 17, 18, the subtitles of films 28 and 2a, interrupts in the middle of the picture, the setup of the two mini games.
+
+## 19. Shops, inns, storehouse (bank 6e)
+- The conversation is a script: buying, selling and storing are shared sub-scripts of an area ("new shop list"). Its commands: 6a-6c the list, 68 money, 5d and 6d who, 4e what to sell, 49 and 57 storehouse and bag, 58 and 4b equip after buying, 62 and 61 hide and show the map, 3f a night at the inn.
+- A command that asks starts a task (68:4b16), adds one to $20a1, and the task leaves its answer on the script's stack ($2100 + $2092): $ff back, $80 none or too dear, $81 worthless.
+- On offer: numbers $ebd4, prices $ebe4/$ebec, places in the bags $ebdc. Selling pays price * $3283 / 256: 128 in most shops, 192 in one.
+- $20ac counts the texts filled in for the code 1a: pointers $edde/$ede4, text from $e200.
+
+## 20. The picture
+- `src/rules/picture.hpp` explains tiles, figures and colours. The toolkit still counts lines and gives the frame and line interrupts; `ED_PICTURE_CHECK=1` compares every line with the toolkit's own drawing.
+- Films show their subtitle bar with see-through parts that use up the 16 pieces a line can have. Without that limit the picture shows behind the bar.

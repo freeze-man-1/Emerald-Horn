@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, build 13: walls work again after films, steady picture while talking)
+EMERALD DRAGON - PC PORT (static recompilation, build 14: shops in C++, own picture drawing, FPS display)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
