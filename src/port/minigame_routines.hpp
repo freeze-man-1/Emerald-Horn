@@ -25,25 +25,6 @@ inline bool rest(Machine& m, int address, int frames = 0) {
     m.word(routine_of(task), address); m.cpu.x = std::uint8_t(task); m.spend(60); m.go_back();
     return true;
 }
-// Runs whoever is next: once a frame, in the order of the list.
-inline bool run_tasks(Machine& m, int task) {
-    for (; task < most_tasks; task = m.get(task_next + task)) {
-        m.put(task_now, task); m.spend(40);
-        if (const int left = m.get(task_rest + task)) { if (left != 0xFF) m.put(task_rest + task, left - 1); continue; }
-        m.cpu.mpr[3] = m.get(task_bank + task); m.cpu.x = std::uint8_t(task);
-        call(m, m.word(routine_of(task)), 0x41A2);
-        return true;
-    }
-    m.go_back();
-    return true;
-}
-inline bool all_tasks(Machine m) { m.put(0x2A77, m.cpu.sp - 2); return run_tasks(m, m.get(first_task)); }
-inline bool other_tasks(Machine m) { return run_tasks(m, m.get(task_next + m.get(task_now))); }
-inline bool task_sleeps(Machine m) { const int task = m.get(task_now); m.put(task_rest + task, m.cpu.a); m.cpu.x = std::uint8_t(task); m.cpu.pc = 0x420E; return true; }
-inline bool task_yields(Machine m) {
-    const int low = pce::pop(m.bus, m.cpu);
-    return rest(m, (low | pce::pop(m.bus, m.cpu) << 8) + 1);
-}
 // The new task's number, or -1 if all are in use.
 inline int new_task(Machine& m, int priority, int address) {
     int task = 0; while (task < most_tasks && m.get(0x2654 + task)) ++task;
@@ -56,22 +37,14 @@ inline int new_task(Machine& m, int priority, int address) {
     return task;
 }
 inline bool task_ends(Machine& m) { m.cpu.pc = 0x422B; return true; }
-inline bool frame_over(Machine m) {                              // nothing to do until the next picture
-    for (int i = 0; i < 100; ++i) {
-        if (m.get(0x2241) != m.cpu.a) { m.go_back(); return true; }
-        m.spend(9);
-        if (m.cpu.irq_sampled) break;
-    }
-    return true;
-}
-
 // ---------------------------------------------------------------- objects
-// Up to 64 pictures made of parts; a list keeps them in order, those in front first.
+// Up to 64 pictures made of parts; a list keeps them in order, those in front
+// first. The films' core (kernel_routines.hpp) draws them and runs the tasks.
 enum : int { object_list = 0x2D5E, object_count = 0x2D0D, object_order = 0x2DA0, object_frame = 0x2DE2, object_look = 0x2E22, object_x = 0x2EA2, object_y = 0x2F62, object_palette = 0x2FE2,
-    set_tiles = 0x2D0E, set_shapes = 0x2D2E, set_palette = 0x2D4E, parts_drawn = 0x2216 };
+    list_start = 0x5AA9 /* in the drawing code */ };
 inline constexpr int most_objects = 64;
 // The shooting gallery has them a little further on; the drawing code tells where.
-inline int moved(Machine& m) { return m.word(0x5AA9) - object_list; }
+inline int moved(Machine& m) { return m.word(list_start) - object_list; }
 inline bool known(Machine& m) { const int by = moved(m); return by == 0 || by == 0x2B; }
 
 // Its number, or -1 if there are 64 already.
@@ -101,38 +74,6 @@ inline void remove_object(Machine& m, int object) {
     m.put(0x208E, object); m.put(by + object_order + object, 0); m.put(by + object_list + before, m.get(by + object_list + object)); m.put(by + object_count, m.get(by + object_count) - 1);
 }
 inline bool object_away(Machine m) { if (!known(m)) return false; remove_object(m, m.cpu.a); m.spend(100); m.go_back(); return true; }
-
-// Makes sprites of them all. A shape is a number of parts and a palette, then for
-// each part its place (y, x), picture and look.
-inline bool draw_objects(Machine m) {
-    if (!m.bus.vdc.enabled || !known(m)) return false;
-    const int by = moved(m);
-    int at = 0x7F00, drawn = 0; const auto sprite = [&](int value) { to_picture(m, at++, std::uint16_t(value)); };
-    const auto signed_byte = [&](int from) { return int(std::int8_t(m.get(from))); };
-    const auto draw = [&](int object) {
-        const int look = m.get(by + object_look + object), set = look & 15, own_palette = m.get(by + object_palette + object);
-        if (look & 0x10) return true;                            // hidden
-        const int x = m.get(by + object_x + object) | m.get(0x2EE2 + by + object) << 8, y = m.get(by + object_y + object) | m.get(0x2FA2 + by + object) << 8;
-        const int entry = (m.get(by + set_shapes + set) | m.get(0x2D3E + by + set) << 8) + m.get(by + object_frame + object) * 2, tiles = m.get(by + set_tiles + set) | m.get(0x2D1E + by + set) << 8;
-        for (int part = m.word(entry); const int count = m.get(part);) {          // several shapes on top of each other, a zero at the end
-            const int palette = ((own_palette == 0xFF ? m.get(part + 1) : own_palette) & 15) + m.get(by + set_palette + set);
-            part += 2;
-            for (int i = 0; i < count; ++i, part += 4) {
-                const int top = (y + 64 + signed_byte(part)) & 0xFFFF, left = (x + 32 + signed_byte(part + 1)) & 0xFFFF;
-                if (top >= 0x130 || left >= 0x120) continue;
-                sprite(top); sprite(left); sprite(m.get(part + 2) * 2 + tiles); sprite(((palette & 0xFF) | (look & 0x80)) | m.get(part + 3) << 8);
-                if (++drawn == most_objects) return false;
-            }
-        }
-        return true;
-    };
-    for (int object = m.get(by + object_list + most_objects); object < most_objects; object = m.get(by + object_list + object)) if (!draw(object)) break;
-    m.put(parts_drawn, drawn);
-    for (int i = drawn; i < most_objects; ++i) for (int k = 0; k < 4; ++k) sprite(0);
-    m.put(0x20F7, 2); m.video(0, 2); m.spend(3000);
-    m.cpu.pc = 0x5ACC;                                           // tells the graphics chip
-    return true;
-}
 
 // ---------------------------------------------------------------- signs and sound
 // Line `text` of the program's messages at a column and row of the screen, with
@@ -499,14 +440,8 @@ inline bool play_again(Machine m) {
 } // namespace shooting
 
 inline constexpr auto shared_table = std::to_array<LiveRoutine>({
-    {"games: all tasks",     0x68, 0x4190, {0xBA,0xCA,0xCA,0x8E,0x77,0x2A,0xAE,0x52}, all_tasks},
-    {"games: other tasks",   0x68, 0x41A2, {0xA4,0x27,0xBE,0x32,0x26,0x80,0xF0,0x60}, other_tasks},
-    {"games: sleep",         0x68, 0x4209, {0xA6,0x27,0x9D,0xD6,0x26,0x68,0x18,0x69}, task_sleeps},
-    {"games: give way",      0x68, 0x420E, {0x68,0x18,0x69,0x01,0xA8,0x68,0x69,0x00}, task_yields},
-    {"games: frame over",    0x68, 0x4158, {0xCD,0x41,0x22,0xF0,0xFB,0x60,0x8E,0x6A}, frame_over},
     {"games: new object",    0x68, 0x5A2A, {0xDA,0x5A,0xAE,0x0D,0x2D,0xE0,0x40,0xB0}, new_object},
     {"games: object away",   0x68, 0x5A69, {0xC9,0xFF,0xF0,0x21,0xDA,0x5A,0x85,0x8E}, object_away},
-    {"games: draw objects",  0x68, 0x5A8F, {0x9C,0x16,0x22,0xA9,0x00,0x85,0xF7,0x03}, draw_objects},
     {"games: sign",          0x69, 0x68CB, {0x9C,0xA2,0x30,0x5A,0xDA,0x64,0x00,0x20}, sign_command},
 });
 inline constexpr auto slot_table = std::to_array<LiveRoutine>({

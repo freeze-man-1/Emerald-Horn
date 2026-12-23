@@ -531,20 +531,59 @@ struct SubtitleHost {
         video_at(to); const auto* bytes = ram + (std::uint32_t(bank) << 13) + (std::uint32_t(from) & 0x3FFF); video(bytes, count);
     }
 };
+// Two films show their subtitles on a bar below the picture. It is a second part
+// of the screen that the line interrupt switches to; this moves its upper edge.
+struct SubtitleBar {
+    static constexpr int up = 0xB7, down = 0xDE;                                   // the lines where it stands
+    int part, motion, edge, speed, there;                                          // places of its state: motion 1 goes up, 2 goes down, bit 7 begins anew
+    static std::optional<SubtitleBar> find(const FilmMemory& reach, int at) {
+        if (film_code(reach, at, "a900f012")) at += 0x16;                          // something that is only used at the end
+        if (!film_code(reach, at, "a9018d....ad....480a68297f8d....f04d3af02e9007a9b78d")) return std::nullopt;
+        const int motion = *reach.word(at + 6);
+        return SubtitleBar{*reach.word(at + 3), motion, motion + 1, motion + 2, *reach.word(at + 0x2D)};
+    }
+    void step(Machine& m) const {
+        m.put(part, 1);
+        const int now = m.get(motion), way = now & 0x7F; const bool anew = now & 0x80; m.put(motion, way);
+        const auto split_at = [&](int line) { m.video(0, 6); m.video_word(line); };         // not noted in $F7: that belongs to whoever was interrupted
+        if (way == 1) {
+            const int line = anew ? down : m.get(edge) - m.get(speed); m.put(edge, line);
+            if (!anew && line <= up) { m.put(motion, 0); split_at(0xF7); } else split_at(line + 0x40);
+        } else if (way) {
+            const int line = anew ? up : (m.get(edge) + m.get(speed)) & 0xFF; m.put(edge, line);
+            if (!anew && line >= down) { m.put(there, 0); m.put(motion, 0); return; }
+            split_at(line + 0x40);
+        } else split_at(0xF7);
+        m.put(0x20F3, m.get(0x20F3) | 4); m.video(0, 5); m.video(1, m.get(0x20F3));          // the interrupt is wanted
+    }
+};
 inline bool film_subtitles_step(Machine m) {
     const auto* film = std::find_if(std::begin(film_subtitles), std::end(film_subtitles), [&](const auto& f) { return f.hook == m.cpu.pc; });
     if (film == std::end(film_subtitles) || m.get(0x2021) != 0x68) return false;
     auto* ram = m.bus.bytes->data(); auto state = subtitle_state(ram, *film);
-    // The bar behind the subtitles and what two films add here are the original's.
+    // Film 23 also begins its line effects here, if it has any; what film 2a adds is the original's.
     const int entry = m.get(m.cpu.pc + 11) | m.get(m.cpu.pc + 12) << 8; const Ram view{ram, m.bus.bytes->size()};
     const auto reach = film_memory(view, 0x69); const auto last = reach.word(entry + 1);
-    if (!last || reach.read(*last) != std::optional<std::uint8_t>(0x60) || reach.read(film->state + 8) != std::optional<std::uint8_t>(0)) return false;
+    const bool lines = last && film_code(reach, *last, "648e648f7f2e0973dd2ddd2c0001772e030613402300");
+    if (!last || (!lines && reach.read(*last) != std::optional<std::uint8_t>(0x60))) return false;
+    std::optional<SubtitleBar> bar; const bool has_bar = m.get(film->state + 8);
     const auto is = [&](std::string_view pattern) { return film_code(reach, entry, pattern); };
-    if (!is("20....ad....f00320....20....60") && !is("20....ad....f0068f2e0320....a900f0") && !is("20....a900f0..9c....20....a900f0")) return false;
+    if (!is("20....ad....f00320....20....60") && !is("20....ad....f006ef2e0320....a900f0") && !is("20....ad....f0068f2e0320....a900f0") && !is("20....a900f0..9c....20....a900f0")) return false;
+    if (has_bar) {
+        const bool can_rest = film_code(reach, entry, "20....ad....f006ef2e0320");
+        if (!can_rest || !(m.get(0x202E) & 0x40)) { bar = SubtitleBar::find(reach, reach.word(entry + (can_rest ? 12 : 9)).value_or(0)); if (!bar) return false; }
+    }
     // It works with the console's memory where the film has it, and with $e000 mapped.
     SubtitleHost host{m, ram, ram + memory::stats(std::uint32_t(0xE987 + film->moved))}; Subtitles subtitles(state, host);
     const auto e000 = m.cpu.mpr[7]; m.cpu.mpr[7] = 0x87;
-    const bool mine = subtitles.can_step(), idle = !state.running; auto work = SubtitleWork::nothing; if (mine) work = subtitles.step();
+    const bool mine = subtitles.can_step(), idle = !state.running; auto work = SubtitleWork::nothing; 
+    if (mine && lines) {                                                           // the new list, if there is one, and the first line it is for
+        m.put(0x208E, 0); m.put(0x208F, 0); const int effects = m.get(0x202E);
+        if (effects & 0x80) { for (int i = 0; i < 0x100; ++i) m.put(0x2CDD + i, m.get(0x2DDD + i)); m.put(0x202E, effects & 0x7F); }
+        m.video(0, 6); m.video_word(0x40);
+    }
+    if (mine && bar) bar->step(m);
+    if (mine) work = subtitles.step();
     m.cpu.mpr[7] = e000; if (!mine) return false;
     m.go_back(); constexpr unsigned times[] = {300, 400, 2190, 2410, 700, 2660, 1700, 1400};
     m.spend(idle ? 90 : times[int(work)] + host.cycles);
@@ -640,8 +679,8 @@ inline constexpr auto film_table = detail::trimmed<detail::film_routines().count
 namespace detail {
 struct FilmLiveTable {
     std::array<LiveRoutine, 120> all{}; std::size_t count = 0;
-    constexpr void add(const char* name, std::uint8_t bank, int address, std::array<std::uint8_t, 8> code, bool (*run)(Machine)) {
-        LiveRoutine r{name, bank, std::uint16_t(address), {}, run}; for (std::size_t i = 0; i < 8; ++i) r.code[i] = code[i];
+    constexpr void add(const char* name, std::uint8_t bank, int address, std::array<std::uint8_t, 8> code, bool (*run)(Machine), bool anywhere = false) {
+        LiveRoutine r{name, bank, std::uint16_t(address), {}, run, anywhere}; for (std::size_t i = 0; i < 8; ++i) r.code[i] = code[i];
         for (std::size_t i = 0; i < count; ++i) if (all[i].address == r.address && all[i].bank == bank && all[i].run == run && std::equal(code.begin(), code.end(), all[i].code)) return;
         all[count++] = r;
     }
@@ -676,7 +715,7 @@ constexpr auto film_live_routines() {
         t.add("film: copy a row", f.bank, f.row, {0x20,0x1E,0x3B,0x2C,0x78,0xE0,0xA6,0x11}, film_copy_row);
     }
     for (const auto& f : film_subtitles) {
-        t.add("film: subtitles", 0x69, f.hook, {0x43,0x80,0x48,0xA9,0x1F,0x18,0x65,0x21}, film_subtitles_step);
+        t.add("film: subtitles", 0x69, f.hook, {0x43,0x80,0x48,0xA9,0x1F,0x18,0x65,0x21}, film_subtitles_step, true);      // from the frame interrupt
         t.add("film: show subtitles", bank, 0x4065, {0x20,std::uint8_t(f.sprites),std::uint8_t(f.sprites >> 8),0x20,0x90,0x41,0x20,f.changed}, film_subtitles_show);
     }
     return t;

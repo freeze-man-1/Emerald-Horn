@@ -29,10 +29,14 @@ struct LiveRoutine {
     // Does the whole routine, sets the program counter, and spends about as many
     // cycles as the original. False, with nothing changed: the original runs.
     bool (*run)(Machine);
+    bool anywhere = false;                                                             // also while the System Card is mapped, as during interrupts
+    int variable = -1;                                                                 // one of the bytes above that the game changes
 };
 
 inline bool code_matches(const LiveRoutine& r, const std::uint8_t* game) {
-    return std::equal(std::begin(r.code), std::end(r.code), game + (std::uint32_t(r.bank) << 13 | (r.address & 0x1FFF)));
+    const auto* here = game + (std::uint32_t(r.bank) << 13 | (r.address & 0x1FFF));
+    for (int i = 0; i < 8; ++i) if (r.code[i] != here[i] && i != r.variable) return false;
+    return true;
 }
 
 } // namespace ed

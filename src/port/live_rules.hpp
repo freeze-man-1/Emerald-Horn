@@ -206,11 +206,12 @@ private:
             return t;
         }();
         const auto& here = places[cpu.pc & 0x3FFF];
-        if (here.none() || cpu.mpr[1] != 0xF8 || cpu.mpr[7] != 0x87) return false;
-        if (auto* beside = Beside::instance()) for (std::size_t i = live_count - std::size(glue::live_table); i < live_count; ++i)
-            if (here[i] && cpu.mpr[cpu.pc >> 13] == live(i).bank && code_matches(live(i), bus.bytes->data())) beside->check(live(i), {bus, cpu});
+        if (here.none() || cpu.mpr[1] != 0xF8) return false;
+        const auto fits = [&](std::size_t i) { return cpu.mpr[cpu.pc >> 13] == live(i).bank && (cpu.mpr[7] == 0x87 || (live(i).anywhere && !cpu.mpr[7])) && code_matches(live(i), bus.bytes->data()); };
+        if (auto* beside = Beside::instance()) for (std::size_t i = 0; i < live_count; ++i)
+            if (here[i] && (i >= live_count - std::size(glue::live_table) || std::string_view(live(i).name) == "film: subtitles") && fits(i)) beside->check(live(i), {bus, cpu});
         for (std::size_t i = 0; i < live_count; ++i)
-            if (here[i] && cpu.mpr[cpu.pc >> 13] == live(i).bank && code_matches(live(i), bus.bytes->data()) && live(i).run({bus, cpu})) { ++live_calls_[i]; return true; }
+            if (here[i] && fits(i) && live(i).run({bus, cpu})) { ++live_calls_[i]; return true; }
         return false;
     }
     std::uint64_t live_calls_[live_count]{};

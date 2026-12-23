@@ -162,11 +162,18 @@ inline bool place_sign(Machine m) {
 }
 inline bool remove_sign(Machine m) { m.cpu.a = m.get(0x2B5C); m.put(0x2B5C, 0); m.cpu.pc = 0x5C11; m.spend(20); return true; }     // takes the figure off the stage
 
+inline bool stir(Machine m) {                                    // random numbers, in every frame
+    if (m.get(0x5EBC)) return false;                             // the developers' own display
+    m.put(0x2249, m.get(0x2249) + 1); m.spend(30); m.go_back();
+    return true;
+}
+
 inline constexpr std::array<Routine, 0> table{};
 inline constexpr auto message_table = std::to_array<LiveRoutine>({
     {"message", 0x68, 0x5093, {0x20,0x87,0x48,0x2C,0x00,0x60,0xB0,0x50}, tell},
     {"place sign",  0x71, 0x6297, {0x8D,0x5C,0x2B,0xA8,0xA5,0x78,0x0A,0x18}, place_sign},
     {"remove sign", 0x71, 0x62C0, {0xAD,0x5C,0x2B,0x9C,0x5C,0x2B,0x4C,0x11}, remove_sign},
+    {"stir",        0x71, 0x7F3B, {0xEE,0x49,0x22,0x20,0x57,0x79,0x60,0xFF}, stir, true},
 });
 template <std::size_t... n> constexpr auto together(const std::array<LiveRoutine, n>&... tables) {
     std::array<LiveRoutine, (n + ...)> all{}; auto to = all.begin();
