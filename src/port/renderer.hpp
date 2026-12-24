@@ -10,8 +10,6 @@ namespace ed {
 void draw_collision_boxes(const pce::DesktopFrameInput& input, pce::VideoFrame& frame);
 void draw_enemy_hp(const pce::DesktopFrameInput& input, pce::VideoFrame& frame, unsigned how);       // 1 bars, 2 numbers, 3 both
 
-// The finished picture as the player wants it: `smooth` is the setting, below 2 the
-// picture stays exactly what it is. Keeps its own frame, so little is drawn twice.
 // The colours and the flashes, on the picture as large as the game's own.
 class FinalColours {
 public:
@@ -32,6 +30,8 @@ private:
     Colours colours_; FlashLimiter flashes_; pce::VideoFrame shown_; std::uint64_t number_ = ~std::uint64_t(0);
 };
 
+// The finished picture as the player wants it: `smooth` is the setting, below 2 the
+// picture stays exactly what it is. Keeps its own frame, so little is drawn twice.
 class FinalPicture {
 public:
     const pce::VideoFrame& of(const pce::VideoFrame& frame, unsigned smooth) {
