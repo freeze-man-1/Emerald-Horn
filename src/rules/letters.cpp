@@ -69,6 +69,7 @@ bool TilePool::give_back(int tile) {
 }
 
 char32_t unicode_of(const LetterName& name) {
+    if (name.unicode) return name.code;
     static constexpr std::uint16_t jis[] = {
 #include "jis_letters.inc"
     };

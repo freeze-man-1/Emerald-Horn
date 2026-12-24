@@ -3,6 +3,7 @@
 // that only measure are ordinary ones, in letter_rules.
 #pragma once
 #include "../rules/letters.hpp"
+#include "../rules/translation.hpp"
 #include "../rules/windows.hpp"
 #include "live_routine.hpp"
 #include "rewritten_routines.hpp"
@@ -96,9 +97,24 @@ private:
     int on_map(int column, int row) const { return ((map_y_ + row) & 31) << 6 | ((map_x_ + column) & 63); }
 };
 
+// Codes from 0x80 on are the letters of another language; see translation.hpp.
+inline char32_t own_letter(int code) { const auto* pack = translation::now; return code >= 0x80 && pack && std::size_t(code - 0x80) < pack->letters.size() ? pack->letters[std::size_t(code - 0x80)] : 0; }
+template <class Get> LetterShape own_shape(Get get, int code, bool narrow, bool bold) {
+    const auto font = [&](char c) {
+        translation::Shape s; const auto from = (narrow ? memory::in_code(0x6C, 0x699C) : memory::in_code(0x6B, 0x7AA8)) + std::uint32_t(c - 0x20) * 10;
+        for (int i = 0; i < 10; ++i) s.rows[std::size_t(i + 1)] = get(from + std::uint32_t(i));
+        s.width = narrow ? get(memory::in_code(0x69, 0x7483) + std::uint32_t(c)) : get(memory::in_code(0x6B, 0x7EB8) + std::uint32_t(c)); return s;
+    };
+    const auto letter = own_letter(code); const auto made = letter ? translation::shape_of(letter, font) : std::nullopt;
+    const auto s = made ? *made : font('?');
+    LetterShape out; out.rows = s.rows; out.width = s.width; if (bold && !narrow && out.width < 9) out = thicken(out, {});
+    return out;
+}
+
 // The two fonts for text are ten dots high. Their widths, and how to make them
 // bold, are in tables beside them.
 template <class Get> int width_of(Get get, int code, bool narrow, bool bold) {
+    if (code >= 0x80) return own_shape(get, code, narrow, bold).width;
     if (narrow) return get(memory::in_code(0x69, 0x7483 + code));
     return get(memory::in_code(0x6B, 0x7EB8 + code)) + (bold && !(get(memory::in_code(0x6B, 0x7E48 + code)) & 0x80));
 }
@@ -107,6 +123,7 @@ template <class Get> int width_of(Get get, int code, bool narrow, bool bold) {
 template <class Get> bool has_font(Get get, bool narrow) { return narrow || (get(memory::in_code(0x6B, 0x7EC8)) == 0xA6 && get(memory::in_code(0x6B, 0x7ECA)) == 0xBD); }
 
 inline LetterShape text_letter(const Desk& desk, int code, bool narrow, bool bold) {
+    if (code >= 0x80) return own_shape([&](std::uint32_t at) { return desk.get(at); }, code, narrow, bold);
     LetterShape shape;
     const auto from = (narrow ? memory::in_code(0x6C, 0x699C) : memory::in_code(0x6B, 0x7AA8)) + std::uint32_t((code - 0x20) & 0xFF) * 10;
     for (int i = 0; i < 10; ++i) shape.rows[i + 1] = desk.get(from + i);
@@ -171,6 +188,11 @@ inline bool paint(Desk& desk, const LetterShape& shape, int x, int y, LetterName
     return draw_letter(desk, desk.pool, shape, x, y, desk.colours);
 }
 
+inline LetterName name_of(int code, bool narrow, bool thick) {
+    if (code >= 0x80) return {narrow ? LetterName::narrow : LetterName::normal, std::uint16_t(own_letter(code)), thick && !narrow, true};
+    return {narrow ? LetterName::narrow : LetterName::normal, std::uint16_t(code), thick && !narrow};
+}
+
 inline void put_on_screen(Desk& desk) {
     desk.put(memory::screen_x, desk.get(memory::window_left) * 2 + desk.get(memory::pen_x)); desk.put(memory::screen_y, desk.get(memory::window_top) * 2 + desk.get(memory::pen_y));
 }
@@ -183,10 +205,10 @@ inline bool type_letter(Desk& desk) {
     if (!has_font([&](std::uint32_t at) { return desk.get(at); }, narrow)) return false;
     const auto shape = text_letter(desk, code, narrow, thick);
     const int x = desk.get(memory::pen_x) * 4 + desk.get(memory::pen_rest), next = x + shape.width;
-    if (code < 0x20 || code >= 0x80 || shape.width > 9 || desk.get(memory::pen_rest) > 3 || next > 255) return false;
+    if (code < 0x20 || (code >= 0x80 && !translation::now) || shape.width > 9 || desk.get(memory::pen_rest) > 3 || next > 255) return false;
     if (!desk.get(memory::only_measuring)) {
         put_on_screen(desk);
-        if (!paint(desk, shape, desk.get(memory::screen_x) * 4 + desk.get(memory::pen_rest), desk.get(memory::screen_y) * 4 + 2, {narrow ? LetterName::narrow : LetterName::normal, code, thick && !narrow})) return false;
+        if (!paint(desk, shape, desk.get(memory::screen_x) * 4 + desk.get(memory::pen_rest), desk.get(memory::screen_y) * 4 + 2, name_of(code, narrow, thick))) return false;
     }
     desk.bits(memory::text_modes, tall_letter_in_line, true);
     desk.put(memory::pen_x, next >> 2); desk.put(memory::pen_rest, next & 3);
@@ -208,6 +230,16 @@ inline bool type_letter_in_dialogue(Desk& desk) {
 
 inline bool paint_small(Desk& desk) {
     if (desk.get(memory::letter) == 0x7E) desk.put(memory::letter, 0x20);
+    // These are only eight dots high: letters go without their marks, others lose a row.
+    if (const auto own = own_letter(desk.get(memory::letter))) {
+        if (const char plain = translation::stand_in(own)) desk.put(memory::letter, plain);
+        else {
+            const auto tall = own_shape([&](std::uint32_t at) { return desk.get(at); }, desk.get(memory::letter), false, false); LetterShape low; low.height = 8;
+            for (int i = 0; i < 8; ++i) low.rows[std::size_t(i)] = tall.rows[std::size_t(i < 4 ? i + 1 : i + 2)];
+            if (desk.get(memory::screen_y) & 1 && !(desk.get(memory::screen_x) & 1)) desk.port = 5;
+            return paint(desk, low, desk.get(memory::screen_x) * 4, desk.get(memory::screen_y) * 4, {LetterName::small, std::uint16_t(own), false, true});
+        }
+    }
     const std::uint8_t code = desk.get(memory::letter);
     if (code >= 0x80) return false;                                  // Japanese letters, not in the English version
     if (desk.get(memory::screen_y) & 1 && !(desk.get(memory::screen_x) & 1)) desk.port = 5;

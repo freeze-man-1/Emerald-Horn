@@ -6,6 +6,7 @@
 // Two lines are drawn out of sight while the last ones are still shown. A line is
 // a row of sprites, 32 x 16 pixels each, so letters are painted into cells of 16.
 #pragma once
+#include "translation.hpp"
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -46,9 +47,9 @@ struct SubtitleState {
 // (see TextNotes for the ones in windows). Letters can reach into the next cell.
 class SubtitleNotes {
 public:
-    struct Piece { std::uint8_t code; int x, width; };               // x: of its place, from the cell's left edge
+    struct Piece { std::uint16_t code; int x, width; bool unicode = false; };               // x: of its place, from the cell's left edge
     struct Cell { std::array<std::uint16_t, 16> body; std::vector<Piece> pieces; };
-    void letter(int code, int x, int width) { open_.push_back({std::uint8_t(code), x, width}); }
+    void letter(int code, int x, int width, bool unicode = false) { open_.push_back({std::uint16_t(code), x, width, unicode}); }
     void sent(int address, const std::uint8_t* rows) {               // sixteen rows of two bytes; the next cell begins
         Cell cell; for (std::size_t i = 0; i < 16; ++i) cell.body[i] = std::uint16_t(rows[i * 2] | rows[i * 2 + 1] << 8);
         cell.pieces = open_; if (cells_.size() > 4096) cells_.clear(); cells_[address] = std::move(cell);
@@ -62,6 +63,29 @@ private:
     std::vector<Piece> open_; std::unordered_map<int, Cell> cells_;
 };
 inline SubtitleNotes subtitle_notes;
+
+// A subtitle in another language. When the script comes to its first letter, the
+// whole of it is looked up. Its letters are then passed over, and these are written
+// at the place where the script would end the line; everything else the script does
+// in between it still does.
+struct OtherSubtitle { bool on = false; std::string text; std::size_t next = 0; };
+inline OtherSubtitle other_subtitle;
+inline constexpr int widest_subtitle = 240;                          // dots; eight sprites have 256
+// In at most two lines, as even as possible. `width` measures one letter.
+template <class Width> std::string subtitle_lines(std::string text, Width width) {
+    const auto dots = [&](std::string_view s) { int n = 0; for (const char c : s) n += width(std::uint8_t(c)); return n; };
+    if (const auto cut = text.find('\r'); (cut == std::string::npos && dots(text) <= widest_subtitle) ||
+        (cut != std::string::npos && text.find('\r', cut + 1) == std::string::npos && dots(std::string_view(text).substr(0, cut)) <= widest_subtitle && dots(std::string_view(text).substr(cut + 1)) <= widest_subtitle)) return text;
+    std::replace(text.begin(), text.end(), '\r', ' ');
+    std::size_t best = std::string::npos; int least = 1 << 20;
+    for (std::size_t i = 0; i < text.size(); ++i) if (text[i] == ' ') if (const int longer = std::max(dots(std::string_view(text).substr(0, i)), dots(std::string_view(text).substr(i + 1))); longer < least) { least = longer; best = i; }
+    if (best != std::string::npos) text[best] = '\r';
+    for (std::size_t from = 0; from < text.size();) {                // what still doesn't fit is lost: nine sprites side by side are too many for the console
+        auto end = std::min(text.find('\r', from), text.size()); while (end > from && dots(std::string_view(text).substr(from, end - from)) > widest_subtitle) text.erase(--end, 1);
+        from = end + 1;
+    }
+    return text;
+}
 
 enum class SubtitleWork { nothing, command, letter, cell, sprite, cell_and_sprite, line, shown };
 
@@ -95,6 +119,7 @@ public:
         if (changed) send_cell();
         if (s.sprite_done) { finish_sprite(); return changed ? SubtitleWork::cell_and_sprite : SubtitleWork::sprite; }
         if (changed) return SubtitleWork::cell;
+        if (other_line()) return SubtitleWork::letter;
         const int c = host.get(s.place); command();
         return c >= 0x20 ? SubtitleWork::letter : c == 0x02 || c == 0x07 || c == 0x0B ? SubtitleWork::line : c == 0x05 || c == 0x16 ? SubtitleWork::shown : SubtitleWork::command;
     }
@@ -114,6 +139,60 @@ private:
     static int row(const std::uint8_t* rows, int i) { return rows[i * 2] | rows[i * 2 + 1] << 8; }
     static void row(std::uint8_t* rows, int i, int value) { rows[i * 2] = std::uint8_t(value); rows[i * 2 + 1] = std::uint8_t(value >> 8); }
 
+    // --- another language
+    int width_of(int c) const { return c < 0x80 ? s.widths[(c - 0x20) & 0xFF] : shape_of(c).width; }
+    translation::Shape shape_of(int c) const {
+        const auto font = [&](char l) { translation::Shape shape; for (int i = 0; i < 10; ++i) shape.rows[std::size_t(i + 1)] = s.font[(l - 0x20) * 10 + i]; shape.width = s.widths[l - 0x20]; return shape; };
+        const auto* pack = translation::now; const auto n = std::size_t(c - 0x80);
+        const auto made = pack && n < pack->letters.size() ? translation::shape_of(pack->letters[n], font) : std::nullopt; return made ? *made : font('?');
+    }
+    static int length_of(int c) { constexpr std::uint8_t bytes[] = {1, 3, 1, 1, 1, 1, 1, 1, 2, 5, 6, 3, 2, 1, 8, 3, 7, 7, 7, 3, 3, 1, 1}; return c < int(sizeof bytes) ? bytes[c] : 1; }
+    // The subtitle that begins here, as list_text.hpp writes it too.
+    std::string subtitle_here() const {
+        std::string out;
+        for (int at = s.place, guard = 0; guard < 600; ++guard) {
+            const int c = host.get(at);
+            if (c == 0x07 || c == 0x00 || c == 0x0B || c == 0x0F) break;
+            if (c == 0x02) out += '\r'; else if (c >= 0x80) { out += char(s.pairs[(c & 0x7F) * 2]); out += char(s.pairs[(c & 0x7F) * 2 + 1]); } else if (c >= 0x20) out += char(c);
+            at += length_of(c);
+        }
+        return out;
+    }
+    // True if this step has gone into another language's letters.
+    bool other_line() {
+        auto& o = other_subtitle; int c = host.get(s.place);
+        if (!translation::now) { o.on = false; return false; }
+        if (!o.on) {
+            if (c < 0x20 || s.whole_code || s.x || s.cells || s.sprites_in_line || s.line || s.sprites) return false;
+            const auto* found = translation::now->find(translation::readable(subtitle_here(), [](std::uint8_t) { return std::string(); })); if (!found) return false;
+            auto text = *found; if (text.starts_with(translation::own_letters)) text.erase(0, 2);
+            std::erase_if(text, [](char l) { return std::uint8_t(l) < 0x20 && l != '\r'; });
+            o = {true, subtitle_lines(text, [&](int l) { return l == '\r' ? 0 : width_of(l); }), 0};
+        }
+        while (c >= 0x20 || c == 0x02) { go_on(1); c = host.get(s.place); }
+        // Whatever the script does between the letters comes first, but no waiting.
+        if (c == 0x0B || c == 0x00 || (c != 0x07 && c != 0x01)) return false;
+        for (int n = 0; o.next < o.text.size() && n < 3 && !s.cell_changed; ++n) {
+            const int l = std::uint8_t(o.text[o.next]);
+            if (l == '\r') { if (end_of_line()) ++o.next; return true; }
+            ++o.next; if (l < 0x80) { const auto* shape = s.font + (l - 0x20) * 10; put_letter(shape, s.widths[l - 0x20], l, false); }
+            else { const auto shape = shape_of(l); put_letter(translation::ten_rows(shape).data(), shape.width, int(translation::now->letters[std::size_t(l - 0x80)]), true); }
+            if (o.next == o.text.size()) return true;
+        }
+        if (o.next < o.text.size()) return true;
+        if (c == 0x07) o.on = false;
+        return false;
+    }
+
+    // The line is full: first its last letters have to get out. True once that's done.
+    bool end_of_line() {
+        if (!s.line_ending && s.x) {
+            ++s.lines[std::size_t(s.line / 2)]; if (!(s.x & 15)) ++s.x;
+            ++s.sprite_done; ++s.cell_changed; ++s.line_ending; return false;
+        }
+        s.line_ending = 0; end_line(); return true;
+    }
+
     void command() {
         const int c = byte(0);
         if (c >= 0x20) return draw(c);
@@ -122,11 +201,8 @@ private:
         case 0x00: s.running = 0; return;
         case 0x01: if (word(1) < s.frame) go_on(3); return;                         // wait until this frame of the track
         case 0x02: case 0x07:
-            if (!s.line_ending && s.x) {                                            // first the last letters have to get out
-                ++s.lines[std::size_t(s.line / 2)]; if (!(s.x & 15)) ++s.x;
-                ++s.sprite_done; ++s.cell_changed; ++s.line_ending; return;
-            }
-            s.line_ending = 0; end_line(); go_on(1); return;
+            if (end_of_line()) go_on(1);
+            return;
         case 0x03: s.showing = 0; go_on(1); return;
         case 0x04: s.showing = 1; go_on(1); return;
         case 0x05: present(); s.showing = 1; go_on(1); return;
@@ -154,17 +230,20 @@ private:
 
     // One letter, ten rows high, at any pixel. Codes from 0x80 stand for two.
     void draw(int c) {
-        std::fill(s.letter.begin(), s.letter.end(), std::uint8_t(0));
         if (c & 0x80) { s.whole_code ^= 1; c = s.pairs[(c & 0x7F) * 2 + s.whole_code]; }
-        const auto* shape = s.font + std::uint16_t((c - 0x20) & 0xFF) * 10; const int before = s.x;
+        put_letter(s.font + std::uint16_t((c - 0x20) & 0xFF) * 10, s.widths[(c - 0x20) & 0xFF], c, false);
+        go_on(s.whole_code);
+    }
+    void put_letter(const std::uint8_t* shape, int width, int name, bool unicode) {
+        std::fill(s.letter.begin(), s.letter.end(), std::uint8_t(0));
+        const int before = s.x;
         for (int i = 0; i < 10; ++i) {
             const std::uint32_t pixels = std::uint32_t(shape[i]) << (16 - (before & 15));
             for (int k = 0; k < 3; ++k) s.letter[std::size_t(i * 3 + k)] = std::uint8_t(pixels >> (16 - k * 8));
             row(s.cell, i + 1, row(s.cell, i + 1) | int(pixels >> 8));
         }
-        s.x = std::uint8_t(before + s.widths[(c - 0x20) & 0xFF]); subtitle_notes.letter(c, before & 15, s.widths[(c - 0x20) & 0xFF]);
+        s.x = std::uint8_t(before + width); subtitle_notes.letter(name, before & 15, width, unicode);
         if ((s.x ^ before) & 0xF0) ++s.cell_changed;
-        go_on(s.whole_code);
     }
 
     // Sends a cell of 16 pixels: the letters a little fatter, and an outline

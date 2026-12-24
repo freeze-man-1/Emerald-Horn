@@ -8,7 +8,7 @@
 //   04-06 normal, small, narrow     0E, 0F  bold, not bold     15 n  colour n
 //   07 the font before              10 n  speed                1A    the next text of a list, 1D n  text n of it
 //   08-0B pen right, left, down, up 11 n  wait n frames        1B, 1C  the next number, without or with room for all its digits
-//   12 wait for a key               17, 1F nothing             1E n  number n
+//   12 wait for a key               17 17 letters of another language follow   17, 1F nothing             1E n  number n
 //   16 l t w h  opens a window for text at column l, line t      18 l t w h  opens a window       19  closes the last one
 #pragma once
 #include <array>
@@ -28,8 +28,9 @@ enum class Told {
 // Everything the game remembers about the message it is telling.
 struct Telling {
     enum Font : std::uint8_t { normal, small, narrow, none };
+    static constexpr std::uint8_t own_letters = 0x40;            // this text has letters of its own from 80 on, no groups: see translation.hpp
     std::uint16_t from = 0;                                      // the next byte
-    std::uint8_t style = 0, old_style = 0;                       // font in bits 0 and 1, bold in bit 7
+    std::uint8_t style = 0, old_style = 0;                       // font in bits 0 and 1, own letters in bit 6, bold in bit 7
     std::uint8_t speed = 0, time = 0;                            // eighths of a letter per frame (0: all at once), and what is saved up
     std::uint8_t keys = 0, letters = 0;                          // waiting for a key; letters told so far
     std::uint8_t inside = 0, pile = 0;                           // depth of texts inside texts; height of the pile where the way back is remembered

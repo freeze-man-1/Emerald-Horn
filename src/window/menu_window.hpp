@@ -31,6 +31,10 @@ struct Page {
     const Picture* pattern = nullptr; const std::uint8_t* scene = nullptr; int scene_width = 0, scene_height = 0;
 };
 
+// How everything that is written here reads in the player's language.
+inline std::string (*in_other_words)(const std::string&) = nullptr;
+inline std::string say(const std::string& s) { return in_other_words && !s.empty() ? in_other_words(s) : s; }
+
 class MenuWindow {
 public:
     explicit MenuWindow(Letters& letters) : letters(letters) {}

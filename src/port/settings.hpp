@@ -2,6 +2,7 @@
 // called in the in-game menu, and which values the menu offers.
 #pragma once
 #include "../rules/look.hpp"
+#include "../rules/translation.hpp"
 #include "../rules/turns.hpp"
 #include <algorithm>
 #include <filesystem>
@@ -95,7 +96,7 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
         {"fix_confuse_spell", &tuning.actions.fix_confuse_spell, 0, 1, "Original mistakes", "Fix confusion spell", "It works when it should fail", off_on},
         {"fix_bow_beam", &tuning.actions.fix_bow_beam, 0, 1, "Original mistakes", "Fix piercing arrow", "It was meant to widen as it flies", off_on},
         // Only in the files; the menu has a page of its own for the language.
-        {"language", &extra.language, 0, 1, "", "", "", {}},
+        {"language", &extra.language, 0, translation::last_number, "", "", "", {}},
         {"critical_start", &tuning.battle.critical_start, 0, 255, "", "", "", {}},
         {"hit_roll", &tuning.battle.hit_roll, 1, 255, "", "", "", {}},
     };

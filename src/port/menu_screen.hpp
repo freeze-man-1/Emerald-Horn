@@ -21,6 +21,7 @@
 #include "direction_routines.hpp"
 #include "letter_routines.hpp"
 #include "party_memory.hpp"
+#include "story_memory.hpp"
 #include <string>
 #include <string_view>
 
@@ -196,6 +197,7 @@ private:
 
     struct Source {
         int bank; int at; std::string spelled; std::size_t next;     // letter groups are spelled out first
+        bool own = false;                                            // letters of another language instead of groups
         int raw(const Screen& s) { if (next < spelled.size()) return std::uint8_t(spelled[next++]); return bank ? s.get(at < 0x4000 ? memory::work(std::uint32_t(at++)) : at < 0x6000 ? memory::in_code(0x68, std::uint32_t(at++)) : at < 0x8000 ? memory::in_code(std::uint32_t(bank), std::uint32_t(at++)) : memory::stats(std::uint32_t(at++))) : 0; }
     };
     struct Printing { Source from; int who, style, strings = 0, numbers = 0; std::vector<std::pair<Source, int>> outer; };
@@ -211,12 +213,13 @@ private:
     }
     int letter(Printing& p) {
         int c = p.from.raw(*this);
-        if (c >= 0x80) { p.from.spelled = group(c); p.from.next = 0; c = p.from.raw(*this); }
+        if (c == 0x17) { auto after = p.from; if (after.raw(*this) == 0x17) { p.from = after; p.from.own = true; c = p.from.raw(*this); } }
+        if (c >= 0x80 && !p.from.own) { p.from.spelled = group(c); p.from.next = 0; c = p.from.raw(*this); }
         return c;
     }
     bool print(Source from, int who, int style) {
         if (language::is_japanese() || bit(0x2084, 3) || get(memory::only_measuring) || style < 0) return give_up();      // the lists and letters here are the English ones
-        Printing p{std::move(from), who, style, 0, 0, {}};
+        Printing p{in_other_words(std::move(from)), who, style, 0, 0, {}};
         set(0x2B81, who); set(0x2B57, 0); set(0x2B56, 0); set(0x2B5C, 0); set(0x2B58, 0x10);
         for (int guard = 0; guard < 4000; ++guard) {
             const int c = letter(p);
@@ -264,7 +267,13 @@ private:
         if (w > 32 || x > 255) return give_up();
         return !word_fits(x, dots, w, w == 30 && window().height == 9 && get(memory::line_start) == 2);
     }
-    void insert(Printing& p, int at) { p.outer.emplace_back(p.from, p.style); p.from = Source{0x6D, at, {}, 0}; }
+    void insert(Printing& p, int at) { p.outer.emplace_back(p.from, p.style); p.from = in_other_words(Source{0x6D, at, {}, 0}); }
+    // What stands there in the player's language, if it isn't the game's own.
+    Source in_other_words(Source from) const {
+        if (!translation::now) return from;
+        auto reader = from; const auto text = story::whole_text([&](int) { return std::uint8_t(reader.raw(*this)); }, 0);
+        const auto* other = story::other_words(game, text); return other ? Source{0, 0, *other, 0} : from;
+    }
     bool code(Printing& p, int c) {
         const auto parameter = [&] { return p.from.raw(*this); };
         const auto place = [&] { const int n = parameter(); return n & 0x40 ? n : n & 0x7F; };
@@ -318,7 +327,9 @@ private:
         }
         if (figure >= 0x10) figure = 0;
         int to = filled_in; set(to++, 0x15); set(to++, 0x82);
-        for (auto from = nth({0x71, 0x6AF6}, figure).at; ; ++from) { const int c = look(0x71, from); if (!c) break; set(to++, c); }
+        std::string called; for (auto from = nth({0x71, 0x6AF6}, figure).at; ; ++from) { const int c = look(0x71, from); if (!c) break; called += char(c); }
+        if (const auto* other = story::other_words(game, called); other && other->size() < 60) called = *other;
+        for (const char c : called) set(to++, std::uint8_t(c));
         set(to++, 0x14); set(to, 0);
         insert(p, filled_in); return true;
     }

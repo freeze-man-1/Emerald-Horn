@@ -474,6 +474,13 @@ inline bool next_letter(Core& m) {
 inline constexpr int text_buffer = 0x3123;
 inline bool copy_text(Core& m, int to) {
     int from = m.word(0x207C), letter = 0;
+    if (translation::now && from >= 0x4000) {
+        const auto text = story::whole_text([&](int at) { return m.get(at & 0xFFFF); }, from);
+        if (const auto* other = story::other_words({m.bus.bytes->data(), m.bus.bytes->size()}, text); other && to + other->size() < 0x3223) {
+            for (const char c : *other) m.put(to++, std::uint8_t(c)); m.put(to, 0);
+            m.word(0x207C, from + int(text.size()) + 1); m.word(0x207E, to); m.flag(pce::C, true); return m.done(300, 0);
+        }
+    }
     for (int guard = 0; guard < 0x2000; ++guard) { letter = m.get(from++); m.put(to, letter); if (!letter) break; ++to; }
     m.word(0x207C, from); m.word(0x207E, to); m.flag(pce::C, true); return m.done(300, 0);
 }

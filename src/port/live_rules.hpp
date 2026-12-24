@@ -4,6 +4,8 @@
 //   verify:   the game's code decides, and the C++ answer is checked against it
 #pragma once
 #include <bitset>
+#include "language_files.hpp"
+#include "../window/menu_window.hpp"
 #include "party_routines.hpp"
 #include "walking_routines.hpp"
 #include "save_routines.hpp"
@@ -112,6 +114,9 @@ public:
         look(folder_); for (const auto& mod : mods.mods) if (mod.on) look(mods.folder(mod.name));
         return found;
     }
+    // Languages that somebody has added lie next to the mods. Any of them can be chosen while the game runs; only Japanese is another disc.
+    std::filesystem::path languages() const { return folder_.parent_path() / "languages"; }
+    void speak() { language::use(languages(), extra_.language); window::in_other_words = &language::say; }
     std::string load_folder(const std::filesystem::path& folder, const std::filesystem::path& rules) {
         for (const auto& problem : {read_rules_file(rules, settings), load_data(folder / "game-data.txt"), load_text(folder / "text.txt"), load_looks(folder / "colours.txt"), music.add(folder)}) if (!problem.empty()) return problem;
         return {};

@@ -4,6 +4,8 @@
 #include <algorithm>
 #include "../rules/between.hpp"
 #include "../rules/look.hpp"
+#include "../rules/translation.hpp"
+#include <map>
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -23,8 +25,8 @@ void draw_collision_boxes(const pce::DesktopFrameInput& input, pce::VideoFrame& 
 // Lines at the bottom of the picture, in the game's own narrow letters.
 struct Explanation {
     struct Letter { std::array<std::uint8_t, 10> rows{}; int width = 0; };
-    std::vector<std::string> lines; std::array<Letter, 95> letters{};
-    Letter letter(char c) const { return letters[std::size_t(c < ' ' || c > '~' ? 0 : c - ' ')]; }
+    std::vector<std::string> lines; std::array<Letter, 95> letters{}; std::map<char32_t, Letter> others;      // UTF-8; others: letters of another language
+    Letter letter(char32_t c) const { const auto it = others.find(c); return it != others.end() ? it->second : letters[std::size_t(c < ' ' || c > '~' ? 0 : c - ' ')]; }
 };
 void draw_explanation(pce::VideoFrame& frame, unsigned guest_width, const Explanation& text, bool letters = true);
 void fill_sides(pce::VideoFrame& frame, unsigned guest_width);

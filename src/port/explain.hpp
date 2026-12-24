@@ -2,6 +2,7 @@
 // line below the game's windows says what it does. Drawn on the finished picture.
 #pragma once
 #include "../rules/describe.hpp"
+#include "language_files.hpp"
 #include "party_memory.hpp"
 #include "renderer.hpp"
 #include "story_memory.hpp"
@@ -21,11 +22,13 @@ inline std::vector<std::string> lines(std::span<const std::uint8_t> ram, const T
     if (note.pictures <= 0) return {};
     --note.pictures;
     auto tables = memory::read_tables(ram); apply_changes(tables, tuning.data);
-    if (note.what == item || note.what == story_item) return describe_item(tables.items[std::size_t(note.number < item_count ? note.number : 0)], note.number, note.what == story_item);
+    if (note.what == item || note.what == story_item) {
+        auto out = describe_item(tables.items[std::size_t(note.number < item_count ? note.number : 0)], note.number, note.what == story_item); for (auto& line : out) line = language::say(line); return out;
+    }
     std::vector<std::string> out;
     if (note.what == magic && note.number < party_slots) for (const auto action : memory::read_party(ram).members[std::size_t(note.number)].actions)
         if (const auto what = describe_action(action, tuning.data); !what.empty()) {
-            const auto line = story::listed_name(ram, 0x7090, action + 0x6C) + " (" + std::to_string(action_cost(action, tuning.data)) + "): " + what;
+            const auto line = story::listed_name(ram, 0x7090, action + 0x6C) + " (" + std::to_string(action_cost(action, tuning.data)) + "): " + language::say(what);
             if (std::find(out.begin(), out.end(), line) == out.end()) out.push_back(line);
         }
     return out;
@@ -36,6 +39,11 @@ inline Explanation explanation(std::span<const std::uint8_t> ram, const Tuning& 
     for (std::size_t c = 0; c < e.letters.size(); ++c) {
         auto& l = e.letters[c]; l.width = std::min<int>(ram[memory::in_code(0x69, std::uint32_t(0x7483 + ' ' + c))], 8);
         for (std::size_t y = 0; y < 10; ++y) l.rows[y] = ram[memory::in_code(0x6C, std::uint32_t(0x699C + c * 10 + y))];
+    }
+    if (translation::now) for (const auto& line : e.lines) for (std::size_t at = 0; at < line.size();) {
+        const auto letter = translation::next_letter(line, at); if (letter < 0x80 || e.others.contains(letter)) continue;
+        const auto shape = translation::shape_of(letter, [&](char c) { translation::Shape s; const auto& l = e.letters[std::size_t(c - ' ')]; std::copy(l.rows.begin(), l.rows.end(), s.rows.begin() + 1); s.width = l.width; return s; });
+        Explanation::Letter l; if (shape) { l.rows = translation::ten_rows(*shape); l.width = shape->width; } e.others[letter] = l;
     }
     e.letters['+' - ' '] = {{0, 0, 0, 0x40, 0x40, 0xE0, 0x40, 0x40, 0, 0}, 4};      // the game has none
     return e;

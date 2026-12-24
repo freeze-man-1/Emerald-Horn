@@ -180,7 +180,7 @@ void film_letters(const pce::FrameVideoState& video, const pce::VideoFrame& gues
     }
     std::map<std::tuple<int, int, int>, bool> there;                 // a letter over two cells is one letter
     for (const auto& c : cells) for (const auto& p : c.note->pieces) {
-        const auto code = unicode_of({LetterName::normal, p.code, false}); if (!code || !there.emplace(std::tuple{c.x + p.x, c.y, int(p.code)}, true).second) continue;
+        const auto code = unicode_of({LetterName::normal, p.code, false, p.unicode}); if (!code || !there.emplace(std::tuple{c.x + p.x, c.y, int(p.code)}, true).second) continue;
         TextLayer::Letter l; l.code = code; l.x = float(left + c.x + p.x) + 0.6f; l.bold = true; l.baseline = float(c.y + 10); l.room = float(p.width); l.capital = 9; l.narrow = 0.80f; l.edged = true;
         l.r = body[0]; l.g = body[1]; l.b = body[2]; l.edge_r = edge[0]; l.edge_g = edge[1]; l.edge_b = edge[2];
         l.shown.push_back({left + c.x + p.x - 2, c.y - 2, p.width + 6, 16}); layer.letters.push_back(std::move(l));
@@ -207,10 +207,11 @@ std::shared_ptr<const pce::TextLayer> outline_explanation(const pce::VideoFrame&
     if (!now->covered.empty()) std::fill(now->covered.begin() + std::ptrdiff_t(std::max(top, 0)) * std::ptrdiff_t(now->width), now->covered.end(), std::uint8_t(0));      // nothing lies on the strip itself
     for (std::size_t n = 0; n < text.lines.size(); ++n) {
         int x = left + 4; bool name = text.lines[n].find("):") != std::string::npos;
-        for (const char c : text.lines[n]) {
+        for (std::size_t i = 0; i < text.lines[n].size();) {
+            const auto c = next_letter(text.lines[n], i);
             const int wide = text.letter(c).width;
             if (c != ' ') {
-                pce::TextLayer::Letter l; l.code = char32_t(static_cast<unsigned char>(c)); l.x = float(x); l.room = float(wide); l.baseline = float(top + 10 + int(n) * 9); l.capital = 7; l.narrow = 0.8f;
+                pce::TextLayer::Letter l; l.code = c; l.x = float(x); l.room = float(wide); l.baseline = float(top + 10 + int(n) * 9); l.capital = 7; l.narrow = 0.8f;
                 if (name) { l.g = 219; l.b = 73; }
                 l.shown.push_back({x - 2, top + 1, wide + 4, int(frame.height) - top - 1}); now->letters.push_back(std::move(l));
             }
@@ -316,6 +317,7 @@ const pce::VideoFrame& SharpLetters::of(const pce::DesktopFrameInput& input, con
                     l.r = l.g = l.b = 0; layer.letters.push_back(std::move(l));
                 }
                 auto& l = layer.letters[found->second]; l.shown.push_back(area);
+                if (p.letter.unicode && !top && p.y >= 0 && p.y < 3) { l.shown.back().y -= 3 - p.y; l.shown.back().height += 3 - p.y; }        // marks on capitals reach a little higher
                 if (colour) { l.r = colour[0]; l.g = colour[1]; l.b = colour[2]; }
             }
         }

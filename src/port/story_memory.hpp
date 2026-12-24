@@ -2,6 +2,7 @@
 #pragma once
 #include "../rules/script.hpp"
 #include "../rules/text.hpp"
+#include "../rules/translation.hpp"
 #include "battle_memory.hpp"
 #include "language.hpp"
 #include "party_memory.hpp"
@@ -73,6 +74,31 @@ inline bool step(MappedMemory& m) {
     return true;
 }
 
+// ---- other languages (see translation.hpp): what the player reads instead of a text
+
+inline std::string letter_group(std::span<const std::uint8_t> ram, std::uint8_t code) {
+    const auto* entry = &ram[memory::in_code(0x71, 0x6E74) + (code - 0x80) * 4]; std::string out;
+    for (int i = 0; i < 4 && entry[i]; ++i) out += char(entry[i]);
+    return out;
+}
+inline std::vector<std::string>* untranslated = nullptr;             // for whoever wants to know what is missing
+inline const std::string* other_words(std::span<const std::uint8_t> ram, std::string_view text) {
+    if (!translation::now || text.empty() || text.find(translation::own_letters) != std::string_view::npos) return nullptr;
+    const auto name = translation::readable(text, [&](std::uint8_t c) { return letter_group(ram, c); });
+    const auto* found = translation::now->find(name);
+    if (!found && untranslated && name.find_first_not_of("0123456789 ") != std::string::npos) untranslated->push_back(name);
+    return found;
+}
+// Up to the closing zero. A zero can also belong to a code. Empty if it doesn't end.
+template <class Get> std::string whole_text(Get get, int at) {
+    std::string out;
+    for (int guard = 0; guard < 600; ++guard) {
+        const std::uint8_t c = get(at++); if (!c) return out;
+        out += char(c); if (c < 0x20) for (int i = translation::bytes_after(c); i > 0; --i) out += char(get(at++));
+    }
+    return {};
+}
+
 // The packed text of the area that is loaded.
 class AreaText {
 public:
@@ -93,11 +119,7 @@ public:
         while (const auto c = byte(from++)) { out += char(c); if (out.size() > 255) break; }
         return out;
     }
-    std::string letters(std::uint8_t code) const {
-        const auto* entry = &ram[memory::in_code(0x71, 0x6E74) + (code - 0x80) * 4]; std::string out;
-        for (int i = 0; i < 4 && entry[i]; ++i) out += char(entry[i]);
-        return out;
-    }
+    std::string letters(std::uint8_t code) const { return letter_group(ram, code); }
     std::string plain(const std::string& prepared) const { return spell_out(prepared, [&](std::uint8_t code) { return letters(code); }); }
 private:
     std::span<const std::uint8_t> ram; std::uint32_t area, base = 0, table = 0;
@@ -106,12 +128,13 @@ private:
     std::uint32_t group_start(int group) const { return base + (byte(table + group * 2) | byte(table + group * 2 + 1) << 8); }
 };
 
-// The nth name of a list in bank $71, in letters: as the English game has it.
+// The nth name of a list in bank $71, in letters: as the English game has it, or in the player's language (UTF-8).
 inline std::string listed_name(std::span<const std::uint8_t> game, std::uint32_t list, int number) {
     const auto ram = language::with_names(game); if (ram.empty()) return {};
     auto at = memory::in_code(0x71, list); std::string packed;
     for (int skip = number, guard = 0; skip > 0 && guard < 0x1000; ++guard) if (!ram[at++]) --skip;
     while (ram[at] && packed.size() < 40) packed += char(ram[at++]);
+    if (const auto* other = other_words(ram, packed)) return translation::now->utf8(*other);
     auto text = AreaText(ram).plain(packed); std::erase_if(text, [](char c) { return c < ' ' || c > '~'; }); return text;
 }
 
@@ -121,7 +144,8 @@ struct Prepared { std::vector<std::pair<std::uint32_t, std::uint8_t>> writes; };
 inline std::optional<Prepared> prepare(std::span<const std::uint8_t> ram, int number, bool checked, const TextChanges& changes) {
     const AreaText text(ram);
     auto line = text.prepare(ram[memory::work(0x20AB)], number);
-    if (!changes.empty()) if (const auto* other = changes.find(text.plain(line))) line = *other;
+    if (const auto* other = other_words(ram, line)) line = *other;
+    else if (!changes.empty()) if (const auto* other = changes.find(text.plain(line))) line = *other;
     const int to = ram[memory::work(0x207E)] | ram[memory::work(0x207F)] << 8, end = to + int(line.size());
     // Names for a message are put at $E200 first.
     const bool name = to >= 0xE000 && end < 0xE800 && !checked;

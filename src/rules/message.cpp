@@ -8,7 +8,7 @@ namespace {
 // skipped together with some bytes after them.
 enum : std::int8_t { ends = -1, follow = -2 };
 constexpr std::int8_t in_a_word[32] = {follow, ends, ends, ends, follow, ends, follow, follow, ends, ends, ends, ends, ends, ends, follow, follow,
-    1, 1, 0, follow, 0, 1, ends, 0, ends, ends, follow, follow, ends, follow, follow, 0};
+    1, 1, 0, follow, 0, 1, ends, follow, ends, ends, follow, follow, ends, follow, follow, 0};
 constexpr bool breaks_after(std::uint8_t c) { return c == '-' || c == '^' || c == '_'; }
 
 } // namespace
@@ -23,6 +23,7 @@ std::string digits_of(std::uint32_t value, int digits, char instead_of_zeros) {
 void Storyteller::go_inside(std::uint16_t text) {
     for (const int byte : {t.from >> 8, t.from & 0xFF, int(t.style), int(t.speed)}) w.remember(t.pile++, std::uint8_t(byte));
     ++t.inside;
+    t.style &= std::uint8_t(~Telling::own_letters);
     t.from = text;
 }
 void Storyteller::go_back_out() {
@@ -35,7 +36,7 @@ void Storyteller::go_back_out() {
 // Bytes from 0x80 stand for up to four letters, some of which can be such groups too.
 std::uint8_t Storyteller::spell(std::uint8_t c) {
     if (!c && t.in_group()) { t.group = 0; t.from = t.after_group; c = next(); }
-    if (c < 0x80) return c;
+    if (c < 0x80 || t.style & Telling::own_letters) return c;
     t.group = c; t.after_group = t.from;
     std::size_t length = 0;
     const auto add = [&](const auto& self, std::uint8_t code, int depth) -> void {
@@ -75,7 +76,7 @@ int Storyteller::rest_of_word(int first) {
         }
         c = spell(c);
         if (c == '`') break;
-        const int width = c < 0x80 ? w.width(c, t) : -1;
+        const int width = c < 0x80 || t.style & Telling::own_letters ? w.width(c, t) : -1;
         if (width < 0) { known = false; break; }
         if (c == ' ') break;
         dots = (dots + width) & 0xFF;
@@ -88,7 +89,7 @@ int Storyteller::rest_of_word(int first) {
 
 Told Storyteller::step() {
     const auto c = next_letter();
-    if (!c) return Told::over;
+    if (!c) { t.style &= std::uint8_t(~Telling::own_letters); return Told::over; }
     if (t.font() != Telling::small && !w.at_any_place() && !w.only_measuring()) {
         // Before a space and after a hyphen: is there room for the next word?
         bool gap = c == ' ';
@@ -108,7 +109,7 @@ Told Storyteller::step() {
 Told Storyteller::tell(std::uint8_t c) {
     if (c < 0x20) return code(c);
     if (c == '`') { w.move_pen(1, 0); return Told::more; }
-    if (c >= 0x80) return Told::unable;
+    if (c >= 0x80 && !(t.style & Telling::own_letters)) return Told::unable;
     ++t.letters;
     return w.letter(c, t) ? Told::more : Told::unable;
 }
@@ -124,11 +125,12 @@ Told Storyteller::code(std::uint8_t c) {
         return inside(font + digits_of(n.value, digits, n.digits ? '~' : '\x1F'));
     };
     switch (c) {
-    case 0x00: case 0x17: case 0x1F: return Told::more;
+    case 0x00: case 0x1F: return Told::more;
+    case 0x17: { const auto here = t; if (next() == 0x17) t.style |= Telling::own_letters; else t = here; return Told::more; }
     case 0x01: w.mark_choice(); if (!w.only_measuring()) t.speed = 0; return Told::more;
     case 0x02: case 0x03: { const auto n = next(); const int to = n & 0x40 ? n : n & 0x7F; if (c == 2) w.pen_column(to); else w.pen_line(to); return Told::more; }
-    case 0x04: case 0x05: case 0x06: t.old_style = t.style; t.style = std::uint8_t((t.style & 0x80) | (c - 4)); return Told::more;
-    case 0x07: t.style = t.old_style; return Told::more;
+    case 0x04: case 0x05: case 0x06: t.old_style = t.style; t.style = std::uint8_t((t.style & 0xC0) | (c - 4)); return Told::more;
+    case 0x07: t.style = std::uint8_t((t.old_style & ~Telling::own_letters) | (t.style & Telling::own_letters)); return Told::more;
     case 0x08: w.move_pen(1, 0); return Told::more;
     case 0x09: w.move_pen(-1, 0); return Told::more;
     case 0x0A: w.move_pen(0, 1); return Told::more;

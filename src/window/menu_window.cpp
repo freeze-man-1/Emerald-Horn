@@ -59,7 +59,8 @@ void MenuWindow::frame(Canvas& c, Area a, int d, Colour inside) const {
     }
 }
 
-void MenuWindow::draw_line(Canvas& c, const Layout& l, const Line& line, Area a, bool selected, int index) {
+void MenuWindow::draw_line(Canvas& c, const Layout& l, const Line& english, Area a, bool selected, int index) {
+    Line line = english; line.label = say(line.label); line.value = say(line.value);
     const float u = l.unit, size = letter * u, y = float(a.y) + (float(a.h) - size) / 2; const int d = l.dot;
     if (selected) { c.fill(a, blue); const Area box = a; c.fill({box.x, box.y, box.w, d}, gold); c.fill({box.x, box.y + box.h - d, box.w, d}, gold); c.fill({box.x, box.y, d, box.h}, gold); c.fill({box.x + box.w - d, box.y, d, box.h}, gold); }
     if (line.kind != Line::note) places_.push_back({a, {-1, index, 0}});
@@ -67,7 +68,7 @@ void MenuWindow::draw_line(Canvas& c, const Layout& l, const Line& line, Area a,
     const float middle_x = float(a.x) + float(a.w) * 0.56f;
     const float end = c.text(letters, left, y, size, name, cut_to(letters, line.label, size, (valued ? middle_x : float(a.x + a.w)) - left - 4 * u));
     if (line.changed) c.fill({a.x + int(2.5f * u), a.y + a.h / 2 - d, 2 * d, 2 * d}, emerald);
-    if (line.later) { const float small = size * 0.72f; const std::string text = "next start"; if (end + 6 * u + letters.width(text, small) < middle_x) c.text(letters, end + 5 * u, y + size * 0.2f, small, dim, text); }
+    if (line.later) { const float small = size * 0.72f; const std::string text = say("next start"); if (end + 6 * u + letters.width(text, small) < middle_x) c.text(letters, end + 5 * u, y + size * 0.2f, small, dim, text); }
     if (!valued) { if (!line.value.empty()) c.text(letters, float(a.x + a.w) - 6 * u - letters.width(line.value, size), y, size, cyan, line.value); return; }
     const float right = float(a.x + a.w) - 5 * u; const int half = a.y + a.h / 2;
     if (line.kind == Line::on_off) {                                 // a small emerald that is lit or not
@@ -128,23 +129,23 @@ void MenuWindow::draw(Canvas& c, const Page& page) {
             const Area a{l.tabs.x + px(4) + i % columns * cell, l.tabs.y + px(4) + int(float(i / columns) * tab_row * u), cell - px(1), int(tab_row * u)};
             places_.push_back({a, {i, -1, 0}}); const bool here = i == page.tab;
             if (here) { c.fill(a, blue); c.fill({a.x, a.y, a.w, d}, gold); c.fill({a.x, a.y + a.h - d, a.w, d}, gold); c.fill({a.x, a.y, d, a.h}, gold); c.fill({a.x + a.w - d, a.y, d, a.h}, gold); }
-            c.text(letters, float(a.x) + 6 * u, float(a.y) + (float(a.h) - size) / 2, size, white, page.tabs[std::size_t(i)]);
+            c.text(letters, float(a.x) + 6 * u, float(a.y) + (float(a.h) - size) / 2, size, white, say(page.tabs[std::size_t(i)]));
         }
     }
 
     window(l.list); auto in = l.list.inside(px(5)); 
-    if (!page.title.empty()) { c.text(letters, float(in.x) + 4 * u, float(in.y), size, gold, page.title); const float end = float(in.x) + 9 * u + letters.width(page.title, size); c.fill({int(end), in.y + int(size * 0.55f), std::max(0, in.x + in.w - int(end) - px(3)), d}, dark); in.y += px(heading_row); in.h -= px(heading_row); }
+    if (!page.title.empty()) { const auto title = say(page.title); c.text(letters, float(in.x) + 4 * u, float(in.y), size, gold, title); const float end = float(in.x) + 9 * u + letters.width(title, size); c.fill({int(end), in.y + int(size * 0.55f), std::max(0, in.x + in.w - int(end) - px(3)), d}, dark); in.y += px(heading_row); in.h -= px(heading_row); }
     if (page.side && page.side->big) {
         const auto a = room_for_picture(c.width, c.height, page); const auto& p = page.side->picture; if (!p.empty()) c.picture(p, {a.x, a.y, p.width, p.height});
         const float s = 8 * u, x = float(a.x + a.w) + 6 * u; float y = float(a.y);
         for (const auto& t : page.side->lines) { std::string_view text = t; float at = x;
             if (text.size() > 1 && text[0] == '@') { const Colour k = text[1] == 'r' ? Colour{255, 72, 72} : text[1] == 'g' ? emerald : text[1] == 'y' ? gold : dim; c.fill({int(x), int(y + s * 0.2f), int(s * 0.6f), int(s * 0.6f)}, k); at += s; text.remove_prefix(2); while (!text.empty() && text[0] == ' ') text.remove_prefix(1); }
-            c.text(letters, at, y, s, white, cut_to(letters, std::string(text), s, float(l.list.x + l.list.w) - 5 * u - at)); y += 11 * u; }
+            c.text(letters, at, y, s, white, cut_to(letters, say(std::string(text)), s, float(l.list.x + l.list.w) - 5 * u - at)); y += 11 * u; }
     } else {
         if (page.side) {
             const Area a{in.x + in.w * 62 / 100, in.y, in.w - in.w * 62 / 100, in.h}; in.w = in.w * 62 / 100 - px(5); float y = float(a.y); const auto& p = page.side->picture;
             if (!p.empty()) { const int w = std::min(a.w, a.h * 6 / 10 * p.width / p.height), h = w * p.height / p.width; c.fill({a.x - d, a.y, w + 2 * d, h + 2 * d}, bright); c.picture(p, {a.x, a.y + d, w, h}); y += float(h) + 6 * u; }
-            for (const auto& t : page.side->lines) { if (y + size > float(a.y + a.h)) break; c.text(letters, float(a.x), y, size * 0.88f, white, cut_to(letters, t, size * 0.88f, float(a.w))); y += 11 * u; }
+            for (const auto& t : page.side->lines) { if (y + size > float(a.y + a.h)) break; c.text(letters, float(a.x), y, size * 0.88f, white, cut_to(letters, say(t), size * 0.88f, float(a.w))); y += 11 * u; }
         }
         if (page.progress) in.h -= px(20);
         // Where every line goes, then as much of it as fits, with the chosen one in view.
@@ -161,7 +162,7 @@ void MenuWindow::draw(Canvas& c, const Page& page) {
         heading.clear();
         for (std::size_t i = 0; i < page.lines.size(); ++i) {
             const auto& line = page.lines[i]; const int y = in.y + tops[i] - int(scroll_); const bool headed = !line.heading.empty() && line.heading != heading; heading = line.heading;
-            if (headed && y + px(line_row) <= in.y + in.h + d) { const int hy = y - px(heading_row); if (hy >= in.y - d && hy + px(heading_row) <= in.y + in.h) { const float s = size * 0.88f; const float end = c.text(letters, float(in.x) + 4 * u, float(hy) + 2 * u, s, gold, line.heading); c.fill({int(end + 5 * u), hy + int(2 * u + s * 0.55f), std::max(0, in.x + in.w - int(end + 5 * u) - px(2)), d}, dark); } }
+            if (headed && y + px(line_row) <= in.y + in.h + d) { const int hy = y - px(heading_row); if (hy >= in.y - d && hy + px(heading_row) <= in.y + in.h) { const float s = size * 0.88f; const float end = c.text(letters, float(in.x) + 4 * u, float(hy) + 2 * u, s, gold, say(line.heading)); c.fill({int(end + 5 * u), hy + int(2 * u + s * 0.55f), std::max(0, in.x + in.w - int(end + 5 * u) - px(2)), d}, dark); } }
             if (y < in.y - d || y + px(line_row) > in.y + in.h + d) continue;
             draw_line(c, l, line, {in.x, y, in.w, px(line_row)}, int(i) == chosen && line.kind != Line::note, int(i));
         }
@@ -172,8 +173,8 @@ void MenuWindow::draw(Canvas& c, const Page& page) {
     }
 
     window(l.help); const auto h = l.help.inside(px(6)); float y = float(l.help.y) + 5 * u; int shown = 0;
-    for (const auto& t : wrapped(letters, page.help, size, float(h.w))) { if (shown++ == 2) break; c.text(letters, float(h.x), y, size, white, t); y += 11 * u; }
-    if (!page.keys.empty()) { const float s = size * 0.8f; c.text(letters, float(h.x), float(l.help.y + l.help.h) - 5 * u - s, s, middle, cut_to(letters, page.keys, s, float(h.w))); }
+    for (const auto& t : wrapped(letters, say(page.help), size, float(h.w))) { if (shown++ == 2) break; c.text(letters, float(h.x), y, size, white, t); y += 11 * u; }
+    if (!page.keys.empty()) { const float s = size * 0.8f; c.text(letters, float(h.x), float(l.help.y + l.help.h) - 5 * u - s, s, middle, cut_to(letters, say(page.keys), s, float(h.w))); }
 }
 
 MenuWindow::Spot MenuWindow::at(int x, int y) const {

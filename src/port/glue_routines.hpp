@@ -58,10 +58,11 @@ public:
             const int fighter = d.get(place::acting);
             if (fighter >= 5 && fighter < 13) {                  // enemies have a line of the area's text
                 const int line = d.get(memory::stats(0xE9D1) + std::uint32_t(fighter)); auto trap = memory::in_code(0x71, 0x65B7);
-                if (line == 0xFF) { while (const auto c = d.get(trap++)) { out += char(c); if (out.size() > 40) return false; } return true; }
+                if (line == 0xFF) { while (const auto c = d.get(trap++)) { out += char(c); if (out.size() > 40) return false; } translate(out); return true; }
                 const int group = d.get(place::enemy_names); d.put(memory::work(0x20AB), group);
                 const story::AreaText text({m.bus.bytes->data(), m.bus.bytes->size()});
                 out = text.prepare(group, line);
+                if (translate(out)) return out.size() < 60;
                 if (text_changes && !text_changes->empty() && !language::is_japanese()) if (const auto* other = text_changes->find(text.plain(out))) out = *other;
                 return out.size() < 60;
             }
@@ -70,13 +71,18 @@ public:
         auto at = place::names;
         for (int skip = who < 0x10 ? who : 0; skip > 0;) if (!d.get(at++)) --skip;
         while (const auto c = d.get(at++)) { out += char(c); if (out.size() > 40) return false; }
-        return true;
+        translate(out); return true;
     }
+    bool translate(std::string& text) const { const auto* other = story::other_words({m.bus.bytes->data(), m.bus.bytes->size()}, text); if (other) text = *other; return other; }
     Number number(int which) const override {
         const auto part = [&](int at) { return d.get(memory::stats(at) + std::uint32_t(which & 0xFF)); };
         return {std::uint32_t(part(0xEDBA) | part(0xEDC3) << 8 | part(0xEDCC) << 16), part(0xEDD5)};
     }
-    std::uint16_t listed_text(int which) const override { return std::uint16_t(d.get(memory::stats(0xEDDE) + std::uint32_t(which & 0xFF)) | d.get(memory::stats(0xEDE4) + std::uint32_t(which & 0xFF)) << 8); }
+    std::uint16_t listed_text(int which) const override {
+        const auto at = std::uint16_t(d.get(memory::stats(0xEDDE) + std::uint32_t(which & 0xFF)) | d.get(memory::stats(0xEDE4) + std::uint32_t(which & 0xFF)) << 8);
+        if (translation::now) if (auto text = story::whole_text([&](int place) { return this->text(std::uint16_t(place)); }, at); translate(text) && text.size() < 250) return const_cast<MessageDesk*>(this)->write_down(text);
+        return at;
+    }
 
     bool letter(std::uint8_t code, const Telling& t) override {
         choose(code, t);
@@ -88,7 +94,7 @@ public:
     }
     int width(std::uint8_t code, const Telling& t) override {
         const auto get = [&](std::uint32_t at) { return d.get(at); };
-        if (code >= 0x80 || !letters::has_font(get, t.font())) return -1;
+        if (!letters::has_font(get, t.font())) return -1;
         choose(code, t);
         return letters::width_of(get, code, t.font(), t.bold());
     }

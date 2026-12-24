@@ -400,8 +400,8 @@ void ed::draw_explanation(pce::VideoFrame& frame, unsigned guest_width, const Ex
     for (int y = 0; y < high; ++y) for (int x = 0; x < int(guest_width); ++x) dot(x, top + y, y ? Colour{0, 0, 73} : Colour{182, 182, 219});
     for (std::size_t n = 0; letters && n < text.lines.size(); ++n) {
         int x = 4; bool name = text.lines[n].find("):") != std::string::npos;       // a spell's name comes first
-        for (const char c : text.lines[n]) {
-            const auto letter = text.letter(c);
+        for (std::size_t i = 0; i < text.lines[n].size();) {
+            const auto c = translation::next_letter(text.lines[n], i); const auto letter = text.letter(c);
             for (int y = 0; y < 10; ++y) for (int bit = 0; bit < letter.width; ++bit) if (letter.rows[std::size_t(y)] & 0x80 >> bit) dot(x + bit, top + 2 + int(n) * line_height + y, name ? Colour{255, 219, 73} : Colour{255, 255, 255});
             x += letter.width; if (c == ':') name = false;
         }

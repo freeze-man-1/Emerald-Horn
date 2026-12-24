@@ -45,6 +45,7 @@ struct LetterName {
     enum Font : std::uint8_t { normal, narrow, small, full } font = normal;
     std::uint16_t code = 0;                                      // as in ASCII, for nearly all of them
     bool bold = false;
+    bool unicode = false;                                        // a letter of another language: the code is its Unicode
 };
 // As Unicode, or 0 if an outline font can't have it: then its dots are shown.
 char32_t unicode_of(const LetterName&);

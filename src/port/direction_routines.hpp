@@ -1132,7 +1132,17 @@ inline bool print(Machine& m, Loaded& stage, int speed, int style) {
     stage.also(text_credit, 16); stage.also(text_waits, 0); stage.also(text_inside, 0); stage.also(in_code(0x68, 0x515A), m.cpu.mpr[3]);
     return hand_over(m, stage, 0x5093, 300);
 }
-inline bool text_begins(Machine m) { if (!my_turn(m)) return false; Loaded stage(game(m)); return print(m, stage, m.cpu.a, m.cpu.y); }
+inline bool text_begins(Machine m) {
+    if (!my_turn(m)) return false;
+    Loaded stage(game(m));
+    // A text that is told from where it lies in the game's own memory: in another language it goes where messages are put together.
+    if (const int at = m.word(0x207C); translation::now && at >= 0x4000 && at < 0x8000)
+        if (const auto* other = story::other_words(stage.ram, story::whole_text([&](int place) { return m.get(place & 0xFFFF); }, at)); other && other->size() < 0xFF) {
+            for (std::size_t i = 0; i <= other->size(); ++i) stage.also(work(std::uint32_t(0x3123 + i)), i < other->size() ? std::uint8_t((*other)[i]) : 0);
+            stage.also(text_at, 0x23); stage.also(text_at + 1, 0x31);
+        }
+    return print(m, stage, m.cpu.a, m.cpu.y);
+}
 inline bool text_goes_on(Machine m) {                            // with as many letters as a frame's time allows
     if (!my_turn(m)) return false;
     Loaded stage(game(m)); const auto ram = stage.ram;
