@@ -1,0 +1,60 @@
+// Finds out where the original's own code still runs. Everything the game does
+// should be C++ by now. What isn't comes by here, one instruction at a time.
+//
+// The setting "Original code" says what happens then: nothing, a note on the screen
+// and in data/original-code.txt, or the game stops there as if that code were gone.
+#pragma once
+#include "battle_memory.hpp"
+#include "pce/runtime.hpp"
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace ed {
+
+class OriginalCode {
+public:
+    enum Wish : unsigned { allow = 0, tell = 1, stop = 2 };
+    // A stretch of original code: from where C++ left off until it took over again.
+    struct Stretch {
+        std::uint16_t pc = 0; std::uint8_t bank = 0; std::array<std::uint8_t, 8> code{};
+        std::uint64_t times = 0, instructions = 0; std::uint8_t area = 0, room = 0; bool fight = false; std::uint64_t picture = 0;
+    };
+    // `ours`: C++ ran right before, so this is where it had to stop.
+    void step(const pce::Bus& bus, const pce::Cpu& cpu, bool ours) {
+        const auto place = pce::Bus::physical(cpu, cpu.pc);
+        if (cpu.pc >> 13 == 7 && !cpu.mpr[7]) { if (ours) now_ = nullptr; ++card; return; }                      // the System Card, if there is one
+        if (ours || !now_ || cpu.pc < last_ - 0x100 || cpu.pc > last_ + 0x100) {
+            const auto key = std::uint64_t(place) << 8 | bus.bytes->data()[place]; auto& s = found[key]; now_ = &s;
+            if (!s.times++) {
+                const auto* m = bus.bytes->data(); s.pc = cpu.pc; s.bank = std::uint8_t(place >> 13); for (std::uint32_t i = 0; i < 8 && place + i < bus.bytes->size(); ++i) s.code[i] = m[place + i];
+                s.area = m[memory::work(0x263A)]; s.room = m[memory::work(0x263B)]; s.fight = m[memory::work(0x2083)] & 1; s.picture = bus.vdc.video.sequence(); fresh_ = s;
+            }
+        }
+        last_ = cpu.pc; ++now_->instructions; ++total;
+    }
+    // The newest one that hasn't been told yet.
+    std::optional<Stretch> news() { auto n = fresh_; fresh_.reset(); return n; }
+    void ends() { now_ = nullptr; }
+    static std::string line(const Stretch& s) {
+        char text[200]; std::snprintf(text, sizeof text, "%02x:%04x  %02x %02x %02x %02x %02x %02x %02x %02x  area %02x room %02x%s  picture %llu  %llu times, %llu instructions", s.bank, s.pc, s.code[0], s.code[1], s.code[2], s.code[3], s.code[4], s.code[5], s.code[6], s.code[7], s.area, s.room, s.fight ? " fight" : "", static_cast<unsigned long long>(s.picture), static_cast<unsigned long long>(s.times), static_cast<unsigned long long>(s.instructions));
+        return text;
+    }
+    std::string report() const {
+        std::vector<const Stretch*> all; for (const auto& [key, s] : found) all.push_back(&s);
+        std::sort(all.begin(), all.end(), [](auto* a, auto* b) { return a->instructions > b->instructions; });
+        std::string out = "original code: " + std::to_string(total) + " instructions in " + std::to_string(all.size()) + " places, System Card " + std::to_string(card) + "\n"; for (const auto* s : all) out += line(*s) + "\n";
+        return out;
+    }
+    std::map<std::uint64_t, Stretch> found; std::uint64_t total = 0, card = 0;
+private:
+    Stretch* now_ = nullptr; int last_ = 0; std::optional<Stretch> fresh_;
+};
+
+} // namespace ed

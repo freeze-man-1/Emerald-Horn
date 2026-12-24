@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <set>
 #include "language_files.hpp"
+#include "original_code.hpp"
 #include "../window/menu_window.hpp"
 #include "party_routines.hpp"
 #include "walking_routines.hpp"
@@ -184,21 +185,22 @@ public:
 
     // Runs everything that is C++ from here on, one piece after the other, until
     // the original has to do something itself. Now and then the host gets a turn.
-    // Returns whether anything ran.
+    // Returns whether it could go on at once: then the original has nothing to do here.
     bool before_instruction(pce::Bus& bus, pce::Cpu& cpu) {
         if (mode != Mode::native) { one_piece(bus, cpu); return false; }
         kernel::battle_speed = int(extra_.battle_speed);
-        const auto start = cpu.ticks, frame = bus.vdc.video.sequence(); bool any = false;
+        const auto start = cpu.ticks, frame = bus.vdc.video.sequence(); ours_before_ = false;
         for (int i = 0; i < 1000 || work_time_.waiting(cpu); ++i) {
             const auto pc = cpu.pc; const auto sp = cpu.sp; const auto ticks = cpu.ticks;
             one_piece(bus, cpu);
-            if (cpu.pc == pc && cpu.sp == sp && cpu.ticks == ticks) break;
-            any = true; bus.begin_instruction(cpu); bus.service_interrupt(cpu);
+            if (cpu.pc == pc && cpu.sp == sp && cpu.ticks == ticks) { original.step(bus, cpu, ours_before_); return false; }
+            ours_before_ = true; bus.begin_instruction(cpu); bus.service_interrupt(cpu);
             const bool time_for_host = cpu.ticks - start > 20000 || bus.vdc.video.sequence() != frame;
             if (time_for_host && !work_time_.waiting(cpu) && (cpu.pc == kernel::waiting || cpu.pc == kernel::film_waiting || cpu.ticks - start > 200000)) break;    // best while the game waits: there the original's next instruction is no loss
         }
-        return any;
+        return true;
     }
+    OriginalCode original;                                          // what C++ doesn't do
     // True if C++ has done something in the place of the original.
     bool one_piece(pce::Bus& bus, pce::Cpu& cpu) {
         if (mode == Mode::original) return false;
@@ -253,6 +255,7 @@ public:
         out << " script commands " << calls_[script_index] << ", texts " << calls_[text_index] << ",";
         out << " total " << total << ", turns " << turns_.passes << " (" << turns_.mismatches << " differ, " << turns_.cues_played << " cues played), mismatches " << mismatches_ << ", unchecked " << pending_.size() + dropped_;
         if (std::getenv("ED_SOAK")) { out << "\nactions played:"; for (int i = 0; i < 256; ++i) if (turns_.actions_done[i]) out << ' ' << std::hex << i << 'x' << std::dec << turns_.actions_done[i]; }
+        if (std::getenv("ED_STRICT")) out << "\n" << original.report();
         out << live_check_.report();
         return out.str();
     }
@@ -307,6 +310,7 @@ private:
     }
     WorkTime work_time_;
     LiveCheck live_check_;
+    bool ours_before_ = false;
     std::uint64_t live_calls_[live_count]{};
     // The script engine and the text decoder. Returns whether the C++ took over.
     bool tell_story(pce::Bus& bus, pce::Cpu& cpu) {
