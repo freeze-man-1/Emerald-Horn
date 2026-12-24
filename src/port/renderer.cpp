@@ -7,8 +7,11 @@
 #include "pce/port_render.hpp"
 #include <algorithm>
 #include <array>
+#include <chrono>
+#include <cmath>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <map>
 #include <optional>
 
@@ -75,7 +78,7 @@ std::array<std::uint16_t, 256> figures_beside(const pce::DesktopFrameInput& inpu
         for (int part = 0; part < parts && count < 64; ++part, at += 5) {
             const int flags = data(4);
             const int y = data(0) - (flags & 4 ? 256 : 0) + top + 64, x = data(1) - (flags & 2 ? 256 : 0) + left + 32;
-            if ((x > (flags & 1 ? 0 : 16) && x < 0x120) || x < -200 || x > 700 || y < 0 || y > 0x130) continue;   // the original drew it, or too far
+            if ((x > (flags & 1 ? 0 : 16) && x < 0x120) || x < -260 || x > 700 || y < 0 || y > 0x130) continue;   // the original drew it, or too far
             const int pattern = data(2) * 2 + (work(0x2BED + set) | work(0x2BFD + set) << 8);
             const int colours = ((look & 0x80 | work(0x2C3D + set)) + data(3)) | (look & 0x40 ? 15 : 0);
             list[count * 4] = std::uint16_t(y); list[count * 4 + 1] = std::uint16_t(x & 0x3FF);
@@ -101,7 +104,10 @@ WideMap& current_map(const pce::DesktopFrameInput& input) {
     return map;
 }
 
-struct Colour { std::uint8_t r, g, b; };
+// How many dots across: enough for 32:9.
+unsigned wide_width(const pce::DesktopFrameInput& input) { const auto normal = input.guest.width; return input.camera_width(normal * 3 / 4, normal, normal * 14 / 5) & ~1u; }
+
+struct Colour { std::uint8_t r, g, b; }; static_assert(sizeof(Colour) == 3);
 Colour colour(std::uint16_t c) { const auto level = [](int v) { return std::uint8_t((v & 7) * 255 / 7); }; return {level(c >> 3), level(c >> 6), level(c)}; }
 
 } // namespace
@@ -113,7 +119,7 @@ bool pce::render_desktop_frame(const DesktopFrameInput& input, VideoFrame& outpu
     if (guest.width < 200 || guest.height < 200) return false;
     // On a television the picture was 4:3 however many dots it had across, so
     // the wide one gets as many more dots as it is wider.
-    const unsigned width = input.camera_width(guest.width * 3 / 4, guest.width, guest.width * 5 / 2) & ~1u;
+    const unsigned width = wide_width(input);
     if (width <= guest.width) return false;
     const int left = int(width - guest.width) / 2, right = left + int(guest.width);
     output.display_aspect = double(width) / guest.width * 4 / 3;
@@ -159,6 +165,136 @@ bool pce::render_desktop_frame(const DesktopFrameInput& input, VideoFrame& outpu
     if (check && ++frames % 100 == 0) std::fprintf(stderr, "wide picture: %lld frames, %lld dots, %lld differ\n", frames, checked, wrong), checked = wrong = 0;
     map.source.byte = {};
     return true;
+}
+
+// ---------------------------------------------------------------- pictures between two others
+
+ed::BetweenPictures::Known ed::BetweenPictures::look(const pce::DesktopFrameInput& input) const {
+    Known k; k.sequence = input.sequence; k.epoch = input.presentation_epoch; const auto* video = input.video_state();
+    if (!video || input.guest.width < 200 || input.guest.height < 200 || input.peek(memory::work(0x2083)).value_or(1) & 1) return k;
+    // The whole picture has to scroll as one.
+    const int wide = 256 << std::min(video->vdc_registers[9] >> 4 & 3, 2), high = video->vdc_registers[9] & 0x40 ? 512 : 256; bool any = false;
+    for (int y = 0; y < int(input.guest.height); ++y) if (video->line_displayed[std::size_t(y)]) {
+        const int sx = video->line_scroll_x[std::size_t(y)] & (wide - 1), sy = (video->line_scroll_y[std::size_t(y)] - y) & (high - 1);
+        if (!any) { k.scroll_x = sx; k.scroll_y = sy; any = true; } else if (sx != k.scroll_x || sy != k.scroll_y) return k;
+    }
+    if (!any) return k;
+    WideMap& map = current_map(input);
+    if (const auto scene = on_the_map(input, *video, map)) k.scene = Place{scene->world_x, scene->world_y};
+    map.source.byte = {};
+    if (k.scene && wide_width(input) > input.guest.width) k.beside = figures_beside(input);
+    return k;
+}
+
+bool ed::BetweenPictures::prepare(const pce::DesktopFrameInput& before, const pce::DesktopFrameInput& now) {
+    if (newest_.sequence == now.sequence && newest_.epoch == now.presentation_epoch) return can_;
+    const auto began = std::chrono::steady_clock::now();
+    const Known old = newest_.sequence == before.sequence && newest_.epoch == before.presentation_epoch ? newest_ : look(before);
+    newest_ = look(now); can_ = false; ++counts.pairs;
+    const auto done = [&] { counts.ns += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - began).count(); return can_; };
+    if (!old.scene || !newest_.scene || before.guest.width != now.guest.width || before.guest.height != now.guest.height) return done();
+    const auto &was = *before.video_state(), &is = *now.video_state();
+    if (was.vdc_registers[9] != is.vdc_registers[9]) return done();
+    const int wide = 256 << std::min(is.vdc_registers[9] >> 4 & 3, 2), high = is.vdc_registers[9] & 0x40 ? 512 : 256;
+    const Step moved{scroll_step(old.scroll_x, newest_.scroll_x, wide), scroll_step(old.scroll_y, newest_.scroll_y, high)};
+    // The place on the map has to have changed by the same: otherwise this is another area or a cut.
+    if (std::abs(moved.x) > longest_step || std::abs(moved.y) > longest_step || newest_.scene->x - old.scene->x != moved.x || newest_.scene->y - old.scene->y != moved.y) { ++counts.refused; return done(); }
+    ground_ = {-moved.x, -moved.y};
+    if (!(ground_ == Step{}) && now.peek(memory::work(0x3121)).value_or(1)) return done();      // a window that opens while the map still moves would move with it
+    own_ = sprite_steps(was.satb, is.satb, ground_); more_ = sprite_steps(old.beside, newest_.beside, ground_);
+    const auto still = [](const Step& s) { return s == Step{}; };
+    if (still(ground_) && std::all_of(own_.begin(), own_.end(), still) && std::all_of(more_.begin(), more_.end(), still)) return done();
+    ++counts.moving;
+    static pce::VideoFrame check; draw(now, 1, 1, false, check);
+    can_ = check.rgb == now.guest.rgb; counts.wrong += !can_;
+    return done();
+}
+
+void ed::BetweenPictures::draw(const pce::DesktopFrameInput& now, double at, int scale, pce::VideoFrame& out) const { draw(now, at, scale, true, out); }
+
+void ed::BetweenPictures::draw(const pce::DesktopFrameInput& now, double at, int scale, bool sides, pce::VideoFrame& out) const {
+    const auto& guest = now.guest; const auto& video = *now.video_state();
+    const int normal = int(guest.width), high = int(guest.height), wide = sides ? int(wide_width(now)) : normal, left = (wide - normal) / 2, k = scale;
+    out.width = unsigned(wide * k); out.height = unsigned(high * k); out.pixel_scale = unsigned(k);
+    out.display_aspect = wide > normal ? double(wide) / normal * 4 / 3 : guest.display_aspect; out.rgb.resize(std::size_t(wide * k) * std::size_t(high * k) * 3);
+    const auto back = [&](int step) { return int(std::lround((1 - at) * step * k)); };      // how far something is behind its new place, in dots of `out`
+    const int gx = back(ground_.x), gy = back(ground_.y);
+
+    // The sprites, last first: the first in the list is on top.
+    static std::vector<std::uint16_t> figures; figures.assign(std::size_t(wide * k) * std::size_t(high * k), 0);      // colour, and bit 15 in front of the map
+    const bool two_bit = (video.vdc_registers[9] >> 2 & 3) == 1;
+    const auto paint = [&](const std::array<std::uint16_t, 256>& list, const std::array<Step, sprites_in_list>& steps, bool only_beside) {
+        constexpr int heights[] = {16, 32, 64, 64}, masks[] = {1023, 1021, 1017, 1017};
+        for (int i = sprites_in_list - 1; i >= 0; --i) {
+            const auto* s = &list[std::size_t(i) * 4]; const int look = s[3], tall = heights[look >> 12 & 3], broad = look & 0x100 ? 32 : 16;
+            const int top = ((s[0] & 1023) - 64) * k - back(steps[std::size_t(i)].y); if (!s[0] || top + tall * k <= 0 || top >= high * k) continue;
+            int pattern = s[2] >> 1 & masks[look >> 12 & 3]; if (broad == 32) pattern &= 1022;
+            for (const int turn : {0, 1024}) {
+                const int first = ((s[1] & 1023) - 32 - turn + left) * k - back(steps[std::size_t(i)].x); if (first + broad * k <= 0 || first >= wide * k) continue;
+                for (int row = 0; row < tall; ++row) {
+                    if (top + row * k + k <= 0 || top + row * k >= high * k) continue;
+                    const int line = look & 0x8000 ? tall - 1 - row : row;
+                    for (int half = 0; half < broad / 16; ++half) {
+                        const int cell = look & 0x800 && broad == 32 ? 1 - half : half, word = (pattern + cell) * 64 + line / 16 * 128 + (line & 15) + (two_bit ? (s[2] & 1) * 32 : 0);
+                        int planes[4] = {}; for (int p = 0; p < (two_bit ? 2 : 4); ++p) if (const int from = (word + p * 16) & 0xFFFF; from < 0x8000) planes[p] = video.vram[std::size_t(from)];
+                        if (!(planes[0] | planes[1] | planes[2] | planes[3])) continue;
+                        for (int dot = 0; dot < 16; ++dot) {
+                            const int bit = look & 0x800 ? dot : 15 - dot, c = (planes[0] >> bit & 1) | (planes[1] >> bit & 1) << 1 | (planes[2] >> bit & 1) << 2 | (planes[3] >> bit & 1) << 3;
+                            if (!c) continue;
+                            const auto value = std::uint16_t((256 + (look & 15) * 16 + c) | (look & 0x80 ? 0x8000 : 0));
+                            for (int dy = 0; dy < k; ++dy) for (int dx = 0; dx < k; ++dx) {
+                                const int x = first + (half * 16 + dot) * k + dx, y = top + row * k + dy;
+                                if (x < 0 || y < 0 || x >= wide * k || y >= high * k || (only_beside && x >= left * k && x < (left + normal) * k)) continue;
+                                figures[std::size_t(y) * std::size_t(wide * k) + std::size_t(x)] = value;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    };
+    if (wide > normal) paint(newest_.beside, more_, true);
+    paint(video.satb, own_, false);
+
+    std::array<Colour, 512> colours; for (std::size_t i = 0; i < 512; ++i) colours[i] = colour(video.palette[i]);
+    WideMap& map = current_map(now);
+    const int base = now.peek(memory::work(0x2054)).value_or(0), base_high = now.peek(memory::work(0x2055)).value_or(0);
+    const int across = 256 << std::min(video.vdc_registers[9] >> 4 & 3, 2), down = video.vdc_registers[9] & 0x40 ? 512 : 256;
+    // One row of the map in the newer picture's dots, with a margin for what comes in at the edges.
+    constexpr int margin = longest_step + 1; std::vector<std::int16_t> ground(std::size_t(wide + 2 * margin));
+    const auto dots = [&](int name, int row, int bit) {
+        const auto pattern = std::size_t((name & 0x7FF) * 16 + row); const int a = video.vram[pattern], b = video.vram[pattern + 8];
+        const int dot = (a >> bit & 1) | (a >> (bit + 8) & 1) << 1 | (b >> bit & 1) << 2 | (b >> (bit + 8) & 1) << 3; return dot ? (name >> 12) * 16 + dot : 0;
+    };
+    const auto fill = [&](int y) {
+        const int by = (newest_.scroll_y + y) & (down - 1);
+        for (int i = 0; i < wide + 2 * margin; ++i) {
+            const int x = i - margin - left;                         // of the original's picture
+            // Outside the original's picture its memory may already hold something else.
+            if (x < 0 || x >= normal || y < 0 || y >= high) {
+                const int wx = newest_.scene->x + x, wy = newest_.scene->y + y;
+                if (wx < 0 || wy < 0 || wx >= map.source.width * 128 || wy >= map.source.height * 128) { ground[std::size_t(i)] = -1; continue; }      // past the edge: black
+                const auto& tile = map.at(wx >> 3, wy >> 3); const int low = tile.number + base;
+                ground[std::size_t(i)] = std::int16_t(dots((low & 0xFF) | ((tile.look & 0xF1) + base_high + (low >> 8)) << 8, wy & 7, 7 - (wx & 7)));
+            } else {
+                const int bx = (newest_.scroll_x + x) & (across - 1);
+                ground[std::size_t(i)] = std::int16_t(dots(video.vram[std::size_t((by >> 3) * (across >> 3) + (bx >> 3)) & 0x7FFF], by & 7, 7 - (bx & 7)));
+            }
+        }
+    };
+    const auto floor_div = [](int a, int b) { return a >= 0 ? a / b : -((b - 1 - a) / b); };
+    std::vector<std::uint16_t> from(out.width); for (int X = 0; X < wide * k; ++X) from[std::size_t(X)] = std::uint16_t(floor_div(X + gx, k) + margin);
+    std::vector<Colour> row(out.width); int row_of = -1000;          // without the sprites; the same for `k` rows
+    for (int Y = 0; Y < high * k; ++Y) {
+        auto* to = &out.rgb[std::size_t(Y) * out.width * 3]; const auto* sprites = &figures[std::size_t(Y) * out.width];
+        if (const int y = floor_div(Y + gy, k); y != row_of) {
+            fill(row_of = y); for (std::size_t X = 0; X < row.size(); ++X) { const int c = ground[from[X]]; row[X] = c < 0 ? Colour{0, 0, 0} : colours[std::size_t(c)]; }
+        }
+        std::memcpy(to, row.data(), row.size() * 3);
+        for (std::size_t X = 0; X < row.size(); ++X) if (const int figure = sprites[X]) if (figure & 0x8000 || !ground[from[X]]) std::memcpy(to + X * 3, &colours[std::size_t(figure & 0x1FF)], 3);
+        if (!video.line_displayed[std::size_t(Y / k)]) for (int x = 0; x < normal * k; ++x) std::memcpy(to + (left * k + x) * 3, &guest.rgb[(std::size_t(Y / k) * guest.width + std::size_t(x / k)) * 3], 3);      // the border stays
+    }
+    map.source.byte = {};
 }
 
 // The collision view: what the walking rules see. Red: walls, with a line where

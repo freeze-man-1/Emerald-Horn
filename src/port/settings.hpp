@@ -23,7 +23,8 @@ struct Setting {
 // Settings that are not about the rules of the game.
 struct ExtraSettings { unsigned sort_bags = 0, debug_menu = 0, disc_speed = 1, music_volume = 100, voice_volume = 100, effects_volume = 100, show_fps = 0, show_boxes = 0, battle_speed = 1, enemy_hp = 0, smooth_picture = 0, fill_sides = 0,
     resume = 0, rewind = 1, shop_compare = 0, instant_text = 0, always_run = 0,
-    less_flashing = 0, colour_filter = 0, colours = 0, play_timer = 0, guide_map = 0, explain = 0, sharp_letters = 0; };
+    less_flashing = 0, colour_filter = 0, colours = 0, play_timer = 0, guide_map = 0, explain = 0, sharp_letters = 0,
+    smooth_motion = 0, filter_strength = 100; };
 
 // For the parts of the port that have no way to LiveRules, which sets it.
 inline const ExtraSettings* chosen_extras = nullptr;
@@ -39,6 +40,8 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
     return {
         {"smooth_picture", &extra.smooth_picture, 0, 4, "Video", "Smooth picture", "Slanted lines instead of staircases", {{"Off", 0}, {"2x", 2}, {"3x", 3}, {"4x", 4}}},
         {"sharp_letters", &extra.sharp_letters, 0, 1, "Video", "Letters", "Outlines stay clean at any size", {{"Original", 0}, {"Smooth outlines", 1}}},
+        {"smooth_motion", &extra.smooth_motion, 0, 1, "Video", "Smooth motion", "On screens faster than 60 Hz, while walking about", off_on},
+        {"filter_strength", &extra.filter_strength, 0, 300, "Video", "Shader strength", "Of lines, masks and grids", percent({25, 50, 75, 100, 150, 200, 300})},
         {"fill_sides", &extra.fill_sides, 0, 1, "Video", "Light up the sides", "With widescreen, in battles, menus and films", off_on},
         {"colours", &extra.colours, 0, last_look_number, "Video", "Colours", "Mods can add more: see mods/README.txt", {{"Original", original_colours}, {"Warm", warm}, {"Cool", cool}, {"Vivid", vivid}, {"Soft", soft}}},
         {"colour_filter", &extra.colour_filter, 0, 3, "Video", "Colour-blind help", "Shifts colours that are hard to tell apart", {{"Off", 0}, {"Red-weak", 1}, {"Green-weak", 2}, {"Blue-weak", 3}}},

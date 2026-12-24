@@ -2,11 +2,13 @@
 // the toolkit's `render_desktop_frame`, in renderer.cpp as well.
 #pragma once
 #include <algorithm>
+#include "../rules/between.hpp"
 #include "../rules/look.hpp"
 #include <array>
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <optional>
 #include <vector>
 #include "../rules/letters.hpp"
 #include "../rules/smooth.hpp"
@@ -26,6 +28,26 @@ struct Explanation {
 };
 void draw_explanation(pce::VideoFrame& frame, unsigned guest_width, const Explanation& text);
 void fill_sides(pce::VideoFrame& frame, unsigned guest_width);
+
+// Pictures between two of the game's own, while walking about, for screens faster
+// than 60 pictures a second. They are drawn from what the graphics chip had in
+// memory: the newer picture, with the map and everybody moved back a little.
+class BetweenPictures {
+public:
+    // Once for every pair. False if the older picture should simply stay: nothing
+    // moves, something jumped, a battle, a menu or a film, or this drawing would not
+    // be the game's picture dot for dot.
+    bool prepare(const pce::DesktopFrameInput& before, const pce::DesktopFrameInput& now);
+    // `at` 0: the older one, 1: the newer one. `scale` 2 allows half steps.
+    void draw(const pce::DesktopFrameInput& now, double at, int scale, pce::VideoFrame& out) const;
+    struct Counts { long long pairs = 0, moving = 0, refused = 0, wrong = 0, ns = 0; } counts;      // for tests
+private:
+    using List = std::array<std::uint16_t, 256>; struct Place { int x, y; };
+    struct Known { std::uint64_t sequence = 0, epoch = 0; std::optional<Place> scene; int scroll_x = 0, scroll_y = 0; List beside{}; } newest_;
+    bool can_ = false; Step ground_; std::array<Step, sprites_in_list> own_{}, more_{};
+    Known look(const pce::DesktopFrameInput& input) const;
+    void draw(const pce::DesktopFrameInput& now, double at, int scale, bool sides, pce::VideoFrame& out) const;
+};
 void draw_enemy_hp(const pce::DesktopFrameInput& input, pce::VideoFrame& frame, unsigned how);       // 1 bars, 2 numbers, 3 both
 
 // The colours and the flashes, on the picture as large as the game's own.
