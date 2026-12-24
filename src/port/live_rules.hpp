@@ -21,6 +21,7 @@
 #include "fight_flow.hpp"
 #include "area_loading.hpp"
 #include "field_guide.hpp"
+#include "party_change.hpp"
 #include "glue_routines.hpp"
 #include "live_check.hpp"
 #include "story_memory.hpp"
@@ -52,6 +53,7 @@ public:
     MenuChoices choices;
     ModFolders mods;
     LiveRules() {
+        companions.kept = &choices; companions.tuning = &tuning;
         glue::text_changes = &text_changes_; saves::tuning = &tuning; story::tuning = &tuning; chosen_extras = &extra_;
         guide.wording = &text_changes_; guide.data = &tuning.data; guide.place_name = [](FieldGuide::Ram ram) { return place_name(ram); };
     }
@@ -63,6 +65,7 @@ public:
         return !code_matches(field, view(bus));
     }
     FieldGuide guide;
+    PartyChange companions;                                  // the "Party..." page
     Explanation explanation(const pce::Bus& bus) const { return explain::explanation(view(bus), tuning); }      // of what a menu's cursor is on
     void look_around(const pce::Bus& bus) { if (const auto now = bus.vdc.video.sequence(); now != looked_) { looked_ = now; if (!film(bus)) guide.watch(view(bus), bus.vce.palette); } }
     const ExtraSettings& extra() const { return extra_; }
@@ -75,6 +78,7 @@ public:
     Watcher watcher;
     // Once for every picture.
     void watch(const pce::Bus& bus) {
+        if (bus.vdc.video.sequence() % 64 == 0) companions.watch(view(bus));
         const auto game = view(bus); const auto work = [&](int at) { return int(game[memory::work(std::uint32_t(at))]); }; const auto of = [&](int column, int who) { return int(game[memory::stats(std::uint32_t(column + who))]); };
         Glance g; g.minutes = work(0x2635) | work(0x2636) << 8; g.playing = g.minutes != 0xFFFF; g.fighting = work(0x2083) & 1; g.outcome = g.fighting ? work(0x35B6) : 0;
         g.area = work(0x263A) << 8 | work(0x263B); g.x = work(0x2068) | work(0x2069) << 8; g.y = work(0x206A) | work(0x206B) << 8;

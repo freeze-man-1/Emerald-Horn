@@ -2,6 +2,7 @@
 // now have a C++ version, and how their registers and variables map onto it.
 #pragma once
 #include "party_memory.hpp"
+#include "../rules/companions.hpp"
 #include "rewritten_routines.hpp"
 
 namespace ed::routines {
@@ -9,9 +10,9 @@ using memory::work; using memory::stats; using memory::in_code;
 
 struct PartyCall {
     Ram ram; Registers in;
-    Party party; GameTables tables; PartyRules rules; Effects out;
+    Party party; GameTables tables; PartyRules rules; Effects out; const Tuning& tuning;
     PartyCall(Ram ram, Registers in, const Tuning& tuning)
-        : ram(ram), in(in), party(memory::read_party(ram)), tables(memory::read_tables(ram)), rules(party, tables, tuning.party) { apply_changes(tables, tuning.data); }
+        : ram(ram), in(in), party(memory::read_party(ram)), tables(memory::read_tables(ram)), rules(party, tables, tuning.party), tuning(tuning) { apply_changes(tables, tuning.data); }
 
     int slot() const { return ram[memory::current_slot]; }       // the original's "current member"
     int place() const { return ram[memory::current_place]; }     // in marching order
@@ -100,7 +101,10 @@ inline bool roster_ok(const PartyCall& c) { for (const auto r : c.party.roster) 
 inline bool record_in_a(const PartyCall& c) { return valid_record(c.in.a); }
 ED_ROUTINE(reload, roster_ok) { c.put_slot(party_slots - 1); c.rules.reload(); }
 ED_ROUTINE(leave, always) { c.rules.leave(c.in.a); }
+// Somebody the player has invited (../rules/companions.hpp); set by the menu's page.
+inline companions::People invited = 0;
 ED_ROUTINE(join, record_in_a) {
+    if (c.in.a >= 3 && invited) companions::make_room(c.party, c.tables, c.tuning.party, invited);
     int slot = c.in.a < 3 ? c.in.a - 1 : 2;
     if (c.in.a >= 3) while (slot < party_slots && c.party.members[slot].type) ++slot;
     if (slot < party_slots) c.put_slot(slot);

@@ -1,5 +1,7 @@
 // Checks that need no game data, so they can run anywhere. Everything else is
 // compared with the original code; see the other tests.
+#include "../src/rules/companions.hpp"
+#include <set>
 #include "../src/rules/describe.hpp"
 #include "../src/rules/field_guide.hpp"
 #include "../src/port/quick_slots.hpp"
@@ -30,6 +32,21 @@ struct Room : Ground {                                  // a room with a pillar,
 };
 
 int main() {
+    {   // Choosing companions: nothing carried gets lost, nobody comes twice, and the story can have its place back.
+        GameTables t; for (int i = 0; i < record_count; ++i) { t.records[std::size_t(i)] = {std::uint8_t(i < 2 ? i + 1 : 3 + (i - 2) % 9), 10, 10, 10, std::uint16_t(25 + 20 * i), std::uint16_t(10 + 15 * i), std::uint16_t(60 + 25 * i)}; t.records[std::size_t(i)].equipment = {std::uint8_t(i + 1), 0, 0, 0}; }
+        t.gains[0] = {2, 8, 6, 10, 3}; for (int i = 1; i < item_count; ++i) { t.items[std::size_t(i)].price = 10; t.items[std::size_t(i)].kind = 1; }
+        Party p; PartyRules rules(p, t); rules.join(1); rules.join(2); for (const int r : {3, 4, 5}) rules.join(r); p.members[0].level = 5;
+        const auto things = [&](const Party& q) { std::multiset<int> all; for (const auto& m : q.members) if (m.type) for (const auto i : m.bag) if (i) all.insert(i); for (const auto i : q.storage) if (i) all.insert(i); return all; };
+        CHECK(companions::here(p) == 0b11111); auto list = companions::choices(p, t, companions::bit(7), false); CHECK(list == std::vector<int>{7});
+        list = companions::choices(p, t, companions::bit(7), true); CHECK(list.size() == 6 && std::find(list.begin(), list.end(), 7) != list.end()); for (const int r : list) CHECK(t.records[std::size_t(r - 1)].type >= 6);
+        p.members[3].bag = {50, 51}; p.members[3].equipment[1] = 60; p.members[3].hp /= 2; const auto before = things(p);
+        CHECK(companions::change(p, t, {}, 3, 7).empty() && p.members[3].type == t.records[6].type && (companions::here(p) & companions::bit(4)) == 0);
+        auto after = things(p); CHECK(after.count(50) && after.count(51) && after.count(60) && !after.count(4) && after.size() == before.size() + 1); CHECK(p.members[3].hp > 0 && p.members[3].hp < p.members[3].stats.max_hp);
+        CHECK(!companions::change(p, t, {}, 0, 7).empty() && !companions::change(p, t, {}, 1, 0).empty());
+        CHECK(!companions::make_room(p, t, {}, 0) && companions::make_room(p, t, {}, companions::bit(7)) && !p.members[3].type); rules.join(4); CHECK(p.members[3].type == t.records[3].type);
+        for (auto& m : p.members) m.bag.fill(9); p.storage.fill(9); const auto full = p; CHECK(!companions::change(p, t, {}, 2, 8).empty() && p == full);
+        p.storage = {}; CHECK(companions::change(p, t, {}, 2, 0).empty() && !p.members[2].type); CHECK(companions::change(p, t, {}, 4, 0).empty()); CHECK(companions::here(p) == 0b1011);
+    }
     {   // Explanations: something for every item and spell, and every line fits below the menus.
         const auto wide = [&](const std::string& line) { for (const char c : line) CHECK(c >= ' ' && c <= '~'); return int(line.size()); };      // the game's narrow letters: about 4.6 dots each, 248 in all
         for (int kind : {0, 1, 2, 4, 8, 16}) for (int i = 1; i < item_count; ++i) {

@@ -33,7 +33,7 @@ inline std::vector<std::string> lines(std::span<const std::uint8_t> ram, const T
     std::vector<std::string> out;
     if (note.what == magic && note.number < party_slots) for (const auto action : memory::read_party(ram).members[std::size_t(note.number)].actions)
         if (const auto what = describe_action(action, tuning.data); !what.empty()) {
-            const auto line = name(ram, 0x71, 0x6BCF, action) + " (" + std::to_string(action_cost(action, tuning.data)) + "): " + what;
+            const auto line = name(ram, 0x71, 0x6BCF, action + 0x6C) + " (" + std::to_string(action_cost(action, tuning.data)) + "): " + what;
             if (std::find(out.begin(), out.end(), line) == out.end()) out.push_back(line);
         }
     return out;
