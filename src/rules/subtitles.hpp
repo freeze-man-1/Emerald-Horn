@@ -80,7 +80,7 @@ template <class Width> std::string subtitle_lines(std::string text, Width width,
     std::size_t best = std::string::npos; int least = 1 << 20;
     for (std::size_t i = 0; i < text.size(); ++i) if (text[i] == ' ') if (const int longer = std::max(dots(std::string_view(text).substr(0, i)), dots(std::string_view(text).substr(i + 1))); longer < least) { least = longer; best = i; }
     if (best != std::string::npos) text[best] = '\r';
-    if (least > widest_subtitle && !less) { less = 2; return subtitle_lines(std::move(text), width, less); }
+    if (least > widest_subtitle && !less) { less = 1; return subtitle_lines(std::move(text), width, less); }
     for (std::size_t from = 0; from < text.size();) {                // what still doesn't fit is lost: nine sprites side by side are too many for the console
         auto end = std::min(text.find('\r', from), text.size()); while (end > from && dots(std::string_view(text).substr(from, end - from)) > widest_subtitle) text.erase(--end, 1);
         from = end + 1;
