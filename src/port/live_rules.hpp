@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <set>
 #include "language_files.hpp"
+#include "connecting_routines.hpp"
 #include "original_code.hpp"
 #include "../window/menu_window.hpp"
 #include "party_routines.hpp"
@@ -262,11 +263,11 @@ public:
 private:
     // Routines that work on the graphics chip as well as on memory.
     static constexpr std::size_t live_count = std::size(direction_live_table) + std::size(film_live_table) + std::size(letter_table) +
-        std::size(kernel::live_table) + std::size(menu::live_table) + std::size(shop::live_table) + std::size(saves::live_table) + std::size(fight_flow::live_table) + std::size(areas::live_table) + std::size(fight::live_table) + std::size(glue::live_table);
+        std::size(kernel::live_table) + std::size(menu::live_table) + std::size(shop::live_table) + std::size(saves::live_table) + std::size(fight_flow::live_table) + std::size(areas::live_table) + std::size(fight::live_table) + std::size(glue::live_table) + std::size(links::live_table);
     static const LiveRoutine& live(std::size_t i) {
         static const auto all = [] {
             std::vector<LiveRoutine> r; const auto add = [&](const auto& table) { r.insert(r.end(), std::begin(table), std::end(table)); };
-            add(direction_live_table); add(film_live_table); add(letter_table); add(kernel::live_table); add(menu::live_table); add(shop::live_table); add(saves::live_table); add(fight_flow::live_table); add(areas::live_table); add(fight::live_table); add(glue::live_table);
+            add(direction_live_table); add(film_live_table); add(letter_table); add(kernel::live_table); add(menu::live_table); add(shop::live_table); add(saves::live_table); add(fight_flow::live_table); add(areas::live_table); add(fight::live_table); add(glue::live_table); add(links::live_table);
             return r;
         }();
         return all[i];
