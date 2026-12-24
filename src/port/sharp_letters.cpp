@@ -210,6 +210,7 @@ std::shared_ptr<const pce::TextLayer> outline_explanation(const pce::VideoFrame&
     now->width = frame.width; now->height = frame.height;
     const int left = (int(frame.width) - int(guest_width)) / 2, top = int(frame.height) - int(text.lines.size()) * 9 - 3;
     for (auto& l : now->letters) for (auto& a : l.shown) a.height = std::clamp(top - a.y, 0, a.height);       // what the strip lies on
+    if (!now->covered.empty()) std::fill(now->covered.begin() + std::ptrdiff_t(std::max(top, 0)) * std::ptrdiff_t(now->width), now->covered.end(), std::uint8_t(0));      // nothing lies on the strip itself
     for (std::size_t n = 0; n < text.lines.size(); ++n) {
         int x = left + 4; bool name = text.lines[n].find("):") != std::string::npos;
         for (const char c : text.lines[n]) {
