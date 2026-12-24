@@ -49,7 +49,7 @@ out=$PWD/EmeraldHorn; rm -rf "$out" EmeraldHorn.zip; mkdir -p "$out"
 cp game/pce-desktop.exe "$out/EmeraldDragonGame.exe"; "$bin-strip" "$out/EmeraldDragonGame.exe"
 cp sdl3/x86_64-w64-mingw32/bin/SDL3.dll mingw/x86_64-w64-mingw32/bin/libc++.dll mingw/x86_64-w64-mingw32/bin/libunwind.dll "$out/"
 cp "$here"/launcher/{input.json,options.txt} "$here/tools/save-editor.html" "$out/"
-cp -r "$here/mods" "$here/licenses" "$out/"; rm "$out/licenses/xdelta3.txt"; cp "$here/launcher/README-public.txt" "$out/README.txt"
+cp -r "$here/mods" "$here/languages" "$here/licenses" "$out/"; cp "$here/launcher/README-public.txt" "$out/README.txt"
 find "$out" -maxdepth 3 -name '*.txt' ! -path '*/licenses/*' -exec sed -i 's/\r$//;s/$/\r/' {} +
 python3 "$here/tools/check_no_game_data.py" "$out"
 zip -qr EmeraldHorn.zip EmeraldHorn; ls -la EmeraldHorn.zip

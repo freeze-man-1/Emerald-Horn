@@ -58,6 +58,8 @@ on-screen event in order (`tests/verify_engine.cpp`), and again in live battles.
 | The picture's connection to the toolkit, which keeps the screen's clock | `src/port/picture.hpp` |
 | Every setting, for the files and for the in-game menu (F1) | `src/port/settings.hpp` |
 | Mod folders, own music | `mods/README.txt` |
+| Languages anybody can add: reading the files, letters the game hasn't, writing out all texts | `languages/README.txt`, `src/rules/translation.cpp`, `src/port/text_export.hpp` |
+| Putting in the English translation's `.xdelta` patch, without any other program | `launcher/patch.hpp`, `tools/apply_patch.cpp` |
 | Lists of films and songs | `tools/list_films.py`, `tools/list_songs.py` |
 
 `--port-setting check=1` with a wide view also draws the middle and counts the dots that

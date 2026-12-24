@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, build 20: launcher and menu in the game's own style)
+EMERALD DRAGON - PC PORT (static recompilation, build 21: languages that anybody can add)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
@@ -111,10 +111,17 @@ IN-GAME MENU (F1)
   Always run: you run without holding the button. Holding it walks.
 
 LANGUAGE
-  The launcher, or F1 > Language..., changes between English and Japanese. The game starts again,
-  so save in the game first. In-game saves work in both; quick saves only in the
-  language they were made in. The launcher and the menu (F1) stay in English.
-  Installed before build 19? Copy the Japanese disc image (.bin) into this folder
+  English, Japanese, or any language somebody has added: in the launcher under
+  Play > Language, or in the game with F1 > Language... Added languages change at
+  once, from the next text on. To or from Japanese the game starts again, so save in
+  the game first. In-game saves work in all of them. Quick saves made in Japanese
+  only load in Japanese.
+  A language is one file (.po) in the folder languages: put it there, that's all.
+  To make one, choose "Write out all texts" on the launcher's page Play. It writes
+  every text of the game from your own disc into one file: conversations, names,
+  menus, battles, films and this port's own menus. languages\README.txt says how to
+  go on. Accents, Greek and Cyrillic work; Chinese, Korean and right-to-left don't yet.
+  Installed before build 19? For Japanese, copy the disc image (.bin) into this folder
   again and start once. It isn't needed after that.
   In Japanese a few extras are missing: Compare in shops, changed texts from
   mods\text.txt, and hurrying fights along with button I.
@@ -175,6 +182,5 @@ IF SOMETHING GOES WRONG
 CREDITS
   English translation: Stargood Translations (Supper, cccmar, Oddoai-sama).
   Recompiler and runtime: PC Engine Recomp by rages4calm (MIT). SDL3 (zlib).
-  xdelta3 by Joshua MacDonald.
   The game is not included. The game program is compiled from
   the game's own code, so keep this build private.

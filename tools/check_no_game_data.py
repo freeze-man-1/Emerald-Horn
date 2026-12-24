@@ -53,6 +53,9 @@ def problems(path, release):
     names = {zlib.crc32(' '.join(w.split()[i:j]).encode()) for w in words for i in range(4) for j in range(i + 1, 5)} & ITEM_NAMES
     if len(names) > 25:
         found.append(f'{len(names)} item names, which looks like a list from the disc')
+    # Files for translators: those for sharing have a number instead of the English, and no comments.
+    if suffix in ('.po', '.pot') and re.search(rb'msgctxt "(?!port")[^"]*"\s+msgid "(?!#[0-9a-f]{16}")', data):
+        found.append('texts of the game in a language file. The launcher makes copies for sharing')
     if len(CODE.findall(data)) > 400:
         found.append('a lot of game dialogue')
     return found

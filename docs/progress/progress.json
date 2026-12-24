@@ -18,6 +18,11 @@
     ],
     [
      "done",
+     "Own patch program",
+     "Puts in the English .xdelta patch without any other program. The result is the same, byte for byte."
+    ],
+    [
+     "done",
      "Opening movie and early story",
      "Runs as native code up to the Dragon Graveyard, cutscenes and voices included."
     ],
@@ -465,7 +470,7 @@
     [
      "done",
      "Japanese or English",
-     "Chosen in the F1 menu. Both languages use the same saves. The F1 menu itself is in English."
+     "Chosen in the launcher or the F1 menu. Both languages use the same saves."
     ],
     [
      "done",
@@ -506,6 +511,16 @@
      "todo",
      "Archipelago, RetroAchievements, Android",
      "Each needs a decision or an account first."
+    ],
+    [
+     "done",
+     "Languages anybody can add",
+     "One file per language in a folder, chosen in the launcher or while playing. Conversations, names, menus, fights, films and the port's own menus. Accents, Greek and Cyrillic. Tested with three made-up languages, not yet with a real translation."
+    ],
+    [
+     "done",
+     "Tool that writes out every text",
+     "4,915 texts from the player's own disc, with the Japanese original beside the conversations. It also checks translations and makes copies for sharing without the original's words."
     ]
    ]
   },
@@ -549,7 +564,7 @@
  "next": [
   [
    "Needs you",
-   "Play build 20 on Windows",
+   "Play build 21 on Windows",
    "A few hours of normal play would show whether the story works in order. Only separate scenes were tested here."
   ],
   [

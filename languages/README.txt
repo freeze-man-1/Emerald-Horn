@@ -11,7 +11,7 @@ To make one yourself
 --------------------
 
 1. In the launcher, on the page Play, choose "Write out all texts". It writes the
-   file "All texts.pot" into this folder: about 4,600 texts from your own disc, with
+   file "All texts.pot" into this folder: about 4,900 texts from your own disc, with
    what the Japanese original says as a comment.
 2. Copy it and name the copy after your language, for example "Deutsch.po".
 3. Open the copy. Poedit (free, for Windows, Mac and Linux) is made for such files;
