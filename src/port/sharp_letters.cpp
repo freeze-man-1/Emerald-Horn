@@ -202,6 +202,28 @@ std::shared_ptr<pce::LetterPainter> outline_letters(const std::filesystem::path&
     return made;
 }
 
+std::shared_ptr<const pce::TextLayer> outline_explanation(const pce::VideoFrame& frame, unsigned guest_width, const Explanation& text) {
+    static std::shared_ptr<const pce::TextLayer> last;
+    auto now = std::make_shared<pce::TextLayer>(); if (frame.text) *now = *frame.text;
+    now->width = frame.width; now->height = frame.height;
+    const int left = (int(frame.width) - int(guest_width)) / 2, top = int(frame.height) - int(text.lines.size()) * 9 - 3;
+    for (auto& l : now->letters) for (auto& a : l.shown) a.height = std::clamp(top - a.y, 0, a.height);       // what the strip lies on
+    for (std::size_t n = 0; n < text.lines.size(); ++n) {
+        int x = left + 4; bool name = text.lines[n].find("):") != std::string::npos;
+        for (const char c : text.lines[n]) {
+            const int wide = text.letter(c).width;
+            if (c != ' ') {
+                pce::TextLayer::Letter l; l.code = char32_t(static_cast<unsigned char>(c)); l.x = float(x); l.room = float(wide); l.baseline = float(top + 10 + int(n) * 9); l.capital = 7; l.narrow = 0.8f;
+                if (name) { l.g = 219; l.b = 73; }
+                l.shown.push_back({x - 2, top + 1, wide + 4, int(frame.height) - top - 1}); now->letters.push_back(std::move(l));
+            }
+            x += wide; if (c == ':') name = false;
+        }
+    }
+    if (last && *last == *now) return last;
+    return last = now;
+}
+
 const pce::VideoFrame& SharpLetters::of(const pce::DesktopFrameInput& input, const pce::VideoFrame& plain, const pce::VideoFrame& coloured, const TextNotes& notes, std::span<const std::uint16_t> memory) {
     const auto* video = input.video_state(); const auto& guest = input.guest;
     if (!video || coloured.pixel_scale != 1 || plain.width != coloured.width || plain.height != coloured.height || plain.width < guest.width || plain.height != guest.height || guest.height < 8) return coloured;

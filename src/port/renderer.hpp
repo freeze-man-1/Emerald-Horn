@@ -26,7 +26,7 @@ struct Explanation {
     std::vector<std::string> lines; std::array<Letter, 95> letters{};
     Letter letter(char c) const { return letters[std::size_t(c < ' ' || c > '~' ? 0 : c - ' ')]; }
 };
-void draw_explanation(pce::VideoFrame& frame, unsigned guest_width, const Explanation& text);
+void draw_explanation(pce::VideoFrame& frame, unsigned guest_width, const Explanation& text, bool letters = true);
 void fill_sides(pce::VideoFrame& frame, unsigned guest_width);
 
 // Pictures between two of the game's own, while walking about, for screens faster
@@ -85,6 +85,8 @@ public:
 private:
     pce::VideoFrame shown_; std::shared_ptr<const pce::TextLayer> last_;
 };
+// The same words as draw_explanation, as outlines above its empty strip.
+std::shared_ptr<const pce::TextLayer> outline_explanation(const pce::VideoFrame& frame, unsigned guest_width, const Explanation& text);
 // The font in the program, or the player's own if the file can be used.
 std::shared_ptr<pce::LetterPainter> outline_letters(const std::filesystem::path& own);
 
