@@ -370,7 +370,7 @@
     [
      "done",
      "Mod folders and an in-game mod menu",
-     "F1 opens it. 30 settings change while you play, and mods switch on for the next start."
+     "F1 opens it. Over 40 settings change while you play, and mods switch on for the next start."
     ],
     [
      "done",
@@ -396,6 +396,61 @@
      "done",
      "Smooth picture",
      "In the F1 menu, under Video: 2, 3 or 4 times as many dots, with slanted lines instead of staircases. Off shows the original dots."
+    ],
+    [
+     "done",
+     "Enemy HP",
+     "Bars, numbers or both under every enemy."
+    ],
+    [
+     "done",
+     "Faster battles",
+     "2, 3 or 4 times the speed. The music and your own turn keep their pace."
+    ],
+    [
+     "done",
+     "Move your allies, and let them grow",
+     "Two options. Allies wait for your orders, and those who never gain levels keep up with Atrushan."
+    ],
+    [
+     "done",
+     "Save slots, resume and rewind",
+     "Twelve slots with pictures, a start where you quit, and going back up to 25 seconds."
+    ],
+    [
+     "done",
+     "Shop comparison",
+     "Who can use a thing and what it changes, before you buy it."
+    ],
+    [
+     "done",
+     "Instant text and always run",
+     "Two options. Lines with a voice keep their pace."
+    ],
+    [
+     "done",
+     "Changeable controls",
+     "Keys and gamepad buttons, chosen in the F1 menu."
+    ],
+    [
+     "done",
+     "Light beside battles and films",
+     "With widescreen, a soft glow instead of black borders."
+    ],
+    [
+     "part",
+     "Field guide",
+     "A map of each area and the enemies met."
+    ],
+    [
+     "part",
+     "Less flashing, colour filters, statistics, jukebox",
+     "Being made."
+    ],
+    [
+     "todo",
+     "Randomizer",
+     "Shuffled chests, shops and enemies."
     ]
    ]
   },
@@ -439,7 +494,7 @@
  "next": [
   [
    "Needs you",
-   "Play build 16 on Windows",
+   "Play build 17 on Windows",
    "A few hours of normal play would show whether the story works in order. Only separate scenes were tested here."
   ],
   [
@@ -448,9 +503,9 @@
    "A handful of rare script and subtitle commands still run the original code."
   ],
   [
-   "Your choice",
+   "Being made",
    "New features",
-   "Everything big is C++ now. Ideas: bigger battles, new items or enemies, a quest log, a map screen, remapped controls."
+   "Next: the field guide, less flashing, statistics and a jukebox, then a randomizer."
   ],
   [
    "Needs you",

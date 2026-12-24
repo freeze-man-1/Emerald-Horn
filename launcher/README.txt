@@ -40,8 +40,16 @@ IN-GAME MENU (F1)
   Show enemy HP puts a bar, the number, or both under every enemy.
   Battle speed (2x to 4x) speeds up everyone's moves. The music, your own
   turn and the text stay as they are.
+  Move your allies yourself: everyone in the party waits for you, with the
+  same menu. Press Select to let an ally decide this turn alone; that is also
+  how they use magic.
+  Allies get stronger too (under Rewards): in the original only Atrushan and
+  Tamrin gain levels. With this on, the others keep growing once Atrushan has
+  passed them.
+  Controls (at the end of the menu): choose a button, press its new key.
   Widescreen shows more of the map to the left and right while walking about.
-  Battles, menus and cutscenes keep the original picture.
+  Battles, menus and cutscenes keep the original picture. "Light up the
+  sides" fills the black borders there with a soft glow.
   Under Game, all off at first:
   Compare in shops: who can use a thing, what it would change against what
   they wear, and how many you have, while you look at the goods.

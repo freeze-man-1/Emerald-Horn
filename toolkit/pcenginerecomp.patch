@@ -25,6 +25,22 @@ index 1eebce0..99c0b4f 100644
      if(PCE_PORT_RENDERER)
        target_sources(${target} PRIVATE "${PCE_PORT_RENDERER}")
        target_compile_definitions(${target} PRIVATE PCE_PORT_RENDERER=1)
+diff --git a/docs/DESKTOP_INPUT.md b/docs/DESKTOP_INPUT.md
+index 40a0d16..1d27fa4 100644
+--- a/docs/DESKTOP_INPUT.md
++++ b/docs/DESKTOP_INPUT.md
+@@ -119,7 +119,10 @@ Abbreviations like `"LShift"` are refused.
+ **Actions.**
+ - `fast_forward` runs while held, at `--fast-forward-speed` times real time
+   (2–16, default 4). Audio is muted and its queue cleared, then resumes in step.
+-- `quick_save` and `quick_load` use one slot in `--quick-state-dir`.
++- `quick_save` and `quick_load` use one slot in `--quick-state-dir`. The Emerald
++  Dragon port has twelve, chosen in the menu.
++- `rewind` goes back in time while held (Emerald Dragon port only; ignored
++  elsewhere). While the menu is open its key is an ordinary menu key.
+ - `screenshot` writes a new PNG of the presented frame to `--screenshot-dir`.
+ - `mark` records a playtest mark in `--marks-dir` without pausing (see below).
+ - `menu` opens and closes the in-game settings menu (#172). While it is open the
 diff --git a/runtime/include/pce/adpcm.hpp b/runtime/include/pce/adpcm.hpp
 index 867a0c1..cde3fdd 100644
 --- a/runtime/include/pce/adpcm.hpp
@@ -55,8 +71,49 @@ index 5e86788..8f84823 100644
 +};
 +inline HostSound host_sound;
  } // namespace pce
+diff --git a/runtime/include/pce/checkpoint.hpp b/runtime/include/pce/checkpoint.hpp
+index 9d04c61..e133b00 100644
+--- a/runtime/include/pce/checkpoint.hpp
++++ b/runtime/include/pce/checkpoint.hpp
+@@ -12,6 +12,8 @@ struct MachineCheckpoint {
+     Bus bus;
+ };
+ std::vector<std::uint8_t> encode_checkpoint(const Bus&,const Cpu&);
++// The same, into a buffer that is used again and again.
++void encode_checkpoint(const Bus&,const Cpu&,std::vector<std::uint8_t>& into);
+ // Configured is an independently initialized machine with the checked source
+ // media attached. Its read-only provider is reused; no provider state is dumped.
+ std::unique_ptr<MachineCheckpoint> decode_checkpoint(std::span<const std::uint8_t>,const Bus& configured);
+diff --git a/runtime/include/pce/checkpoint_archive.hpp b/runtime/include/pce/checkpoint_archive.hpp
+index 46c264a..423a7af 100644
+--- a/runtime/include/pce/checkpoint_archive.hpp
++++ b/runtime/include/pce/checkpoint_archive.hpp
+@@ -34,6 +34,7 @@ class Writer {
+ public:
+     std::vector<std::uint8_t> data;
+     Writer() { data.reserve(8u*1024u*1024u); }
++    explicit Writer(std::vector<std::uint8_t> used):data(std::move(used)) { data.clear(); if(data.capacity()<65536) data.reserve(8u*1024u*1024u); }
+     template<class... Ts> void operator()(const Ts&... values) { (value(values),...); }
+     template<class T> void vector(const std::vector<T>& values,std::size_t maximum) {
+         if(values.size()>maximum || values.size()>UINT32_MAX) throw ArchiveError("checkpoint vector exceeds limit");
+diff --git a/runtime/include/pce/checkpoint_file.hpp b/runtime/include/pce/checkpoint_file.hpp
+index bb84c01..fb34815 100644
+--- a/runtime/include/pce/checkpoint_file.hpp
++++ b/runtime/include/pce/checkpoint_file.hpp
+@@ -47,6 +47,11 @@ std::vector<std::uint8_t> encode_checkpoint_host(const CheckpointHostState&);
+ // Exclusive new file. Caller supplies exact independently checked host identity.
+ CheckpointFile save_checkpoint_file(const std::filesystem::path&,const std::string& identity,
+                                     const Bus&,const Cpu&,const CheckpointHostState&);
++// The same for a machine that was encoded earlier (encode_checkpoint).
++CheckpointFile save_checkpoint_file(const std::filesystem::path&,const std::string& identity,
++                                    const std::vector<std::uint8_t>& payload,const CheckpointHostState&);
++// Which program and media a file belongs to, from its header alone. Empty: not such a file.
++std::string checkpoint_file_identity(const std::filesystem::path&);
+ // No live mutation. Header, identity, digest and full payload validate first.
+ CheckpointFile load_checkpoint_file(const std::filesystem::path&,const std::string& identity,const Bus&,
+                                     const std::string& expected_file_sha256={},
 diff --git a/runtime/include/pce/desktop.hpp b/runtime/include/pce/desktop.hpp
-index 0d566c1..35afdca 100644
+index 0d566c1..5de20db 100644
 --- a/runtime/include/pce/desktop.hpp
 +++ b/runtime/include/pce/desktop.hpp
 @@ -27,6 +27,7 @@ struct DesktopOptions {
@@ -67,7 +124,24 @@ index 0d566c1..35afdca 100644
      DisplayFilter display_filter=DisplayFilter::nearest;
      bool fullscreen=false;
      DisplayShader display_shader=DisplayShader::off;
-@@ -123,6 +124,7 @@ public:
+@@ -104,6 +105,16 @@ public:
+     // Hotkeys (#148), all opt-in through the input profile. Fast-forward is a
+     // hold; the others are events since the last call, in order.
+     bool fast_forward_held() const;
++    // Changing the controls of the first pad while running. `button`: 0-3 are I, II,
++    // Select, Run; 4-7 up, right, down, left. A key already in use swaps places.
++    int bound_control(unsigned button,bool pad) const;      // -1: none
++    bool bind_control(unsigned button,bool pad,int control);
++    static std::string control_name(bool pad,int control);
++    // The next key or gamepad button goes to the caller instead of the menu.
++    void await_control(bool on);
++    struct Control {bool pad=false;int code=-1;bool cancelled=false,reserved=false;};
++    std::optional<Control> take_control();
++    bool rewind_held() const;        // Held like fast-forward; the caller goes back in time.
+     void set_speed(unsigned speed);  // 1 = real time; up to 16.
+     const DesktopHotkeys& hotkeys() const;
+     // Writes the presented frame as a new PNG file (never replaces one).
+@@ -123,12 +134,18 @@ public:
      void present_menu_image(const VideoFrame& image);
      // A short note drawn over the picture (e.g. "MARKED 3") for a while; it
      // never pauses play or changes the guest image.
@@ -75,6 +149,124 @@ index 0d566c1..35afdca 100644
      void show_notice(const std::string& text, unsigned milliseconds=2000);
      // #200: whether the platform accepted DesktopOptions::window_icon.
      bool window_icon_set() const;
+     struct MenuOverlayRow { std::string section, label, value, help; bool selected=false, next_launch=false, action=false, changed=false; };
+     void present_menu_overlay(const VideoFrame& background, const std::string& title,
+                               const std::vector<MenuOverlayRow>& rows, std::uint64_t refresh);
++    // The same with a small picture and some lines below it at the right side,
++    // for lists of saved games. Rows are cut to leave the room; `picture` may be empty.
++    struct MenuPicture { VideoFrame picture; std::vector<std::string> lines; };
++    void present_menu_overlay(const VideoFrame& background, const std::string& title,
++                              const std::vector<MenuOverlayRow>& rows, const MenuPicture& side, std::uint64_t refresh);
+     // Fullscreen on or off at once, without the confirmation prompt (the menu
+     // is the confirmation).
+     void set_fullscreen(bool on);
+diff --git a/runtime/include/pce/desktop_input.hpp b/runtime/include/pce/desktop_input.hpp
+index 5fdfe7d..232fab8 100644
+--- a/runtime/include/pce/desktop_input.hpp
++++ b/runtime/include/pce/desktop_input.hpp
+@@ -18,7 +18,7 @@ struct DesktopInputSlot {
+ // held its combination buttons never reach the guest, and the modifier's own
+ // guest action, if any, is delivered as a tap only when it is released
+ // without a combination.
+-enum class DesktopHotkey : std::uint8_t {none=0,fast_forward,quick_save,quick_load,screenshot,menu,mark};
++enum class DesktopHotkey : std::uint8_t {none=0,fast_forward,quick_save,quick_load,screenshot,menu,mark,rewind};
+ // In-game menu navigation (#172), produced only while the menu is open.
+ enum class DesktopMenuKey : std::uint8_t {up, down, left, right, confirm, back};
+ // The device the player last used on the menu (#174), for button prompts. The
+diff --git a/runtime/include/pce/rewind_ring.hpp b/runtime/include/pce/rewind_ring.hpp
+new file mode 100644
+index 0000000..9d271e2
+--- /dev/null
++++ b/runtime/include/pce/rewind_ring.hpp
+@@ -0,0 +1,88 @@
++#pragma once
++// The last moments of the game, for a rewind key: complete machine states, each
++// with whatever the host wants to keep beside it. Only the newest state is kept
++// whole; older ones are the blocks in which they differ from the next.
++// No hashing and no per-byte work, so that taking a point is cheap enough to do
++// several times a second while playing.
++#include <algorithm>
++#include <cstdint>
++#include <cstring>
++#include <deque>
++#include <utility>
++#include <vector>
++
++namespace pce {
++
++template<class Beside> class RewindRing {
++public:
++    RewindRing(std::size_t most_points,std::size_t most_bytes):most_points_(most_points),most_bytes_(most_bytes) {}
++    std::size_t size() const {return points_.size();}
++    // What the points hold, without the newest state itself.
++    std::size_t bytes() const {return bytes_;}
++    // 0 is the newest.
++    const Beside& beside(std::size_t back) const {return points_[points_.size()-1-back].beside;}
++    const std::vector<std::uint8_t>& newest() const {return state_;}
++    void limit(std::size_t most_points) {most_points_=std::max<std::size_t>(most_points,1);trim();}
++    void clear() {points_.clear();state_.clear();bytes_=0;}
++
++    // `beside_bytes` counts towards the limit. The buffer of the previous state
++    // comes back in `state`, to be used again.
++    void push(std::vector<std::uint8_t>& state,Beside beside,std::size_t beside_bytes=0) {
++        if(!points_.empty()) {
++            auto& before=points_.back();
++            remember(before,state_,state);
++            bytes_+=before.old.size()+before.at.size()*sizeof(std::uint32_t);
++        }
++        state_.swap(state);
++        points_.push_back({std::move(beside),beside_bytes,state_.size(),{},{}});
++        bytes_+=beside_bytes;
++        trim();
++    }
++    // Makes that point the newest and forgets the later ones.
++    const std::vector<std::uint8_t>& go_back(std::size_t back) {
++        for(back=std::min(back,points_.size()-1);back;--back) {
++            bytes_-=points_.back().beside_bytes;points_.pop_back();
++            auto& point=points_.back();
++            state_.resize(point.size);
++            const auto* from=point.old.data();
++            for(const auto at:point.at) {
++                const auto start=std::size_t(at)*block,length=std::min(block,point.size-start);
++                std::memcpy(state_.data()+start,from,length);from+=length;
++            }
++            bytes_-=point.old.size()+point.at.size()*sizeof(std::uint32_t);
++            point.old={};point.at={};
++        }
++        return state_;
++    }
++private:
++    static constexpr std::size_t block=64;
++    struct Point {Beside beside;std::size_t beside_bytes=0,size=0;std::vector<std::uint32_t> at;std::vector<std::uint8_t> old;};
++    static void remember(Point& point,const std::vector<std::uint8_t>& old,const std::vector<std::uint8_t>& now) {
++        const auto same_part=std::min(old.size(),now.size());
++        const auto keep=[&](std::size_t start) {
++            point.at.push_back(static_cast<std::uint32_t>(start/block));
++            point.old.insert(point.old.end(),old.begin()+static_cast<std::ptrdiff_t>(start),old.begin()+static_cast<std::ptrdiff_t>(std::min(start+block,old.size())));
++        };
++        constexpr std::size_t page=4096;  // Most of the memory doesn't change: look at large pieces first.
++        for(std::size_t start=0;start<old.size();start+=page) {
++            const auto end=std::min(start+page,old.size());
++            if(end<=same_part && !std::memcmp(old.data()+start,now.data()+start,end-start))continue;
++            for(auto at=start;at<end;at+=block) {
++                const auto length=std::min(block,old.size()-at);
++                if(at+length>same_part || std::memcmp(old.data()+at,now.data()+at,length))keep(at);
++            }
++        }
++        point.at.shrink_to_fit();point.old.shrink_to_fit();
++    }
++    void trim() {
++        while(points_.size()>1 && (points_.size()>most_points_ || bytes_>most_bytes_)) {
++            const auto& oldest=points_.front();
++            bytes_-=oldest.beside_bytes+oldest.old.size()+oldest.at.size()*sizeof(std::uint32_t);
++            points_.pop_front();
++        }
++    }
++    std::deque<Point> points_;std::vector<std::uint8_t> state_;
++    std::size_t bytes_=0,most_points_,most_bytes_;
++};
++
++} // namespace pce
 diff --git a/runtime/include/pce/runtime.hpp b/runtime/include/pce/runtime.hpp
 index bdd8fee..90c4c8f 100644
 --- a/runtime/include/pce/runtime.hpp
@@ -245,10 +437,27 @@ index 8be4883..a7b774c 100644
      }
      return {samples_[stereo_frame*2],samples_[stereo_frame*2+1]};
 diff --git a/runtime/src/checkpoint.cpp b/runtime/src/checkpoint.cpp
-index 82005de..c3f91cd 100644
+index 82005de..bdc976b 100644
 --- a/runtime/src/checkpoint.cpp
 +++ b/runtime/src/checkpoint.cpp
-@@ -228,7 +228,7 @@ std::unique_ptr<MachineCheckpoint> decode(std::span<const std::uint8_t> bytes,co
+@@ -209,11 +209,14 @@ void validate_configuration(const Bus& b,const Bus& configured,bool boot_state=f
+ }
+ }
+ std::vector<std::uint8_t> encode_checkpoint(const Bus& bus,const Cpu& cpu) {
++    std::vector<std::uint8_t> bytes;encode_checkpoint(bus,cpu,bytes);return bytes;
++}
++void encode_checkpoint(const Bus& bus,const Cpu& cpu,std::vector<std::uint8_t>& into) {
+     validate(bus,cpu);
+-    checkpoint::Writer writer;
++    checkpoint::Writer writer(std::move(into));
+     writer(magic,schema);cpu_state(writer,cpu);bus_state(writer,bus);
+     checkpoint::write_audio(writer,bus);
+-    return std::move(writer.data);
++    into=std::move(writer.data);
+ }
+ namespace {
+ std::unique_ptr<MachineCheckpoint> decode(std::span<const std::uint8_t> bytes,const Bus& configured,bool boot_state) {
+@@ -228,7 +231,7 @@ std::unique_ptr<MachineCheckpoint> decode(std::span<const std::uint8_t> bytes,co
          result->bus.cd.provider=configured.cd.provider;
          // Host-selected configuration is never guest state: carry it across restore.
          result->bus.firmware=configured.firmware;result->bus.service_boundary=configured.service_boundary;
@@ -257,8 +466,35 @@ index 82005de..c3f91cd 100644
          result->bus.vdc.video.capture_state(configured.vdc.video.capturing());
          cpu_state(reader,result->cpu);bus_state(reader,result->bus);
          checkpoint::read_audio(reader,result->bus);
+diff --git a/runtime/src/checkpoint_file.cpp b/runtime/src/checkpoint_file.cpp
+index bb29893..1a6f034 100644
+--- a/runtime/src/checkpoint_file.cpp
++++ b/runtime/src/checkpoint_file.cpp
+@@ -65,11 +65,21 @@ std::vector<std::uint8_t> encode_checkpoint_host(const CheckpointHostState& host
+     }
+     return std::move(body.data);
+ }
++std::string checkpoint_file_identity(const std::filesystem::path& path) {
++    std::array<char,8+4+4+4+64> head{};
++    std::ifstream stream(path,std::ios::binary);
++    if(!stream.read(head.data(),head.size()) || !std::equal(magic.begin(),magic.end(),head.begin(),[](std::uint8_t a,char b){return a==static_cast<std::uint8_t>(b);}))return {};
++    const std::string identity(head.end()-64,head.end());
++    return checkpoint_hex_identity(identity) ? identity:std::string();
++}
+ CheckpointFile save_checkpoint_file(const std::filesystem::path& path,const std::string& identity,
+                                     const Bus& bus,const Cpu& cpu,const CheckpointHostState& host) {
++    return save_checkpoint_file(path,identity,encode_checkpoint(bus,cpu),host);
++}
++CheckpointFile save_checkpoint_file(const std::filesystem::path& path,const std::string& identity,
++                                    const std::vector<std::uint8_t>& payload,const CheckpointHostState& host) {
+     if(!checkpoint_hex_identity(identity)) throw Fault("invalid checkpoint identity");
+     auto host_bytes=encode_checkpoint_host(host);
+-    auto payload=encode_checkpoint(bus,cpu);
+     checkpoint::Writer body;body.append(host_bytes);
+     body.append(payload);
+     const auto payload_hash=checkpoint_hash(payload),body_hash=checkpoint_hash(body.data);
 diff --git a/runtime/src/desktop.cpp b/runtime/src/desktop.cpp
-index 6780f71..d4fa997 100644
+index 6780f71..2ecb9c8 100644
 --- a/runtime/src/desktop.cpp
 +++ b/runtime/src/desktop.cpp
 @@ -8,6 +8,7 @@
@@ -269,7 +505,25 @@ index 6780f71..d4fa997 100644
  #include <array>
  #include <cctype>
  #include <cstdio>
-@@ -134,6 +135,7 @@ struct DesktopHost::Impl {
+@@ -18,6 +19,7 @@
+ #include <limits>
+ #include <memory>
+ #include <optional>
++#include <utility>
+ 
+ namespace pce {
+ namespace {
+@@ -124,7 +126,8 @@ struct DesktopHost::Impl {
+         default:menu_input=DesktopMenuInput::gamepad;break;
+         }
+     }
+-    bool ff_key=false,ff_pad=false,modifier_down=false,combo_used=false;
++    bool awaiting_control=false;std::optional<DesktopHost::Control> control;
++    bool ff_key=false,ff_pad=false,rewind_key=false,rewind_pad=false,modifier_down=false,combo_used=false;
+     std::array<bool,34> control_down{};
+     std::array<std::uint32_t,5> blocked_buttons{};  // Held through a load: masked until released.
+     int hotkey_slot=-1;
+@@ -134,6 +137,7 @@ struct DesktopHost::Impl {
      SDL_GPUShader* shader=nullptr;
      SDL_GPURenderState* shader_state=nullptr;
      unsigned pixel_scale=1;  // Of the uploaded image (#176)
@@ -277,7 +531,7 @@ index 6780f71..d4fa997 100644
  #endif
      void pulse(std::array<unsigned,12>& pending,std::uint16_t mask) {
          // An event can arrive just before a frame completes. Two boundaries
-@@ -146,6 +148,7 @@ struct DesktopHost::Impl {
+@@ -146,6 +150,7 @@ struct DesktopHost::Impl {
      }
      void clear_pending() {for(auto* source:{&keyboard_pending,&gamepad_pending})for(auto& slot:*source)slot.fill(0);}
      void completed_frame() {
@@ -285,7 +539,32 @@ index 6780f71..d4fa997 100644
          for(auto* pending:{&keyboard_pending,&gamepad_pending})
              for(auto& slot:*pending)for(auto& frames:slot)if(frames)--frames;
      }
-@@ -324,6 +327,7 @@ struct DesktopHost::Impl {
+@@ -224,13 +229,14 @@ struct DesktopHost::Impl {
+         }
+         auto* pad=hotkey_slot>=0 ? gamepads[static_cast<unsigned>(hotkey_slot)]:nullptr;
+         const bool modifier=pad && focused && SDL_GetGamepadButton(pad,static_cast<SDL_GamepadButton>(input.hotkeys.modifier));
+-        bool fast=false;
++        bool fast=false,back=false;
+         for(unsigned control=0;control<input.hotkeys.gamepad.size();++control) {
+             const auto action=input.hotkeys.gamepad[control];
+             if(action==DesktopHotkey::none)continue;
+             const bool now=pad && focused && control_pressed(pad,control);
+             if(modifier && now) {
+                 if(action==DesktopHotkey::fast_forward)fast=true;
++                else if(action==DesktopHotkey::rewind)back=true;
+                 else if(!control_down[control]) {
+                     if(action==DesktopHotkey::menu)note_pad(pad);
+                     hotkey_events.push_back(action);
+@@ -239,7 +245,7 @@ struct DesktopHost::Impl {
+             }
+             control_down[control]=now;
+         }
+-        ff_pad=fast;
++        ff_pad=fast;rewind_pad=back && !menu_mode;
+         if(modifier_down && !modifier) {
+             // A clean release (no combination) is the modifier's own guest press.
+             if(!combo_used && hotkey_slot>=0) {
+@@ -324,6 +330,7 @@ struct DesktopHost::Impl {
          }
      }
      void image(const VideoFrame& frame,const PresentationStamp* stamp) {
@@ -293,8 +572,12 @@ index 6780f71..d4fa997 100644
          const auto pixels=std::uint64_t(frame.width)*frame.height;
          if(!pixels || pixels>MAX_DISPLAY_PIXELS || frame.width>8192 || frame.height>8192 ||
             frame.rgb.size()!=pixels*3)throw Fault("invalid desktop RGB frame");
-@@ -348,6 +352,30 @@ struct DesktopHost::Impl {
-     struct MenuOverlay { std::string title; std::vector<DesktopHost::MenuOverlayRow> rows; std::uint64_t refresh=0; };
+@@ -345,9 +352,33 @@ struct DesktopHost::Impl {
+             effect_stats(stamp);upload(frame);
+         }
+     }
+-    struct MenuOverlay { std::string title; std::vector<DesktopHost::MenuOverlayRow> rows; std::uint64_t refresh=0; };
++    struct MenuOverlay { std::string title; std::vector<DesktopHost::MenuOverlayRow> rows; std::uint64_t refresh=0; std::optional<DesktopHost::MenuPicture> side; };
      std::optional<MenuOverlay> menu_overlay;  // #172: the host's menu, drawn over the image
      std::string notice;std::uint64_t notice_until=0;  // #197: brief host note
 +    // Pictures shown in the last second, in a corner. A game whose own picture changes 60 times a second shows 60.
@@ -324,7 +607,7 @@ index 6780f71..d4fa997 100644
      bool window_icon_set=false;  // #200
      void draw_notice() {
          int output_w=0,output_h=0;
-@@ -372,7 +400,11 @@ struct DesktopHost::Impl {
+@@ -372,7 +403,12 @@ struct DesktopHost::Impl {
      checked(SDL_SetRenderLogicalPresentation(p.renderer,0,0,SDL_LOGICAL_PRESENTATION_DISABLED),"menu presentation");
      // Layout in 8 px text cells (scaled): 48 columns, rows of 1.5 cells.
      constexpr int columns=48;
@@ -332,12 +615,13 @@ index 6780f71..d4fa997 100644
 +    // A long menu shows the part around the selected line.
 +    constexpr int most=18;
 +    int chosen=0;for(std::size_t n=0;n<rows.size();++n)if(rows[n].selected)chosen=static_cast<int>(n);
++    const auto& side=menu_overlay->side;
 +    const int count=static_cast<int>(rows.size()),shown=std::min(count,most),from=std::clamp(chosen-most/2,0,count-shown);
-+    const int lines=shown+(count>most ? 11:9);
++    const int lines=std::max(shown+(count>most ? 11:9),side ? 18:0);
      const int scale=std::max(1,std::min(output_w/((columns+4)*8),output_h/((lines*3/2+4)*8)));
      const float cell=8.0f*scale,row=cell*1.5f;
      const float panel_w=(columns+4)*cell,panel_h=(lines*1.5f+2)*cell;
-@@ -392,7 +424,8 @@ struct DesktopHost::Impl {
+@@ -392,7 +428,8 @@ struct DesktopHost::Impl {
      float y=y0+cell;
      text(x0+2*cell,y,255,255,255,title);y+=row*1.5f;
      std::string section;const std::string* help=nullptr;
@@ -347,7 +631,41 @@ index 6780f71..d4fa997 100644
          if(item.section!=section) {
              section=item.section;
              y+=row*0.25f;
-@@ -432,7 +465,8 @@ struct DesktopHost::Impl {
+@@ -400,7 +437,7 @@ struct DesktopHost::Impl {
+             text(x0+2*cell,y,0x94,0xA3,0xB8,upper);y+=row;
+         }
+         if(item.selected) {
+-            const SDL_FRect bar{x0+cell,y-cell*0.25f,panel_w-2*cell,row};
++            const SDL_FRect bar{x0+cell,y-cell*0.25f,panel_w-(side ? 20:2)*cell,row};
+             SDL_SetRenderDrawColor(p.renderer,0xDC,0x26,0x26,255);SDL_RenderFillRect(p.renderer,&bar);
+             if(!item.help.empty())help=&item.help;
+         }
+@@ -416,6 +453,24 @@ struct DesktopHost::Impl {
+     }
+     y+=row*0.5f;
+     if(help)text(x0+2*cell,y,0x94,0xA3,0xB8,help->substr(0,columns));
++    if(side) {  // 128 x 120 dots at the right, with lines below it
++        const float left=x0+panel_w-18*cell;float below=y0+cell+row*1.5f;
++        const SDL_FRect frame{left-scale,below-scale,16*cell+2*scale,15*cell+2*scale};
++        SDL_SetRenderDrawColor(p.renderer,0x94,0xA3,0xB8,255);SDL_RenderRect(p.renderer,&frame);
++        const auto& picture=side->picture;
++        if(picture.width && picture.height && picture.rgb.size()==std::size_t(picture.width)*picture.height*3) {
++            auto* surface=SDL_CreateSurfaceFrom(static_cast<int>(picture.width),static_cast<int>(picture.height),SDL_PIXELFORMAT_RGB24,
++                const_cast<std::uint8_t*>(picture.rgb.data()),static_cast<int>(picture.width*3));
++            auto* small=surface ? SDL_CreateTextureFromSurface(p.renderer,surface):nullptr;
++            SDL_DestroySurface(surface);
++            if(small) {
++                const SDL_FRect to{left,below,16*cell,15*cell};
++                SDL_SetTextureScaleMode(small,SDL_SCALEMODE_NEAREST);SDL_RenderTexture(p.renderer,small,nullptr,&to);SDL_DestroyTexture(small);
++            }
++        }
++        below+=16*cell;
++        for(const auto& line:side->lines) {text(left,below,0xE2,0xE8,0xF0,line.substr(0,16));below+=row;}
++    }
+     const char* prompt="Arrows: choose   Enter: select   Esc: back";
+     switch(p.menu_input) {
+     case DesktopMenuInput::keyboard:break;
+@@ -432,7 +487,8 @@ struct DesktopHost::Impl {
          if(texture) {
              int output_width=0,output_height=0;
              checked(SDL_GetRenderOutputSize(renderer,&output_width,&output_height),"query desktop output size");
@@ -357,7 +675,7 @@ index 6780f71..d4fa997 100644
              auto mode=SDL_LOGICAL_PRESENTATION_LETTERBOX;
              switch(display_mode) {
              case DisplayMode::integer:
-@@ -443,6 +477,10 @@ struct DesktopHost::Impl {
+@@ -443,6 +499,10 @@ struct DesktopHost::Impl {
              case DisplayMode::four_three:logical_width=4;logical_height=3;break;
              case DisplayMode::sixteen_nine:logical_width=16;logical_height=9;break;
              }
@@ -368,7 +686,7 @@ index 6780f71..d4fa997 100644
              checked(SDL_SetRenderLogicalPresentation(renderer,logical_width,logical_height,mode),
                      "set desktop letterbox");
          }
-@@ -457,6 +495,7 @@ struct DesktopHost::Impl {
+@@ -457,6 +517,7 @@ struct DesktopHost::Impl {
          if(shader_state)checked(SDL_SetGPURenderState(renderer,nullptr),"unbind display shader");
  #endif
          if(menu_overlay)draw_menu_overlay();
@@ -376,7 +694,7 @@ index 6780f71..d4fa997 100644
          if(!notice.empty() && SDL_GetTicks()<notice_until)draw_notice();
      }
      void create_renderer(DisplayShader selected) {
-@@ -630,7 +669,9 @@ DesktopHost::DesktopHost(const DesktopOptions& options):impl_(std::make_unique<I
+@@ -630,7 +691,9 @@ DesktopHost::DesktopHost(const DesktopOptions& options):impl_(std::make_unique<I
      p.shader_parameters=options.shader_parameters;
      p.effect_settings=options.effect_settings;
      p.display_palette=options.display_palette;
@@ -387,7 +705,7 @@ index 6780f71..d4fa997 100644
      p.input=options.input_profile.empty() ? default_desktop_input_profile():read_desktop_input_profile(options.input_profile);
      if(p.input.hotkeys.gamepad_index>=0) {
          for(unsigned slot=0;slot<p.input.slots.size();++slot)
-@@ -644,7 +685,7 @@ DesktopHost::DesktopHost(const DesktopOptions& options):impl_(std::make_unique<I
+@@ -644,7 +707,7 @@ DesktopHost::DesktopHost(const DesktopOptions& options):impl_(std::make_unique<I
      p.initialized=true;
      const SDL_WindowFlags flags=SDL_WINDOW_RESIZABLE|SDL_WINDOW_HIGH_PIXEL_DENSITY|
          (options.hidden ? SDL_WINDOW_HIDDEN:0)|(options.fullscreen ? SDL_WINDOW_FULLSCREEN:0);
@@ -396,7 +714,90 @@ index 6780f71..d4fa997 100644
      checked(p.window!=nullptr,"create desktop window");
      if(!options.window_icon.empty()) {
          // A file that cannot be read or decoded is refused. A platform that
-@@ -853,6 +894,10 @@ void DesktopHost::show_notice(const std::string& text,unsigned milliseconds) {
+@@ -696,6 +759,11 @@ bool DesktopHost::poll() {
+                 if(p.menu_mode) {
+                     if(event.type!=SDL_EVENT_GAMEPAD_BUTTON_DOWN || !p.focused)continue;
+                     p.note_pad(p.gamepads[slot]);
++                    if(p.awaiting_control) {
++                        const int button=event.gbutton.button;
++                        p.control={true,button,false,button>=32 || (static_cast<int>(slot)==p.hotkey_slot && button==p.input.hotkeys.modifier)};
++                        p.awaiting_control=false;continue;
++                    }
+                     // The menu combination itself is a hotkey (handled by the combo poll).
+                     if(static_cast<int>(slot)==p.hotkey_slot && (static_cast<int>(event.gbutton.button)==p.input.hotkeys.modifier ||
+                        (event.gbutton.button<p.input.hotkeys.gamepad.size() && p.input.hotkeys.gamepad[event.gbutton.button]!=DesktopHotkey::none)))continue;
+@@ -719,7 +787,7 @@ bool DesktopHost::poll() {
+         else if(event.type==SDL_EVENT_WINDOW_FOCUS_LOST && event.window.windowID==window_id()) {
+             if(p.display_backup)cancel_display();
+             p.focused=false;p.keys.fill(false);p.pressed.fill(0);p.clear_pending();++p.stats.focus_losses;
+-            p.ff_key=false;p.ff_pad=false;
++            p.ff_key=false;p.ff_pad=false;p.rewind_key=false;p.rewind_pad=false;
+         } else if(event.type==SDL_EVENT_WINDOW_FOCUS_GAINED && event.window.windowID==window_id())p.focused=true;
+         else if((event.type==SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || event.type==SDL_EVENT_WINDOW_EXPOSED) && event.window.windowID==window_id()) {
+             if(event.type==SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)++p.stats.resize_events;
+@@ -745,11 +813,18 @@ bool DesktopHost::poll() {
+             }
+             ++p.stats.keyboard_events;
+             const auto key=event.key.scancode;
+-            if(key>=0 && key<SDL_SCANCODE_COUNT && p.input.hotkeys.keyboard[key]!=DesktopHotkey::none) {
++            if(p.awaiting_control && p.menu_mode) {
++                if(!event.key.down || event.key.repeat)continue;
++                const bool usable=key>0 && key<SDL_SCANCODE_COUNT && key!=SDL_SCANCODE_SPACE && key!=SDL_SCANCODE_F11 && p.input.hotkeys.keyboard[key]==DesktopHotkey::none;
++                p.control={false,static_cast<int>(key),key==SDL_SCANCODE_ESCAPE,!usable};p.awaiting_control=false;continue;
++            }
++            if(key>=0 && key<SDL_SCANCODE_COUNT && p.input.hotkeys.keyboard[key]!=DesktopHotkey::none &&
++               !(p.menu_mode && p.input.hotkeys.keyboard[key]==DesktopHotkey::rewind)) {  // Backspace goes back in the menu.
+                 // Hotkey keys are reserved from guest bindings by the profile.
+                 const auto action=p.input.hotkeys.keyboard[key];
+                 if(action==DesktopHotkey::menu && event.key.down)p.menu_input=DesktopMenuInput::keyboard;
+                 if(action==DesktopHotkey::fast_forward)p.ff_key=event.key.down;
++                else if(action==DesktopHotkey::rewind) {if(!event.key.repeat)p.rewind_key=event.key.down;}  // Still held from the menu: needs a new press.
+                 else if(event.key.down && !event.key.repeat)p.hotkey_events.push_back(action);
+                 continue;
+             }
+@@ -806,6 +881,32 @@ bool DesktopHost::poll() {
+ }
+ bool DesktopHost::paused() const{return impl_->paused;}
+ bool DesktopHost::fast_forward_held() const{return impl_->focused && (impl_->ff_key || impl_->ff_pad);}
++void DesktopHost::await_control(bool on) {impl_->awaiting_control=on;impl_->control.reset();}
++std::optional<DesktopHost::Control> DesktopHost::take_control() {return std::exchange(impl_->control,std::nullopt);}
++int DesktopHost::bound_control(unsigned button,bool pad) const {
++    const auto find=[&](const auto& list) {for(std::size_t n=0;n<list.size();++n)if(list[n]&(1u<<button))return static_cast<int>(n);return -1;};
++    return pad ? find(impl_->input.slots[0].gamepad_buttons):find(impl_->input.slots[0].keyboard);
++}
++bool DesktopHost::bind_control(unsigned button,bool pad,int control) {
++    if(button>7)return false;
++    const auto bind=[&](auto& list) {
++        if(control<0 || control>=static_cast<int>(list.size()))return false;
++        const auto mask=static_cast<std::uint16_t>(1u<<button);const int before=bound_control(button,pad);
++        const auto other=static_cast<std::uint16_t>(list[static_cast<std::size_t>(control)]&~mask);
++        for(auto& entry:list)entry&=static_cast<std::uint16_t>(~mask);
++        if(other && before>=0)list[static_cast<std::size_t>(before)]|=other;
++        list[static_cast<std::size_t>(control)]=mask;return true;
++    };
++    if(!pad && impl_->input.hotkeys.keyboard[static_cast<std::size_t>(std::clamp(control,0,511))]!=DesktopHotkey::none)return false;
++    return pad ? bind(impl_->input.slots[0].gamepad_buttons):bind(impl_->input.slots[0].keyboard);
++}
++std::string DesktopHost::control_name(bool pad,int control) {
++    if(control<0)return "none";
++    if(!pad) {const char* name=SDL_GetScancodeName(static_cast<SDL_Scancode>(control));return name && *name ? name:"key "+std::to_string(control);}
++    static constexpr const char* names[]={"A / Cross","B / Circle","X / Square","Y / Triangle","Back","Guide","Start","Left stick","Right stick","LB","RB","Up","Down","Left","Right"};
++    return control<15 ? names[control]:"button "+std::to_string(control);
++}
++bool DesktopHost::rewind_held() const{return impl_->focused && (impl_->rewind_key || impl_->rewind_pad);}
+ void DesktopHost::set_speed(unsigned speed) {impl_->pacer.set_speed(speed);}
+ const DesktopHotkeys& DesktopHost::hotkeys() const {return impl_->input.hotkeys;}
+ void DesktopHost::save_screenshot(const std::string& new_path) {
+@@ -833,7 +934,7 @@ void DesktopHost::block_held_input() {
+ void DesktopHost::set_menu_mode(bool on) {
+     auto& p=*impl_;
+     if(on==p.menu_mode)return;
+-    p.menu_mode=on;p.menu_keys.clear();p.ff_key=false;p.ff_pad=false;p.menu_overlay.reset();
++    p.menu_mode=on;p.menu_keys.clear();p.ff_key=false;p.ff_pad=false;p.rewind_key=false;p.rewind_pad=false;p.menu_overlay.reset();
+     p.keys.fill(false);p.pressed.fill(0);p.clear_pending();
+     if(!on)block_held_input();
+ }
+@@ -853,11 +954,22 @@ void DesktopHost::show_notice(const std::string& text,unsigned milliseconds) {
      if(text.size()>48 || milliseconds>10000)throw Fault("desktop notice text or duration out of range");
      impl_->notice=text;impl_->notice_until=SDL_GetTicks()+milliseconds;
  }
@@ -407,16 +808,43 @@ index 6780f71..d4fa997 100644
  void DesktopHost::present_menu_overlay(const VideoFrame& background,const std::string& title,
                                         const std::vector<MenuOverlayRow>& rows,std::uint64_t refresh) {
      auto& p=*impl_;
+     // Part of every draw while set, so resizes, exposes and captures keep it.
+-    p.menu_overlay=Impl::MenuOverlay{title,rows,refresh};
++    p.menu_overlay=Impl::MenuOverlay{title,rows,refresh,std::nullopt};
++    p.image(background,nullptr);p.draw();
++    checked(SDL_RenderPresent(p.renderer),"present menu overlay");
++}
++void DesktopHost::present_menu_overlay(const VideoFrame& background,const std::string& title,
++                                       const std::vector<MenuOverlayRow>& rows,const MenuPicture& side,std::uint64_t refresh) {
++    auto& p=*impl_;
++    p.menu_overlay=Impl::MenuOverlay{title,rows,refresh,side};
+     p.image(background,nullptr);p.draw();
+     checked(SDL_RenderPresent(p.renderer),"present menu overlay");
+ }
+diff --git a/runtime/src/desktop_input.cpp b/runtime/src/desktop_input.cpp
+index 8dfc9b7..1c9f7e4 100644
+--- a/runtime/src/desktop_input.cpp
++++ b/runtime/src/desktop_input.cpp
+@@ -143,6 +143,7 @@ struct Parser {
+         if(name=="screenshot")return DesktopHotkey::screenshot;
+         if(name=="menu")return DesktopHotkey::menu;
+         if(name=="mark")return DesktopHotkey::mark;  // #197 playtest marks
++        if(name=="rewind")return DesktopHotkey::rewind;
+         throw Fault("unknown desktop hotkey");
+     }
+     void hotkeys() {
 diff --git a/runtime/src/headless.cpp b/runtime/src/headless.cpp
-index fb99e29..34418df 100644
+index fb99e29..94bea19 100644
 --- a/runtime/src/headless.cpp
 +++ b/runtime/src/headless.cpp
-@@ -22,6 +22,14 @@
+@@ -22,6 +22,16 @@
  #include <algorithm>
  #include "sector_internal.hpp"
  #include <fstream>
 +#ifdef ED_PORT
 +#include "port/live_rules.hpp"
++#include "port/quick_slots.hpp"
++#include "pce/rewind_ring.hpp"
 +#include "port/renderer.hpp"
 +#include "port/picture.hpp"
 +#include "port/system_card.hpp"
@@ -426,7 +854,7 @@ index fb99e29..34418df 100644
  #include <filesystem>
  #include <iostream>
  #include <limits>
-@@ -354,6 +362,11 @@ int main(int argc, char** argv) {
+@@ -354,6 +364,11 @@ int main(int argc, char** argv) {
          }
          const char* bram_path=nullptr;
          const char* bram_out_path=nullptr;
@@ -438,7 +866,7 @@ index fb99e29..34418df 100644
          const char* frame_path=nullptr;
          const char* toc_path=nullptr;
          const char* disc_path=nullptr;
-@@ -462,6 +475,19 @@ int main(int argc, char** argv) {
+@@ -462,6 +477,19 @@ int main(int argc, char** argv) {
              else if(name=="--boot-state-out" && !boot_state_out) boot_state_out=argv[option+1];
              else if(name=="--bram" && !bram_path) bram_path=argv[option+1];
              else if(name=="--bram-out" && !bram_out_path) bram_out_path=argv[option+1];
@@ -458,7 +886,7 @@ index fb99e29..34418df 100644
              else if(name=="--toc" && !toc_path) toc_path=argv[option+1];
              else if(name=="--frame-out" && !frame_path) frame_path=argv[option+1];
              else if(name=="--disc" && !disc_path) disc_path=argv[option+1];
-@@ -700,6 +726,16 @@ int main(int argc, char** argv) {
+@@ -700,6 +728,16 @@ int main(int argc, char** argv) {
          if(vdc_access && std::string(vdc_access)!="queued" && std::string(vdc_access)!="immediate")
              throw pce::Fault("--vdc-access requires queued or immediate");
  #ifdef PCE_DESKTOP
@@ -475,7 +903,7 @@ index fb99e29..34418df 100644
          if(output_mode!="continuous") throw pce::Fault("desktop requires continuous video output");
          const auto scale=window_scale ? number(window_scale):3;
          if(scale<1 || scale>6) throw pce::Fault("--window-scale requires 1..6");
-@@ -838,7 +874,7 @@ int main(int argc, char** argv) {
+@@ -838,7 +876,7 @@ int main(int argc, char** argv) {
          const auto load=reset_boot ? 0:number(argv[2]), pc=reset_boot ? 0:number(argv[3]);
          const auto max_steps=number(argv[reset_boot ? 4:5]), tick_allowance=number(argv[reset_boot ? 5:6]);
          auto deadline=tick_allowance;
@@ -484,7 +912,7 @@ index fb99e29..34418df 100644
          const std::string tier=argv[reset_boot ? 6:7];
          if(tier!="native" && tier!="hybrid") throw pce::Fault("tier must be native or hybrid");
          pce::Cpu s;
-@@ -883,7 +919,22 @@ int main(int argc, char** argv) {
+@@ -883,7 +921,22 @@ int main(int argc, char** argv) {
              bus.enable_interrupts();bus.enable_psg();
          }
          std::string boot_card_data_sha256;  // For --boot-state-out: the card data this BIOS gives.
@@ -508,7 +936,7 @@ index fb99e29..34418df 100644
              std::ifstream firmware(std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(bios_path))),std::ios::binary|std::ios::ate);
              if(!firmware) throw pce::Fault("cannot open System Card ROM");
              if(firmware.tellg()!=262144) throw pce::Fault("System Card ROM must be a raw 256 KiB image");
-@@ -969,6 +1020,9 @@ int main(int argc, char** argv) {
+@@ -969,6 +1022,9 @@ int main(int argc, char** argv) {
                  bus.joypad.set_type(slot,buttons); bus.joypad.set_pressed(slot,pressed[slot]);
              }
          }
@@ -518,7 +946,7 @@ index fb99e29..34418df 100644
          if(card_boot) {
              const auto boot=pce::read_boot_state(boot_state_path);
              if(boot.header.card_data_sha256!=pce::image_sha256(card_data_path))
-@@ -983,6 +1037,12 @@ int main(int argc, char** argv) {
+@@ -983,6 +1039,12 @@ int main(int argc, char** argv) {
              // capture refuses --bram, so never a player's save). A loaded save
              // replaces it, as it would have been in BRAM from power-on.
              if(initial_bram) bus.load(0xF7u<<13,initial_bram->data(),initial_bram->size());
@@ -531,7 +959,7 @@ index fb99e29..34418df 100644
          } else if(reset_boot) bus.power_on_cpu(s);
          else {
              for(unsigned bank=0x80; bank<=0x87; ++bank) bus.kind[bank]=pce::BankKind::ram;
-@@ -1092,6 +1152,13 @@ int main(int argc, char** argv) {
+@@ -1092,6 +1154,13 @@ int main(int argc, char** argv) {
              if(title_adapter_enabled && firmware_verify_path)
                  throw pce::Fault("firmware verification is evidence: verify on a build without a title adapter");
          }
@@ -545,7 +973,7 @@ index fb99e29..34418df 100644
          if(firmware_verify_path && !firmware.any())throw pce::Fault("--firmware-verify requires --firmware-services");
          if(card_data_path && (!firmware.any() || firmware_verify_path || (system_card_boot && !card_boot) || hucard_boot || bios_path))
              throw pce::Fault("card data replaces --bios in a payload sandbox or a --card-data-boot and requires --firmware-services (no --firmware-verify: there is no card to compare)");
-@@ -1131,7 +1198,7 @@ int main(int argc, char** argv) {
+@@ -1131,7 +1200,7 @@ int main(int argc, char** argv) {
              }
              json<<"]}";
          };
@@ -554,7 +982,7 @@ index fb99e29..34418df 100644
          // The reviewed context binds unshipped source/module manifests. The host
          // independently fingerprints the executable, adjacent DLLs, boot inputs
          // and normalized machine recipe; a TCP request cannot supply identity.
-@@ -1145,6 +1212,8 @@ int main(int argc, char** argv) {
+@@ -1145,6 +1214,8 @@ int main(int argc, char** argv) {
          std::string checkpoint_identity;
          std::vector<std::filesystem::path> checkpoint_binaries;
          const auto compute_checkpoint_identity=[&](const char* context=nullptr,bool memory_card=true) {
@@ -563,7 +991,7 @@ index fb99e29..34418df 100644
              pce::checkpoint::Writer identity;
              identity.string("pce-host-checkpoint-identity-v1");identity.string(context ? context:checkpoint_context);
              for(const auto& path:checkpoint_binaries) {
-@@ -1154,6 +1223,7 @@ int main(int argc, char** argv) {
+@@ -1154,6 +1225,7 @@ int main(int argc, char** argv) {
                  // A quick state keeps the current BRAM on load, so it is not bound
                  // to the session's seed (which changes every launch of a save session).
                  if(path==bram_path && !memory_card) {identity(false);continue;}
@@ -571,7 +999,7 @@ index fb99e29..34418df 100644
                  identity(bool(path));if(path) identity.string(pce::image_sha256(path));
              }
              if(card_data_path) {identity.string("card_data");identity.string(pce::image_sha256(card_data_path));}
-@@ -1353,11 +1423,18 @@ int main(int argc, char** argv) {
+@@ -1353,11 +1425,18 @@ int main(int argc, char** argv) {
          std::uint64_t next_poll=0;
  #ifdef PCE_DESKTOP
          pce::DesktopHost host({
@@ -590,7 +1018,7 @@ index fb99e29..34418df 100644
              .display_filter=filter=="linear" ? pce::DisplayFilter::linear:pce::DisplayFilter::nearest,
              .fullscreen=fullscreen && std::string(fullscreen)=="on",
              .display_shader=shader,
-@@ -1384,6 +1461,9 @@ int main(int argc, char** argv) {
+@@ -1384,6 +1463,9 @@ int main(int argc, char** argv) {
          }
          // In-game menu (#172): only when the input profile binds a menu hotkey.
          pce::DesktopMenu menu;
@@ -600,7 +1028,7 @@ index fb99e29..34418df 100644
          pce::VideoFrame menu_background,menu_image;
          std::uint64_t menu_refresh=0,menu_opens=0,menu_changes=0;
          std::chrono::steady_clock::time_point menu_drawn{};
-@@ -1398,8 +1478,14 @@ int main(int argc, char** argv) {
+@@ -1398,8 +1480,14 @@ int main(int argc, char** argv) {
                  if(port_menu_arg)menu.items=pce::parse_port_menu(port_menu_arg,port_settings);
                  {   // Widescreen is host-owned: offered live, including off.
                      pce::DesktopMenuItem view;view.id="host.port_view";view.section="Video";view.label="Widescreen";
@@ -615,7 +1043,7 @@ index fb99e29..34418df 100644
                      view.help="Off shows the original picture";
                      menu.items.push_back(view);
                  }
-@@ -1414,6 +1500,31 @@ int main(int argc, char** argv) {
+@@ -1414,17 +1502,53 @@ int main(int argc, char** argv) {
                  preset.value=static_cast<std::int64_t>(shader);preset.next_launch=true;
                  preset.help="Applies the next time the game starts";
                  menu.items.push_back(preset);
@@ -647,7 +1075,30 @@ index fb99e29..34418df 100644
                  const auto action=[&](const char* id,const char* label) {
                      pce::DesktopMenuItem item;item.kind=pce::DesktopMenuItem::Kind::action;
                      item.id=id;item.section="System";item.label=label;menu.items.push_back(item);
-@@ -1439,6 +1550,9 @@ int main(int argc, char** argv) {
+                 };
+                 action("resume","Resume");
+-                if(quick_state_dir) {action("quick_save","Quick save");action("quick_load","Quick load");}
++                if(quick_state_dir) {
++                    action("quick_save","Quick save");action("quick_load","Quick load");
++#ifdef ED_PORT
++                    action("slots","Save slots...");
++                    action("controls","Controls...");
++#endif
++                }
+                 if(screenshot_dir)action("screenshot","Screenshot");
+                 action("quit","Quit to desktop");
+             }
+         }
+         bool fast_forward_held=false;
++#ifdef ED_PORT
++        // Going back in time while a key is held: the game stands still, and the
++        // chosen moment is loaded when the key is let go.
++        bool rewinding=false;
++#endif
+         std::unique_ptr<pce::AudioHost> audio_device;
+         if(audio_enabled) {
+             try{audio_device=std::make_unique<pce::AudioHost>(output_rate);}
+@@ -1439,6 +1563,9 @@ int main(int argc, char** argv) {
          // A port view reads the frame-latched video state; capture it only then.
          if(port_view)bus.vdc.video.capture_state(true);
          pce::VideoFrame port_frame;
@@ -657,7 +1108,7 @@ index fb99e29..34418df 100644
          pce::DesktopExtent rendered_drawable;
          // Per completed guest frame: did the port renderer publish, or fall back?
          std::uint64_t port_published=0, port_fallback=0;
-@@ -1549,6 +1663,9 @@ int main(int argc, char** argv) {
+@@ -1549,6 +1676,9 @@ int main(int argc, char** argv) {
              // A restored machine may legitimately precede its first completed
              // raster frame. Texture invalidation is not a guest frame event.
              if(!bus.vdc.video.sequence())return;
@@ -667,12 +1118,13 @@ index fb99e29..34418df 100644
              const auto* frame=&bus.vdc.video.completed();
  #ifdef PCE_PORT_RENDERER
              if(port_view) {
-@@ -1563,6 +1680,16 @@ int main(int argc, char** argv) {
+@@ -1563,6 +1693,23 @@ int main(int argc, char** argv) {
                      port_last_width=frame->width;port_last_height=frame->height;
                  }
              }
 +#endif
 +#if defined(ED_PORT) && defined(PCE_PORT_RENDERER)
++            if(live_rules.extra().fill_sides && frame==&port_frame)ed::fill_sides(port_frame,bus.vdc.video.completed().width);
 +            if(live_rules.extra().show_boxes) {
 +                if(!bus.vdc.video.capturing())bus.vdc.video.capture_state(true);
 +                if(frame!=&port_frame) {port_frame=*frame;frame=&port_frame;}
@@ -680,11 +1132,17 @@ index fb99e29..34418df 100644
 +            }
 +#endif
 +#if defined(ED_PORT) && defined(PCE_PORT_RENDERER)
++            if(live_rules.extra().enemy_hp) {
++                if(frame!=&port_frame) {port_frame=*frame;frame=&port_frame;}
++                ed::draw_enemy_hp({bus,pce::PortView::four_three,host.drawable_size(),presentation_epoch,s.ticks,&port_settings},port_frame,live_rules.extra().enemy_hp);
++            }
++#endif
++#if defined(ED_PORT) && defined(PCE_PORT_RENDERER)
 +            frame=&final_picture.of(*frame,live_rules.extra().smooth_picture);
  #endif
              // Completed RGB time stays fixed while CPU-only partial-frame
              // steps advance s.ticks. Redraws must never decay temporal effects.
-@@ -1579,7 +1706,7 @@ int main(int argc, char** argv) {
+@@ -1579,7 +1726,7 @@ int main(int argc, char** argv) {
                  display_newest=(display_newest+1)%3;
                  auto& slot=display_frames[display_newest];
                  slot.snapshot.capture(bus,presentation_epoch);
@@ -693,33 +1151,327 @@ index fb99e29..34418df 100644
                  slot.image.rgb.assign(frame->rgb.begin(),frame->rgb.end());
                  slot.stamp=stamp;
                  display_count=std::min(display_count+1,3u);
-@@ -1794,7 +1921,15 @@ int main(int argc, char** argv) {
+@@ -1647,6 +1794,9 @@ int main(int argc, char** argv) {
+         const auto paused=[&] {return (dev && dev->paused(bus.vdc.video.sequence()))
+ #ifdef PCE_DESKTOP
+             || host.paused() || menu.open
++#ifdef ED_PORT
++            || rewinding
++#endif
+ #endif
+             ;};
+         const auto drain_audio=[&] {
+@@ -1778,7 +1928,7 @@ int main(int argc, char** argv) {
+         // Host actions (#148): hotkeys or the development "hotkey" command queue
+         // them; the dispatch loop performs them between dispatch calls, where no
+         // dispatcher holds CPU state or a deadline.
+-        enum class HostAction {quick_save,quick_load,screenshot,mark};
++        enum class HostAction {quick_save,quick_load,screenshot,mark,resume,rewind_point,rewind_back};
+         std::vector<HostAction> host_actions;
+         std::uint64_t quick_saves=0,quick_loads=0,screenshots=0,marks=0;
+         std::string last_host_action_error;
+@@ -1794,28 +1944,65 @@ int main(int argc, char** argv) {
              state.firmware_suspensions=saved_suspensions();
              return state;
          };
+-        const auto quick_save=[&] {
+-            const auto slot=quick_root/"quick.pcec",fresh=quick_root/"quick-new.pcec";
+-            std::error_code ignored;std::filesystem::remove(fresh,ignored);  // A stale half-write.
+-            (void)pce::save_checkpoint_file(fresh,quick_identity,bus,s,quick_host_state());
+-            // Replace the slot only with a complete, closed file.
++        int quick_slot=1,save_slot=1,load_slot=1;  // The slot of the hotkeys, and those of the action in the queue.
 +#ifdef ED_PORT
 +        bool save_when_settled=false;
++#ifdef PCE_DESKTOP
++        for(const bool pad:{false,true})for(unsigned button=0;button<(pad ? 4U:8U);++button)     // what was chosen on the Controls page
++            if(const auto chosen=live_rules.choices.values.find(std::string("control_")+(pad ? "pad_":"key_")+std::to_string(button));chosen!=live_rules.choices.values.end())
++                host.bind_control(button,pad,static_cast<int>(chosen->second));
 +#endif
-         const auto quick_save=[&] {
++        if(const auto chosen=live_rules.choices.values.find("quick_slot");chosen!=live_rules.choices.values.end())
++            save_slot=load_slot=quick_slot=static_cast<int>(std::clamp(chosen->second,1L,static_cast<long>(ed::quick::slots)));
++        const auto slot_path=[&](int slot) {return quick_root/ed::quick::state_file(slot);};
++        const auto slot_note=[&] {
++            ed::quick::Note note;note.place=live_rules.place_name(bus);note.minutes=live_rules.time_played(bus);
++            static constexpr const char* months[]={"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
++#ifdef _WIN32
++            SYSTEMTIME now{};GetLocalTime(&now);
++            const int day=now.wDay,month=now.wMonth-1,hour=now.wHour,minute=now.wMinute;
++#else
++            const auto seconds=std::time(nullptr);const auto* now=std::localtime(&seconds);
++            const int day=now->tm_mday,month=now->tm_mon,hour=now->tm_hour,minute=now->tm_min;
++#endif
++            char text[32];std::snprintf(text,sizeof text,"%d %s %02d:%02d",day,months[std::clamp(month,0,11)],hour,minute);note.when=text;
++            const auto& frame=bus.vdc.video.completed();
++            note.picture=ed::quick::shrink(frame.rgb,static_cast<int>(frame.width),static_cast<int>(frame.height));
++            return note;
++        };
++#else
++        const auto slot_path=[&](int) {return quick_root/"quick.pcec";};
++#endif
++        // Replaces a file only with a complete, closed one.
++        const auto replace_file=[&](const std::filesystem::path& fresh,const std::filesystem::path& target) {
+ #ifdef _WIN32
+-            if(!MoveFileExW(fresh.c_str(),slot.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))
++            if(!MoveFileExW(fresh.c_str(),target.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))
+                 throw pce::Fault("cannot replace the quick-state slot");
+ #else
+-            std::filesystem::rename(fresh,slot);
++            std::filesystem::rename(fresh,target);
++#endif
++        };
++        const auto quick_save=[&] {
 +#ifdef ED_PORT
 +            // Mid-move the plan lives outside the game's memory; save when it ends.
 +            if(live_rules.busy()) {save_when_settled=true;return;}
 +            save_when_settled=false;
 +#endif
-             const auto slot=quick_root/"quick.pcec",fresh=quick_root/"quick-new.pcec";
-             std::error_code ignored;std::filesystem::remove(fresh,ignored);  // A stale half-write.
-             (void)pce::save_checkpoint_file(fresh,quick_identity,bus,s,quick_host_state());
-@@ -1827,6 +1962,9 @@ int main(int argc, char** argv) {
++            const auto fresh=quick_root/"quick-new.pcec";
++            std::error_code ignored;std::filesystem::remove(fresh,ignored);  // A stale half-write.
++            (void)pce::save_checkpoint_file(fresh,quick_identity,bus,s,quick_host_state());
++            replace_file(fresh,slot_path(save_slot));
++#ifdef ED_PORT
++            (void)ed::quick::write_note(quick_root/ed::quick::note_file(save_slot),slot_note());
++#ifdef PCE_DESKTOP
++            host.show_notice("Saved in slot "+std::to_string(save_slot));
++#endif
+ #endif
+             ++quick_saves;
+         };
+-        const auto quick_load=[&] {
+-            const auto slot=quick_root/"quick.pcec";
+-            if(!std::filesystem::exists(slot))throw pce::Fault("no quick state saved yet");
+-            std::optional<pce::CheckpointAdapterBinding> title_binding;
+-            if(title_adapter_enabled)title_binding=pce::CheckpointAdapterBinding{
+-                title_adapter.binding_digest(),static_cast<std::uint32_t>(title_adapter.checkpoint_state().size())};
+-            // Validates the whole file against this build before anything live changes.
+-            auto file=pce::load_checkpoint_file(slot,quick_identity,bus,{},title_binding ? &*title_binding:nullptr);
+-            auto services=restored_services(file.host.firmware_suspensions);
++        // Continues with another machine: a saved state, or a moment to go back to.
++        const auto adopt=[&](pce::MachineCheckpoint& machine,const pce::CheckpointHostState& state) {
++            auto services=restored_services(state.firmware_suspensions);
+             // BRAM is the memory card, not the console: keep the current saves,
+             // so a session's BRAM export never goes back in time.
+             std::vector<std::uint8_t> card;
+@@ -1825,22 +2012,155 @@ int main(int argc, char** argv) {
+             }
+             const auto remaining=deadline>s.ticks ? deadline-s.ticks:0;
              const auto old_frame=bus.vdc.video.sequence();
-             if(dev)dev->restore_input_masks(file.host.remote);
-             bus=std::move(file.machine->bus);s=file.machine->cpu;
+-            if(dev)dev->restore_input_masks(file.host.remote);
+-            bus=std::move(file.machine->bus);s=file.machine->cpu;
++            if(dev)dev->restore_input_masks(state.remote);
++            bus=std::move(machine.bus);s=machine.cpu;
 +#ifdef ED_PORT
 +            live_rules.reset();save_when_settled=false;
 +#endif
              firmware=std::move(services);
              if(!card.empty() && bus.cd.enabled)bus.load(0xF7u<<13,card.data(),card.size());
-             if(title_adapter_enabled)title_adapter.commit_restore(file.host.adapter->state);
-@@ -2148,13 +2286,22 @@ int main(int argc, char** argv) {
+-            if(title_adapter_enabled)title_adapter.commit_restore(file.host.adapter->state);
+-            for(unsigned slot_index=0;slot_index<5;++slot_index)pressed[slot_index]=file.host.scripted[slot_index];
+-            next_poll=file.host.next_poll;
++            if(title_adapter_enabled)title_adapter.commit_restore(state.adapter->state);
++            for(unsigned slot_index=0;slot_index<5;++slot_index)pressed[slot_index]=state.scripted[slot_index];
++            next_poll=state.next_poll;
+             deadline=remaining>std::numeric_limits<std::uint64_t>::max()-s.ticks ? std::numeric_limits<std::uint64_t>::max():s.ticks+remaining;
+             cheats.restored();cheat_frame=bus.vdc.video.sequence();
+             if(dev)dev->restored(old_frame,bus.vdc.video.sequence());
+ #ifdef PCE_DESKTOP
+             last_presented=std::numeric_limits<std::uint64_t>::max();host.reset_pacing();host.block_held_input();
+             ++presentation_epoch;
++#endif
++        };
++        const auto load_state=[&](const std::filesystem::path& path) {
++            std::optional<pce::CheckpointAdapterBinding> title_binding;
++            if(title_adapter_enabled)title_binding=pce::CheckpointAdapterBinding{
++                title_adapter.binding_digest(),static_cast<std::uint32_t>(title_adapter.checkpoint_state().size())};
++            // Validates the whole file against this build before anything live changes.
++            auto file=pce::load_checkpoint_file(path,quick_identity,bus,{},title_binding ? &*title_binding:nullptr);
++            adopt(*file.machine,file.host);
++        };
++#if defined(ED_PORT) && defined(PCE_DESKTOP)
++        // ---- going back in time
++        struct Moment {pce::CheckpointHostState host;std::shared_ptr<const pce::VideoFrame> picture;std::uint64_t frame=0;unsigned since=0;};
++        static constexpr unsigned rewind_every=15,rewind_most=100;  // 25 seconds
++        pce::RewindRing<Moment> moments(rewind_most,std::size_t(96)<<20);
++        std::vector<std::uint8_t> moment_buffer;
++        std::uint64_t next_moment=0;std::size_t rewind_at=0;unsigned rewound_frames=0;
++        std::chrono::steady_clock::time_point rewind_due{};
++        bool rewind_was_empty=false;pce::VideoFrame rewind_picture;
++        struct {std::uint64_t points=0,total_ns=0,most_ns=0,most_bytes=0,rewinds=0;} moment_stats;
++        // Resuming needs one recent moment too, for quitting in the middle of a turn.
++        const auto moments_wanted=[&] {return live_rules.extra().rewind ? rewind_every:live_rules.extra().resume && !quick_root.empty() ? 60U:0U;};
++        const auto take_moment=[&] {
++            const auto start=std::chrono::steady_clock::now();
++            moments.limit(live_rules.extra().rewind ? rewind_most:1);
++            pce::encode_checkpoint(bus,s,moment_buffer);
++            Moment moment;moment.host=quick_host_state();moment.frame=bus.vdc.video.sequence();
++            if(moments.size() && moment.frame>moments.beside(0).frame)moment.since=static_cast<unsigned>(std::min<std::uint64_t>(moment.frame-moments.beside(0).frame,600));
++            // The picture as it was shown, one dot for each of the game's.
++            const auto* shown=&bus.vdc.video.completed();
++#ifdef PCE_PORT_RENDERER
++            if(port_view && port_last_published && port_frame.width)shown=&port_frame;
++#endif
++            auto picture=std::make_shared<pce::VideoFrame>();
++            const auto scale=std::max(1u,shown->pixel_scale);
++            picture->width=shown->width/scale;picture->height=shown->height/scale;picture->display_aspect=shown->display_aspect;
++            if(scale==1)picture->rgb=shown->rgb;
++            else {
++                picture->rgb.reserve(std::size_t(picture->width)*picture->height*3);
++                for(unsigned y=0;y<picture->height;++y)for(unsigned x=0;x<picture->width;++x) {
++                    const auto* dot=&shown->rgb[(std::size_t(y)*scale*shown->width+x*scale)*3];
++                    picture->rgb.insert(picture->rgb.end(),dot,dot+3);
++                }
++            }
++            const auto size=picture->rgb.size();moment.picture=std::move(picture);
++            next_moment=moment.frame+moments_wanted();
++            moments.push(moment_buffer,std::move(moment),size);
++            const auto ns=static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-start).count());
++            ++moment_stats.points;moment_stats.total_ns+=ns;moment_stats.most_ns=std::max(moment_stats.most_ns,ns);
++            moment_stats.most_bytes=std::max<std::uint64_t>(moment_stats.most_bytes,moments.bytes());
++        };
++        const auto show_moment=[&] {
++            const auto& moment=moments.beside(rewind_at);
++            rewind_picture=*moment.picture;
++            if(live_rules.extra().show_fps)host.show_fps(false);
++            ed::quick::draw_strip(rewind_picture.rgb,static_cast<int>(rewind_picture.width),static_cast<int>(rewind_picture.height),[&](int i)->const pce::VideoFrame* {
++                const auto at=static_cast<std::ptrdiff_t>(rewind_at)-i*3;  // Every third: they differ more.
++                return at>=0 && at<static_cast<std::ptrdiff_t>(moments.size()) ? moments.beside(static_cast<std::size_t>(at)).picture.get():nullptr;
++            });
++            char text[32];std::snprintf(text,sizeof text,"<< %u.%u s",rewound_frames/60,rewound_frames%60/6);
++            host.show_notice(text,400);
++#ifdef PCE_PORT_RENDERER
++            host.present_menu_image(final_picture.of(rewind_picture,live_rules.extra().smooth_picture));
++#else
++            host.present_menu_image(rewind_picture);
++#endif
++        };
++        const auto rewind_pump=[&](bool held) {
++            if(!held)rewind_was_empty=false;
++            if(!live_rules.extra().rewind && moments.size()>1)moments.limit(1);  // Switched off: give the memory back.
++            if(!rewinding) {
++                if(!held || rewind_was_empty || !live_rules.extra().rewind)return;
++                if(!moments.size()) {rewind_was_empty=true;host.show_notice("Nothing to go back to yet");return;}
++                rewinding=true;rewind_at=0;rewind_due=std::chrono::steady_clock::now()+std::chrono::milliseconds(200);
++                const auto& newest=moments.beside(0);
++                rewound_frames=bus.vdc.video.sequence()>newest.frame ? static_cast<unsigned>(std::min<std::uint64_t>(bus.vdc.video.sequence()-newest.frame,600)):0;
++                show_moment();return;
++            }
++            if(!held) {rewinding=false;host_actions.push_back(HostAction::rewind_back);return;}
++            const auto now=std::chrono::steady_clock::now();
++            if(now<rewind_due)return;
++            if(rewind_at+1<moments.size())rewound_frames+=moments.beside(rewind_at++).since;
++            rewind_due=now+std::chrono::milliseconds(60);
++            show_moment();
++        };
++        const auto rewind_back=[&] {
++            if(!moments.size())return;
++            const auto& state=moments.go_back(rewind_at);
++            auto machine=pce::decode_checkpoint(state,bus);
++            adopt(*machine,moments.beside(0).host);
++            next_moment=bus.vdc.video.sequence()+rewind_every;++moment_stats.rewinds;
++        };
++#endif
++        const auto quick_load=[&] {
++            const auto slot=slot_path(load_slot);
++            if(!std::filesystem::exists(slot))throw pce::Fault("no quick state saved yet");
++#if defined(ED_PORT) && defined(PCE_DESKTOP)
++            // Loading by mistake can be undone with the rewind key.
++            if(live_rules.extra().rewind && !live_rules.busy() && bus.vdc.video.sequence())take_moment();
++#endif
++            load_state(slot);
++#if defined(ED_PORT) && defined(PCE_DESKTOP)
++            next_moment=bus.vdc.video.sequence()+rewind_every;
++            host.show_notice("Loaded slot "+std::to_string(load_slot));
+ #endif
+             ++quick_loads;
+         };
++#ifdef ED_PORT
++        // Where the player quit. The file is taken away before the game goes on, so
++        // that a state that turns out to be bad is met only once; quitting writes it again.
++        const auto resume_there=[&] {
++            const auto kept=quick_root/ed::quick::where_you_quit;
++            if(!std::filesystem::exists(kept))return;
++            try {load_state(kept);}
++            catch(...) {std::error_code ignored;std::filesystem::remove(kept,ignored);throw;}
++            std::error_code ignored;std::filesystem::remove(kept,ignored);
++#ifdef PCE_DESKTOP
++            next_moment=bus.vdc.video.sequence()+rewind_every;
++            host.show_notice("Back where you quit",3000);
++#endif
++        };
++        const auto keep_where_you_quit=[&] {
++            const auto kept=quick_root/ed::quick::where_you_quit,fresh=quick_root/"resume-new.pcec";
++            std::error_code ignored;std::filesystem::remove(kept,ignored);std::filesystem::remove(fresh,ignored);
++            if(!live_rules.extra().resume || !bus.vdc.video.sequence())return;
++            if(!live_rules.busy()) {bus.sync_now(s);(void)pce::save_checkpoint_file(fresh,quick_identity,bus,s,quick_host_state());}
++#ifdef PCE_DESKTOP
++            else if(moments.size())(void)pce::save_checkpoint_file(fresh,quick_identity,moments.newest(),moments.beside(0).host);
++#endif
++            else return;
++            replace_file(fresh,kept);
++        };
++#endif
+         const auto mark=[&] {
+             const auto number_text=std::to_string(++mark_number);
+             const auto state=marks_root/("mark-"+number_text+".pcec"),fresh=marks_root/("mark-"+number_text+".new");
+@@ -1878,6 +2198,13 @@ int main(int argc, char** argv) {
+             for(const auto action:actions) {
+                 // A refused action is reported, never fatal to the player's session.
+                 try {
++#if defined(ED_PORT) && defined(PCE_DESKTOP)
++                    if(action==HostAction::rewind_point) {take_moment();continue;}
++                    if(action==HostAction::rewind_back) {rewind_back();continue;}
++#endif
++#ifdef ED_PORT
++                    if(action==HostAction::resume) {resume_there();continue;}
++#endif
+                     if(action==HostAction::quick_save)quick_save();
+                     else if(action==HostAction::quick_load)quick_load();
+                     else if(action==HostAction::mark)mark();
+@@ -1889,7 +2216,18 @@ int main(int argc, char** argv) {
+ #endif
+                     }
+                     last_host_action_error.clear();
+-                } catch(const std::exception& error) {last_host_action_error=error.what();}
++                } catch(const std::exception& error) {
++                    last_host_action_error=error.what();
++#if defined(ED_PORT) && defined(PCE_DESKTOP)
++                    const bool other=last_host_action_error.find("identity mismatch")!=std::string::npos || last_host_action_error.find("ABI")!=std::string::npos;
++                    const auto slot=std::to_string(action==HostAction::quick_save ? save_slot:load_slot);
++                    if(action==HostAction::quick_save)host.show_notice("Could not save in slot "+slot,4000);
++                    else if(action==HostAction::resume)host.show_notice(other ? "Can't resume: other version":"Can't go back to where you quit",5000);
++                    else if(action==HostAction::quick_load)
++                        host.show_notice(last_host_action_error=="no quick state saved yet" ? "Slot "+slot+" is empty":
++                            other ? "Slot "+slot+" was saved by another version":"Slot "+slot+" can't be read",4000);
++#endif
++                }
+             }
+         };
+         const auto host_actions_json=[&] {
+@@ -1898,7 +2236,13 @@ int main(int argc, char** argv) {
+                 <<",\"marks\":"<<marks
+                 <<",\"pending\":"<<host_actions.size()<<",\"last_error\":\"";
+             for(const char c:last_host_action_error)json<<(c=='"' || c==char(92) || c<32 ? ' ':c);  // No JSON escapes needed.
+-            json<<"\"}";return json.str();
++            json<<"\"";
++#if defined(ED_PORT) && defined(PCE_DESKTOP)
++            json<<",\"slot\":"<<quick_slot<<",\"rewind\":{\"points\":"<<moments.size()<<",\"taken\":"<<moment_stats.points
++                <<",\"mean_us\":"<<(moment_stats.points ? moment_stats.total_ns/moment_stats.points/1000:0)<<",\"most_us\":"<<moment_stats.most_ns/1000
++                <<",\"bytes\":"<<moments.bytes()<<",\"most_bytes\":"<<moment_stats.most_bytes<<",\"rewinds\":"<<moment_stats.rewinds<<'}';
++#endif
++            json<<'}';return json.str();
+         };
+         const auto queue_host_action=[&](HostAction action) {
+             if(action==HostAction::mark) {
+@@ -1907,6 +2251,8 @@ int main(int argc, char** argv) {
+                 return;
+             }
+             if(action!=HostAction::screenshot && quick_root.empty())throw pce::Fault("quick save/load requires --quick-state-dir");
++            if(action==HostAction::quick_save)save_slot=quick_slot;
++            if(action==HostAction::quick_load)load_slot=quick_slot;
+             if(action==HostAction::screenshot && !screenshot_dir)throw pce::Fault("screenshots require --screenshot-dir");
+ #ifndef PCE_DESKTOP
+             if(action==HostAction::screenshot)throw pce::Fault("screenshots require the desktop host");
+@@ -2148,13 +2494,22 @@ int main(int argc, char** argv) {
  #ifdef PCE_DESKTOP
          // The paused game as the menu's background: the port's view of the
          // current frame (with its live settings), or the guest frame.
@@ -743,7 +1495,95 @@ index fb99e29..34418df 100644
          // Saved after every change, atomically, for the launcher's next start.
          const auto menu_persist=[&] {
              if(!menu_settings_path)return;
-@@ -2198,12 +2345,27 @@ int main(int argc, char** argv) {
+@@ -2192,18 +2547,115 @@ int main(int argc, char** argv) {
+             std::filesystem::rename(fresh,target);
+ #endif
+         };
++#ifdef ED_PORT
++        // The pages behind "Save slots...": the list, what to do with one, and the
++        // question before one is replaced. The settings wait in `menu_main`.
++        enum class MenuPage {settings,slots,slot,replace,controls} menu_page=MenuPage::settings;
++        std::vector<pce::DesktopMenuItem> menu_main;std::size_t menu_main_selected=0;
++        struct Slot {ed::quick::Holds holds=ed::quick::Holds::nothing;ed::quick::Note note;};
++        std::vector<Slot> menu_slots;int menu_slot=1;
++        const auto menu_show_page=[&](MenuPage page) {
++            if(menu_page==MenuPage::settings && page!=MenuPage::settings) {menu_main.swap(menu.items);menu_main_selected=menu.selected;}
++            menu_page=page;
++            if(page==MenuPage::settings) {menu.items.swap(menu_main);menu_main.clear();menu.selected=menu_main_selected;return;}
++            menu.items.clear();menu.selected=0;
++            const auto add=[&](std::string id,std::string section,std::string label,std::string help) {
++                pce::DesktopMenuItem item;item.kind=pce::DesktopMenuItem::Kind::action;
++                item.id=std::move(id);item.section=std::move(section);item.label=std::move(label);item.help=std::move(help);menu.items.push_back(std::move(item));
++            };
++            if(page==MenuPage::slots) {
++                menu_slots.assign(ed::quick::slots+1,{});
++                for(int slot=1;slot<=ed::quick::slots;++slot) {
++                    auto& found=menu_slots[static_cast<std::size_t>(slot)];
++                    if(std::error_code none;std::filesystem::exists(slot_path(slot),none)) {
++                        found.holds=pce::checkpoint_file_identity(slot_path(slot))==quick_identity ? ed::quick::Holds::usable:ed::quick::Holds::other_version;
++                        found.note=ed::quick::read_note(quick_root/ed::quick::note_file(slot));
++                    }
++                    add("slot","* F5 and F9 use this one",ed::quick::label(slot,slot==quick_slot,found.holds,found.note),"");
++                }
++                menu.selected=static_cast<std::size_t>(menu_slot-1);
++            } else if(page==MenuPage::controls) {
++                static constexpr const char* names[]={"I (talk, confirm)","II (menu, cancel)","Select","Run","Up","Right","Down","Left"};
++                for(const bool pad:{false,true})for(unsigned button=0;button<(pad ? 4U:8U);++button)
++                    add(std::string("controls.")+(pad ? "pad.":"key.")+std::to_string(button),pad ? "Gamepad":"Keyboard",
++                        std::string(names[button])+": "+pce::DesktopHost::control_name(pad,host.bound_control(button,pad)),"Enter: choose another");
++                add("controls.original","Both","Back to the original keys","From the next start");
++            } else if(page==MenuPage::slot) {
++                const auto holds=menu_slots[static_cast<std::size_t>(menu_slot)].holds;const auto name="Slot "+std::to_string(menu_slot);
++                if(holds==ed::quick::Holds::usable)add("slot_load",name,"Load",live_rules.extra().rewind ? "The rewind key can undo it":"");
++                add("slot_save",name,"Save here","");
++                if(menu_slot!=quick_slot)add("slot_use",name,"Use for F5 and F9","");
++                add("slot_back",name,"Back","");
++            } else {
++                add("slot_back","Replace slot "+std::to_string(menu_slot)+"?","No, keep it","");
++                add("slot_replace","Replace slot "+std::to_string(menu_slot)+"?","Yes, replace it","");
++            }
++        };
++        // Which button waits for its new key, or -1.
++        int control_waits=-1;
++        const auto menu_control_action=[&](const std::string& action) {
++            if(action=="controls") {menu_show_page(MenuPage::controls);return;}
++            if(action=="controls.original") {
++                for(auto entry=live_rules.choices.values.begin();entry!=live_rules.choices.values.end();)
++                    entry=entry->first.rfind("control_",0)==0 ? live_rules.choices.values.erase(entry):std::next(entry);
++                live_rules.choices.set("controls_changed",0);menu.items[menu.selected].label="Original keys from the next start";return;
++            }
++            control_waits=static_cast<int>(menu.selected);host.await_control(true);
++            auto& label=menu.items[menu.selected].label;label=label.substr(0,label.find(':'))+": press it now (Esc: keep)";
++        };
++        const auto menu_control_pump=[&] {
++            if(control_waits<0)return;
++            const auto pressed=host.take_control();if(!pressed)return;
++            const auto row=static_cast<unsigned>(control_waits);const bool pad=row>=8;const unsigned button=pad ? row-8:row;control_waits=-1;
++            bool done=false;
++            if(!pressed->cancelled && !pressed->reserved && pressed->pad==pad)done=host.bind_control(button,pad,pressed->code);
++            if(done)for(unsigned n=0;n<(pad ? 4U:8U);++n)     // all of them: two may have swapped
++                live_rules.choices.set(std::string("control_")+(pad ? "pad_":"key_")+std::to_string(n),host.bound_control(n,pad));
++            menu_show_page(MenuPage::controls);menu.selected=row;
++            if(!done && !pressed->cancelled)menu.items[row].label+=pressed->pad!=pad ? (pad ? "  (use the gamepad)":"  (use the keyboard)"):"  (that one is taken)";
++        };
++        // True if the menu stays open.
++        const auto menu_slot_action=[&](const std::string& action) {
++            if(action=="slots") {menu_slot=quick_slot;menu_show_page(MenuPage::slots);return true;}
++            if(action=="slot") {menu_slot=static_cast<int>(menu.selected)+1;menu_show_page(MenuPage::slot);return true;}
++            if(action=="slot_use") {quick_slot=menu_slot;live_rules.choices.set("quick_slot",quick_slot);menu_show_page(MenuPage::slots);return true;}
++            if(action=="slot_back") {menu_show_page(menu_page==MenuPage::replace ? MenuPage::slot:MenuPage::slots);return true;}
++            if(action=="slot_save" && menu_slots[static_cast<std::size_t>(menu_slot)].holds!=ed::quick::Holds::nothing) {menu_show_page(MenuPage::replace);return true;}
++            if(action=="slot_save" || action=="slot_replace") {queue_host_action(HostAction::quick_save);save_slot=menu_slot;}
++            else if(action=="slot_load") {queue_host_action(HostAction::quick_load);load_slot=menu_slot;}
++            return false;
++        };
++#endif
+         const auto menu_close=[&] {
++#ifdef ED_PORT
++            if(menu_page!=MenuPage::settings)menu_show_page(MenuPage::settings);
++#endif
+             menu.open=false;host.set_menu_mode(false);
+             if(bus.vdc.video.sequence())publish_frame(false);  // The game's own image again.
          };
          const auto menu_apply=[&](const pce::DesktopMenuItem& item) {
              ++menu_changes;
@@ -771,7 +1611,90 @@ index fb99e29..34418df 100644
                  ++presentation_epoch;
              } else port_settings.values[item.id]=item.value;
  #endif
-@@ -2554,6 +2716,7 @@ int main(int argc, char** argv) {
+@@ -2225,14 +2677,35 @@ int main(int argc, char** argv) {
+                 rows.push_back({item.section,item.label,item.value_text(),item.help,n==menu.selected,item.next_launch,
+                                 item.kind==pce::DesktopMenuItem::Kind::action,item.changed_since_open});
+             }
++#ifdef ED_PORT
++            if(menu_page==MenuPage::controls) {host.present_menu_overlay(menu_background,"Controls",rows,menu_refresh);return;}
++            if(menu_page!=MenuPage::settings) {
++                const auto& slot=menu_slots[menu_page==MenuPage::slots ? menu.selected+1:static_cast<std::size_t>(menu_slot)];
++                pce::DesktopHost::MenuPicture side;
++                side.picture.width=static_cast<unsigned>(slot.note.picture.width);side.picture.height=static_cast<unsigned>(slot.note.picture.height);
++                side.picture.rgb=slot.note.picture.dots;side.lines=ed::quick::lines(slot.holds,slot.note);
++                host.present_menu_overlay(menu_background,"Save slots",rows,side,menu_refresh);
++                return;
++            }
++#endif
+             host.present_menu_overlay(menu_background,"Settings",rows,menu_refresh);
+         };
+         // One navigation key; false once the menu has closed.
+         const auto menu_press=[&](pce::DesktopMenuKey key) {
++#ifdef ED_PORT
++            if(menu_page!=MenuPage::settings && key==pce::DesktopMenuKey::back) {
++                menu_show_page(menu_page==MenuPage::slots || menu_page==MenuPage::controls ? MenuPage::settings:menu_page==MenuPage::slot ? MenuPage::slots:MenuPage::slot);
++                return true;
++            }
++#endif
+             const auto result=menu.press(key);
+             if(result.change)menu_apply(menu.items[result.change->item]);
+             if(result.close){menu_close();return false;}
+             if(result.action.empty())return true;
++#ifdef ED_PORT
++            if(result.action.rfind("controls",0)==0) {menu_control_action(result.action);return true;}
++            if(result.action.rfind("slot",0)==0 && menu_slot_action(result.action))return true;
++#endif
+             if(result.action=="quit")host_quit=true;
+             else if(result.action=="quick_save")queue_host_action(HostAction::quick_save);
+             else if(result.action=="quick_load")queue_host_action(HostAction::quick_load);
+@@ -2242,10 +2715,19 @@ int main(int argc, char** argv) {
+         const auto menu_toggle=[&] {
+             if(menu.items.empty())throw pce::Fault("the in-game menu requires a menu hotkey in the input profile");
+             if(menu.open){menu_close();return;}
++#ifdef ED_PORT
++            for(auto& item:menu.items) {
++                if(item.id=="quick_save")item.label="Quick save in slot "+std::to_string(quick_slot);
++                if(item.id=="quick_load")item.label="Quick load from slot "+std::to_string(quick_slot);
++            }
++#endif
+             menu_capture();menu.show();host.set_menu_mode(true);++menu_opens;
+             menu_drawn={};menu_draw();
+         };
+         const auto menu_pump=[&] {
++#ifdef ED_PORT
++            menu_control_pump();
++#endif
+             for(const auto key:host.take_menu_keys())if(!menu_press(key))return;
+             menu_draw();
+         };
+@@ -2255,15 +2737,25 @@ int main(int argc, char** argv) {
+             if(!host.poll()) host_quit=true;
+             if(menu.open)menu_pump();
+             for(const auto hotkey:host.take_hotkeys()) {
++#ifdef ED_PORT
++                if(rewinding)continue;
++#endif
+                 if(hotkey==pce::DesktopHotkey::menu && !menu.items.empty()) {menu_toggle();continue;}
+                 if(hotkey==pce::DesktopHotkey::quick_save)queue_host_action(HostAction::quick_save);
+                 else if(hotkey==pce::DesktopHotkey::quick_load)queue_host_action(HostAction::quick_load);
+                 else if(hotkey==pce::DesktopHotkey::screenshot)queue_host_action(HostAction::screenshot);
+                 else if(hotkey==pce::DesktopHotkey::mark)queue_host_action(HostAction::mark);
+             }
++#ifdef ED_PORT
++            rewind_pump(host.rewind_held() && !menu.open && !host.paused());
++#endif
+             fast_forward_held=host.fast_forward_held();
+             host.set_speed(fast_forward_held ? static_cast<unsigned>(ff_speed):1);
+-            if(bus.vdc.video.sequence() && bus.vdc.video.sequence()!=last_presented)publish_frame();
++            if(bus.vdc.video.sequence() && bus.vdc.video.sequence()!=last_presented
++#ifdef ED_PORT
++               && !rewinding
++#endif
++               )publish_frame();
+ #ifdef PCE_PORT_RENDERER
+             // Display-paced (#154): pump() runs about every millisecond of guest
+             // time while emulating, well inside the clock's 2 ms margin.
+@@ -2554,6 +3046,7 @@ int main(int argc, char** argv) {
  #ifdef PCE_DESKTOP
                  if(paused()) host.reset_pacing();
  #endif
@@ -779,12 +1702,15 @@ index fb99e29..34418df 100644
                  while(paused() && !host_quit && !wall_expired) {
                      pump();
                      std::this_thread::sleep_for(std::chrono::milliseconds(1));
-@@ -2575,6 +2738,47 @@ int main(int argc, char** argv) {
+@@ -2575,6 +3068,50 @@ int main(int argc, char** argv) {
                          return false;
                      }
                  }
 +#ifdef ED_PORT
 +                if(save_when_settled && !live_rules.busy()) {host_actions.push_back(HostAction::quick_save);return false;}
++#ifdef PCE_DESKTOP
++                if(bus.vdc.video.sequence()>=next_moment && bus.vdc.video.sequence() && moments_wanted() && !live_rules.busy()) {host_actions.push_back(HostAction::rewind_point);return false;}
++#endif
 +                bus.cd.read_speed=live_rules.disc_speed(bus);
 +                pce::host_sound.music_percent=live_rules.extra().music_volume;pce::host_sound.voice_percent=live_rules.extra().voice_volume;pce::host_sound.chip_percent=live_rules.extra().effects_volume;
 +                pce::picture_engine=live_rules.mode==ed::LiveRules::Mode::native ? &ed::Picture::instance():nullptr;
@@ -827,7 +1753,14 @@ index fb99e29..34418df 100644
                  if(code_capture && (!capture_start_frame || bus.vdc.video.sequence()>=observation_start)) {
                      if(!capture_started) {
                          capture_started=true;capture_actual_frame=bus.vdc.video.sequence();capture_actual_ticks=s.ticks;
-@@ -2638,8 +2842,43 @@ int main(int argc, char** argv) {
+@@ -2634,12 +3171,50 @@ int main(int argc, char** argv) {
+                 pump();std::this_thread::sleep_for(std::chrono::milliseconds(1));
+             }
+             dispatch_started=true;
++#ifdef ED_PORT
++            if(live_rules.extra().resume && !quick_root.empty() && !checkpoint_load)host_actions.push_back(HostAction::resume);
++#endif
+             // #197: republish the interpreter residual about every 30 s of wall
              // time, so a crash or kill loses at most that much.
              auto residual_due=std::chrono::steady_clock::now()+std::chrono::seconds(30);
              std::uint64_t residual_poll=0;  // Loop passes; the clock is read every 4096.
@@ -872,7 +1805,20 @@ index fb99e29..34418df 100644
                  if(residual_log_path && (++residual_poll&4095)==0 && std::chrono::steady_clock::now()>=residual_due) {
                      code_capture->write_residual(utf8_path(residual_log_path));
                      residual_due=std::chrono::steady_clock::now()+std::chrono::seconds(30);
-@@ -2886,6 +3125,10 @@ int main(int argc, char** argv) {
+@@ -2738,6 +3313,12 @@ int main(int argc, char** argv) {
+         report<<"{\"bus_trace\":"<<bus_trace_summary()<<',';
+         if(bus_trace)report<<"\"bus_trace_sha256\":\""<<bus_trace_sha256<<"\",";
+         const char* stop=diagnostic.empty() ? (status==pce::Exit::executed ? "step_limit":pce::exit_name(status)):"bus_fault";
++#ifdef ED_PORT
++        if(host_quit && diagnostic.empty() && !quick_root.empty()) {
++            try {keep_where_you_quit();}
++            catch(const std::exception& error) {std::cerr<<"resume: "<<error.what()<<'\n';}
++        }
++#endif
+         if(host_quit) stop=dev && dev->quit_requested() ? "dev_quit":"window_closed";
+         else if(wall_expired) stop="wall_limit";
+         else if(boot_state_written) stop="boot_state";
+@@ -2886,6 +3467,10 @@ int main(int argc, char** argv) {
              std::copy_n(bus.bytes->data()+(0xF7u<<13),snapshot.size(),snapshot.begin());
              pce::export_bram_new(std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(bram_out_path))),snapshot);
          }
@@ -1138,3 +2084,32 @@ index 9af8db3..ece7d32 100644
 +    vdc.write(port,value);quiet_until=0;
  }
  } // namespace pce
+diff --git a/tests/rewind_tests.cpp b/tests/rewind_tests.cpp
+index 40a4578..fb484a3 100644
+--- a/tests/rewind_tests.cpp
++++ b/tests/rewind_tests.cpp
+@@ -1,4 +1,5 @@
+ #include "pce/rewind.hpp"
++#include "pce/rewind_ring.hpp"
+ #include "pce/dev_instruction.hpp"
+ #include <iostream>
+ static void require(bool value){if(!value)throw pce::Fault("rewind/probe expectation failed");}
+@@ -29,5 +30,18 @@ int main(){
+     ++at.interpreted;at.mpr[2]=129;w.update(at,103);require(w.active());at.mpr[2]=128;w.update(at,106);require(w.state==pce::DevInstructionWindow::State::reached);
+     w.start(from,100,0x5000,from.mpr,4,3,90);at=from;at.native+=3;w.update(at,110);require(w.state==pce::DevInstructionWindow::State::instructions);
+     w.start(from,100,0x5000,from.mpr,4,3,90);w.update(from,190);require(w.state==pce::DevInstructionWindow::State::ticks);
++    {   // The rewind key's points: any of them comes back whole, also when the size changed.
++        pce::RewindRing<unsigned> ring(10,1u<<20);std::vector<std::vector<std::uint8_t>> all;std::vector<std::uint8_t> now(10000);
++        for(unsigned n=0;n<30;++n) {
++            now.resize(n%7==3 ? 9000+n:10000+n%3,std::uint8_t(n));
++            for(unsigned i=0;i<20;++i)now[(n*977+i*i*53)%now.size()]=std::uint8_t(n*3+i+1);
++            all.push_back(now);auto given=now;ring.push(given,n,100);
++        }
++        require(ring.size()==10 && ring.beside(0)==29 && ring.beside(9)==20 && ring.newest()==all[29]);
++        for(unsigned back=0;back<5;++back) {auto copy=ring;require(copy.go_back(back)==all[29-back] && copy.size()==10-back && copy.go_back(20)==all[20] && copy.size()==1 && copy.bytes()==100);}
++        ring.go_back(4);auto other=all[2];ring.push(other,99,100);require(ring.size()==7 && ring.beside(1)==25 && ring.go_back(1)==all[25] && ring.go_back(3)==all[22]);
++        pce::RewindRing<unsigned> little(100,3000);for(const auto& state:all){auto given=state;little.push(given,0,100);require(little.bytes()<=3000 || little.size()==1);}
++        require(little.newest()==all[29] && little.size()>1);
++    }
+     std::cout<<"24 original variable-size delta geometries, malformed packets, bounded history, guest CPU/RAM rewind and instruction-window boundaries passed\n";
+ }
