@@ -195,6 +195,21 @@ public:
     // After loading a saved state.
     void reset() { turns_.reset(); work_time_.clear(); pending_.clear(); text_notes.clear(); }
 
+    // For the list of quick saves: where the party is, as the game's own save list says it.
+    std::string place_name(const pce::Bus& bus) const {
+        const auto game = view(bus); const int number = game[memory::work(0x348D)];
+        auto at = memory::in_code(0x71, number >= 0xFD ? 0x6595 : 0x6BCF);
+        for (int skip = number >= 0xFD ? number - 0xFD : number < 0x52 ? number : 0; skip > 0;) if (!game[at++]) --skip;
+        std::string packed; while (game[at] && packed.size() < 40) packed += char(game[at++]);
+        const auto name = story::AreaText(game).plain(packed);
+        return !name.empty() && name.size() <= 40 && std::all_of(name.begin(), name.end(), [](char c) { return c >= ' ' && c < 0x7F; }) ? name : std::string();
+    }
+    // Minutes played; nothing before a game has begun.
+    std::optional<int> time_played(const pce::Bus& bus) const {
+        const auto game = view(bus); const int minutes = game[memory::work(0x2635)] | game[memory::work(0x2636)] << 8;
+        return minutes == 0xFFFF ? std::nullopt : std::optional(minutes);
+    }
+
     std::string report() const {
         std::ostringstream out; std::uint64_t total = 0;
         out << "rules:";

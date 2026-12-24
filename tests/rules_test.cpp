@@ -1,5 +1,6 @@
 // Checks that need no game data, so they can run anywhere. Everything else is
 // compared with the original code; see the other tests.
+#include "../src/port/quick_slots.hpp"
 #include "../src/port/settings.hpp"
 #include "../src/rules/backup_memory.hpp"
 #include "../src/rules/casino.hpp"
@@ -97,6 +98,20 @@ int main() {
         picture.draw(dots, wide, high, 4, out); CHECK(picture.rows_drawn() == 0);
         set(3, 9, 77); picture.draw(dots, wide, high, 4, out); CHECK(picture.rows_drawn() == 5); SmoothPicture other; other.draw(dots, wide, high, 4, again); CHECK(out == again);
         std::vector<std::uint8_t> one{1, 2, 3}; other.draw(one, 1, 1, 3, again); CHECK(again.size() == 27 && again[24] == 1 && again[26] == 3);
+    }
+    {   // Quick saves: the names of the files, and the note beside each.
+        CHECK(quick::state_file(1) == "quick.pcec" && quick::state_file(2) == "slot-02.pcec" && quick::note_file(12) == "slot-12.ppm");
+        const auto path = std::filesystem::temp_directory_path() / "ed_note_test.ppm"; std::vector<std::uint8_t> dots(256 * 224 * 3, 80);
+        for (int y = 0; y < 224; ++y) for (int x = 128; x < 256; ++x) dots[std::size_t((y * 256 + x) * 3)] = 200;
+        quick::Note note{"Sea Cave", "23 Dec 18:45", 754, quick::shrink(dots, 256, 224)}; CHECK(quick::write_note(path, note));
+        const auto back = quick::read_note(path); CHECK(back.place == note.place && back.when == note.when && back.minutes == 754 && back.picture.dots == note.picture.dots && back.picture.width == 128);
+        CHECK(back.picture.dots[0] == 80 && back.picture.dots[127 * 3] == 200 && quick::shrink(dots, 100, 100).dots.empty());
+        CHECK(quick::label(3, true, quick::Holds::usable, back) == " 3* Sea Cave" && quick::label(12, false, quick::Holds::nothing, {}) == "12  -");
+        const auto lines = quick::lines(quick::Holds::usable, back); CHECK(lines.size() == 2 && lines[1] == "Played 12:34");
+        std::filesystem::resize_file(path, 300); const auto cut = quick::read_note(path); CHECK(cut.place == note.place && !cut.picture.width);
+        std::ofstream(path) << "nonsense"; CHECK(quick::read_note(path).place.empty()); std::filesystem::remove(path); CHECK(quick::read_note(path).place.empty());
+        struct Shown { unsigned width = 256, height = 224; std::vector<std::uint8_t> rgb = std::vector<std::uint8_t>(256 * 224 * 3, 255); } shown;
+        for (const int width : {256, 398, 536}) { std::vector<std::uint8_t> screen(std::size_t(width * 224 * 3), 40); quick::draw_strip(screen, width, 224, [&](int i) { return i <= 0 ? &shown : nullptr; }); CHECK(screen[0] == 40 && screen[std::size_t((200 * width + width / 2) * 3)] == 255 && screen[std::size_t((200 * width + width - 5) * 3)] == 10); }
     }
     std::puts(failures ? "some checks failed" : "all checks passed");
     return failures != 0;

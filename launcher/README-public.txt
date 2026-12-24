@@ -26,10 +26,11 @@ CONTROLS
   Gamepads work too: A = I, B = II, Start = Run, Back = Select.
 
   F5 / F9  quick save / quick load     Tab  fast-forward (hold)
+  Backspace  go back in time (hold)
   F12      screenshot                  F8   mark a problem
   F1       settings
   F11      fullscreen (Enter to keep)  Space pause     Esc  quit
-  Gamepad: hold Back, then RB save, LB load, RT fast-forward,
+  Gamepad: hold Back, then RB save, LB load, RT fast-forward, LT go back,
            Y screenshot, X mark.
 
 IN-GAME MENU (F1)
@@ -51,6 +52,13 @@ SAVES
   save-editor.html changes gold, stats, items and more. Open it in your
   browser, choose data\save.bram, and put the new file in its place. Close
   the game first and keep a copy.
+  Quick saves (F5, F9) keep the exact moment. There are twelve places for
+  them: F1 > Save slots shows each with a picture, saves, loads, and chooses
+  the one that F5 and F9 use.
+  Hold Backspace to go back up to about 25 seconds, and let go where you want
+  to play on. In a battle it goes back from move to move. F1 can switch it off.
+  "Resume where you quit" (F1) starts the game at the moment you closed it.
+  None of these changes your in-game saves.
   Quick saves only load in the exact build that made them. Use in-game saves
   for anything you want to keep across updates.
 
