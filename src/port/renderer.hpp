@@ -13,6 +13,7 @@
 #include "pce/text_layer.hpp"
 #include <filesystem>
 #include <memory>
+#include <span>
 #include "pce/desktop_view.hpp"
 
 namespace ed {
@@ -52,7 +53,7 @@ inline constexpr std::uint16_t small_digits[10] = {0b111101101101111, 0b01011001
 class SharpLetters {
 public:
     // `plain` is the picture before its colours were changed, `coloured` afterwards.
-    const pce::VideoFrame& of(const pce::DesktopFrameInput& input, const pce::VideoFrame& plain, const pce::VideoFrame& coloured, const TextNotes& notes);
+    const pce::VideoFrame& of(const pce::DesktopFrameInput& input, const pce::VideoFrame& plain, const pce::VideoFrame& coloured, const TextNotes& notes, std::span<const std::uint16_t> memory);      // `memory`: the graphics chip's, as it is now
 private:
     pce::VideoFrame shown_; std::shared_ptr<const pce::TextLayer> last_;
 };

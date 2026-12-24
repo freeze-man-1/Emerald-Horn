@@ -202,23 +202,47 @@ std::shared_ptr<pce::LetterPainter> outline_letters(const std::filesystem::path&
     return made;
 }
 
-const pce::VideoFrame& SharpLetters::of(const pce::DesktopFrameInput& input, const pce::VideoFrame& plain, const pce::VideoFrame& coloured, const TextNotes& notes) {
+const pce::VideoFrame& SharpLetters::of(const pce::DesktopFrameInput& input, const pce::VideoFrame& plain, const pce::VideoFrame& coloured, const TextNotes& notes, std::span<const std::uint16_t> memory) {
     const auto* video = input.video_state(); const auto& guest = input.guest;
     if (!video || coloured.pixel_scale != 1 || plain.width != coloured.width || plain.height != coloured.height || plain.width < guest.width || plain.height != guest.height || guest.height < 8) return coloured;
     const int width = int(plain.width), high = int(guest.height), wide = int(guest.width), left = (width - wide) / 2;
     const int columns = 32 << std::min(video->vdc_registers[9] >> 4 & 3, 2), rows = video->vdc_registers[9] & 0x40 ? 64 : 32;
-    TextLayer layer; layer.width = plain.width; layer.height = plain.height;
-    // 1: a letter's dot that goes away, 2: something else lies on it
-    std::vector<std::uint8_t> what; const auto level = [](int v) { return std::uint8_t((v & 7) * 255 / 7); };
-    std::map<std::tuple<int, int, int, int, int>, std::size_t> known; bool any_covered = false;      // a letter over several tiles is one letter
+    TextLayer layer; std::vector<std::uint8_t> what;                 // 1: a letter's dot that goes away, 2: something else lies on it
+    bool any_covered = false; const auto level = [](int v) { return std::uint8_t((v & 7) * 255 / 7); };
+    layer.width = plain.width; layer.height = plain.height;
+    // The memory was noted at the picture's first line. Where text was written while the
+    // picture was being drawn, the memory as it is now fits a row of tiles better.
+    const auto fits = [&](std::span<const std::uint16_t> vram, int y, int lines, int by, int scroll) {
+        int right = 0;
+        for (int x = -(scroll & 7); x < wide; x += 8) {
+            const auto place = vram[std::size_t((by >> 3) * columns + ((scroll + x) >> 3 & (columns - 1))) & 0x7FFF]; const auto tile = std::size_t(place & 0x7FF) * 16;
+            for (int j = 0; j < lines; ++j) for (int i = std::max(0, -x); i < std::min(8, wide - x); ++i) {
+                const int low = vram[tile + std::size_t((by & 7) + j)], more = vram[tile + std::size_t((by & 7) + j + 8)], bit = 7 - i;
+                const int dot = (low >> bit & 1) | (low >> (bit + 8) & 1) << 1 | (more >> bit & 1) << 2 | (more >> (bit + 8) & 1) << 3;
+                const auto c = video->palette[std::size_t(dot ? (place >> 12) * 16 + dot : 0)]; const auto* is = &plain.rgb[std::size_t((y + j) * width + left + x + i) * 3];
+                right += is[0] == level(c >> 3) && is[1] == level(c >> 6) && is[2] == level(c);
+            }
+        }
+        return right;
+    };
+    const auto changed = [&](int by, int scroll) {
+        if (memory.size() != video->vram.size()) return false;
+        for (int x = 0; x <= wide; x += 8) {
+            const auto at = std::size_t((by >> 3) * columns + ((scroll + x) >> 3 & (columns - 1))) & 0x7FFF; if (memory[at] != video->vram[at]) return true;
+            const auto tile = std::ptrdiff_t(memory[at] & 0x7FF) * 16; if (!std::equal(memory.begin() + tile, memory.begin() + tile + 16, video->vram.begin() + tile)) return true;
+        }
+        return false;
+    };
+    std::map<std::tuple<int, int, int, int, int>, std::size_t> known; // a letter over several tiles is one letter
     for (int y = 0, lines = 1; y < high; y += lines) {
         const auto at_y = std::size_t(y); const int by = video->line_scroll_y[at_y] & (rows * 8 - 1), top = by & 7, scroll = video->line_scroll_x[at_y];
         lines = 1; while (lines < 8 - top && y + lines < high && int(video->line_scroll_y[at_y + std::size_t(lines)] & (rows * 8 - 1)) == by + lines && video->line_scroll_x[at_y + std::size_t(lines)] == scroll) ++lines;
         if (!video->line_displayed[at_y]) continue;
+        std::span<const std::uint16_t> vram = video->vram; if (changed(by, scroll) && fits(memory, y, lines, by, scroll) > fits(vram, y, lines, by, scroll)) vram = memory;
         for (int x = -(scroll & 7); x < wide; x += 8) {
-            const int bx = (scroll + x) >> 3 & (columns - 1); const auto place = video->vram[std::size_t((by >> 3) * columns + bx) & 0x7FFF]; const int number = place & 0xFFF; if (number >= 0x800) continue;
-            Tile now; std::copy_n(video->vram.begin() + number * 16, 16, now.begin());
-            const auto* note = notes.find(number, now); if (!note) continue;
+            const int bx = (scroll + x) >> 3 & (columns - 1); const auto place = vram[std::size_t((by >> 3) * columns + bx) & 0x7FFF]; const int tile = place & 0xFFF; if (tile >= 0x800) continue;
+            Tile now; std::copy_n(vram.begin() + tile * 16, 16, now.begin());
+            const auto* note = notes.find(tile, now); if (!note) continue;
             const int set = place >> 12; if (what.empty()) { what.assign(std::size_t(width) * std::size_t(high), 0); }
             const Area area{left + std::max(x, 0), y, std::min(x + 8, wide) - std::max(x, 0), lines}; if (area.width <= 0) continue;
             const auto expected = [&](int dot) { return video->palette[std::size_t(dot ? set * 16 + dot : 0)]; };
