@@ -128,6 +128,7 @@ inline bool load(Screen& s) {
 }
 
 // ---- saving
+inline unsigned games_saved = 0;                                    // since the program started, for the statistics
 inline bool open_to_save(Screen& s) { s.set(0x26E0 + s.me(), 0x6B); return s.wait(0x762D); }
 inline bool save_list(Screen& s) {
     s.bit(screen_busy, 6, true); put_aside(s); draw_list(s, true);
@@ -140,6 +141,7 @@ inline bool save(Screen& s) {
     auto m = backup(s); if (!m.formatted()) return tell(s, words::failed, 0x763B);
     std::array<std::uint8_t, save_size> game; for (int i = 0; i < save_size; ++i) game[std::size_t(i)] = std::uint8_t(s.look(packed_game + i));
     if (!m.write(game_name(s, a - 1), game)) return tell(s, words::no_room, 0x763B);
+    ++games_saved;
     s.set(last_file, a - 1);
     std::array<std::uint8_t, 4> options; for (int i = 0; i < 4; ++i) options[std::size_t(i)] = std::uint8_t(s.look(last_file + i));
     m.write(file_name(s, 'Z'), options); keep(s, m);

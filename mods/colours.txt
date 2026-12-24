@@ -1,0 +1,24 @@
+# Colours of your own, for F1 > Colours. Take the # off the lines below to try them.
+#
+# [Name]                 starts a new one; the name shows in the menu, 16 letters at most
+# red   = 100 0 0        how much of the old red, green and blue makes the new red, in percent
+# green = 0 100 0        (here: only its own, as in the original)
+# blue  = 0 0 100
+# saturation = 100       0 is black and white
+# contrast   = 100
+# brightness = 100
+# gamma      = 100       more than 100 makes the dark parts lighter
+# curve      = 0 255     from dark to light, 2 to 33 values from 0 to 255, evenly spaced.
+#                        red_curve, green_curve and blue_curve change one colour only
+#
+# Lines you leave out stay as in the original.
+
+#[Old film]
+#saturation = 0
+#red_curve = 20 150 255
+#green_curve = 12 130 235
+#blue_curve = 0 100 190
+
+#[Night]
+#brightness = 75
+#blue = 0 20 110

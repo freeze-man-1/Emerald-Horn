@@ -8,6 +8,7 @@
 #include "walking_routines.hpp"
 #include "save_routines.hpp"
 #include "settings.hpp"
+#include "../rules/statistics.hpp"
 #include "own_music.hpp"
 #include "direction_routines.hpp"
 #include "film_routines.hpp"
@@ -59,6 +60,21 @@ public:
     }
     const ExtraSettings& extra() const { return extra_; }
     OwnMusic music;
+    std::vector<Look> looks;                                 // from colours.txt, besides the built-in ones
+    const Look& look() const {
+        for (const auto& l : looks) if (look_number(l.name) == extra_.colours) return l;
+        return built_in_look(extra_.colours);
+    }
+    Watcher watcher;
+    // Once for every picture.
+    void watch(const pce::Bus& bus) {
+        const auto game = view(bus); const auto work = [&](int at) { return int(game[memory::work(std::uint32_t(at))]); }; const auto of = [&](int column, int who) { return int(game[memory::stats(std::uint32_t(column + who))]); };
+        Glance g; g.minutes = work(0x2635) | work(0x2636) << 8; g.playing = g.minutes != 0xFFFF; g.fighting = work(0x2083) & 1; g.outcome = g.fighting ? work(0x35B6) : 0;
+        g.area = work(0x263A) << 8 | work(0x263B); g.x = work(0x2068) | work(0x2069) << 8; g.y = work(0x206A) | work(0x206B) << 8;
+        g.gold = std::uint32_t(of(0xE7AE, 0) | of(0xE7AF, 0) << 8 | of(0xE7B0, 0) << 16); g.saves = saves::games_saved;
+        for (int i = 0; i < 8; ++i) { const int type = of(0xE80A, party_slots + i); g.enemies[std::size_t(i)] = type && type != 0x7F; g.down[std::size_t(i)] = of(0xE95C, party_slots + i) & 0x80; }
+        watcher.look(g);
+    }
 
     // Reads the folder's own files, then every mod that is on, then what the
     // player chose in the menu. Returns an error message or "".
@@ -70,15 +86,17 @@ public:
         if (!mods.problem.empty()) return mods.problem;
         for (const auto& mod : mods.mods) if (mod.on)
             if (auto problem = load_folder(mods.folder(mod.name), mods.folder(mod.name) / "battle-rules.txt"); !problem.empty()) return "mod " + mod.name + ", " + problem;
+        for (auto& setting : settings) if (std::string_view(setting.name) == "colours") for (const auto& l : looks) setting.choices.push_back({l.name, look_number(l.name)});
         choices.load(folder / MenuChoices::file_name);
         for (const auto& setting : settings) if (const auto found = choices.values.find(setting.name); found != choices.values.end())
             *setting.value = unsigned(std::clamp(found->second, setting.low, setting.high));
         return {};
     }
     std::string load_folder(const std::filesystem::path& folder, const std::filesystem::path& rules) {
-        for (const auto& problem : {load_rules(rules), load_data(folder / "game-data.txt"), load_text(folder / "text.txt"), music.add(folder)}) if (!problem.empty()) return problem;
+        for (const auto& problem : {load_rules(rules), load_data(folder / "game-data.txt"), load_text(folder / "text.txt"), load_looks(folder / "colours.txt"), music.add(folder)}) if (!problem.empty()) return problem;
         return {};
     }
+    std::string load_looks(const std::filesystem::path& path) { std::ifstream file(path); return read_looks(file, looks); }
     // From the menu: used at once and remembered.
     void choose(const std::string& name, long value) {
         for (const auto& setting : settings) if (name == setting.name) *setting.value = unsigned(value);
@@ -193,7 +211,7 @@ public:
     // the game's memory. Saving waits for it to finish.
     bool busy() const { return turns_.playing(); }
     // After loading a saved state.
-    void reset() { turns_.reset(); work_time_.clear(); pending_.clear(); text_notes.clear(); }
+    void reset() { turns_.reset(); work_time_.clear(); pending_.clear(); text_notes.clear(); watcher.forget(); }
 
     // For the list of quick saves: where the party is, as the game's own save list says it.
     std::string place_name(const pce::Bus& bus) const {
@@ -208,6 +226,12 @@ public:
     std::optional<int> time_played(const pce::Bus& bus) const {
         const auto game = view(bus); const int minutes = game[memory::work(0x2635)] | game[memory::work(0x2636)] << 8;
         return minutes == 0xFFFF ? std::nullopt : std::optional(minutes);
+    }
+
+    // The same in seconds.
+    std::optional<std::uint64_t> clock(const pce::Bus& bus) const {
+        const auto minutes = time_played(bus); if (!minutes) return std::nullopt;
+        return std::uint64_t(*minutes) * 60 + std::uint64_t(std::clamp(60 - int(view(bus)[memory::in_code(0x68, kernel::at::seconds_part)]), 0, 59));
     }
 
     std::string report() const {

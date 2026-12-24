@@ -42,6 +42,17 @@ IN-GAME MENU (F1)
   Your choices are kept in mods\menu-choices.txt. Delete it to forget them.
   Smooth picture (2x to 4x) draws slanted lines instead of staircases. Off is
   the original look.
+  Colours: warm, cool, vivid, soft, or your own (mods\colours.txt).
+  Colour-blind help shifts colours that are hard to tell apart: red-weak,
+  green-weak or blue-weak.
+  Less flashing makes full-screen flashes much fainter. It does not catch
+  every effect and is no promise that the game is safe for people with
+  photosensitive epilepsy. Pictures that appear at once fade in instead.
+  Show play time puts the game's own clock in a corner.
+  Statistics counts time, battles, enemies, steps, money and saves. They are
+  kept in data\play-stats.txt; delete it to start again.
+  Jukebox plays the music on the disc and the sounds of the place you are in.
+  Enter starts and stops. Your game waits and its music goes on afterwards.
   Widescreen shows more of the map to the left and right while walking about.
   Battles, menus and cutscenes keep the original picture.
 

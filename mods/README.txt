@@ -3,6 +3,8 @@ A mod is a folder in here with any of these files in it:
   battle-rules.txt   settings (only the lines you want to change)
   game-data.txt      items, enemies and battle actions
   text.txt           what people say, and names
+  colours.txt        more choices for "Colours" in the menu; mods/colours.txt
+                     explains the lines
   music/03.wav       plays instead of music track 3 (WAV, 44100 Hz, 16 bit).
                      Tracks are 3 to 31. A longer song stops where the
                      original starts over, a shorter one repeats.
