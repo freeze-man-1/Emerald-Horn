@@ -5,6 +5,7 @@
 #include "../rules/letters.hpp"
 #include "../rules/translation.hpp"
 #include "../rules/windows.hpp"
+#include "language.hpp"
 #include "live_routine.hpp"
 #include "rewritten_routines.hpp"
 #include <map>
@@ -205,7 +206,7 @@ inline bool type_letter(Desk& desk) {
     if (!has_font([&](std::uint32_t at) { return desk.get(at); }, narrow)) return false;
     const auto shape = text_letter(desk, code, narrow, thick);
     const int x = desk.get(memory::pen_x) * 4 + desk.get(memory::pen_rest), next = x + shape.width;
-    if (code < 0x20 || (code >= 0x80 && !translation::now) || shape.width > 9 || desk.get(memory::pen_rest) > 3 || next > 255) return false;
+    if (code < 0x20 || (code >= 0x80 && language::is_japanese()) || shape.width > 9 || desk.get(memory::pen_rest) > 3 || next > 255) return false;
     if (!desk.get(memory::only_measuring)) {
         put_on_screen(desk);
         if (!paint(desk, shape, desk.get(memory::screen_x) * 4 + desk.get(memory::pen_rest), desk.get(memory::screen_y) * 4 + 2, name_of(code, narrow, thick))) return false;

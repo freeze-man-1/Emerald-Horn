@@ -21,7 +21,9 @@
 #include "../src/rules/script.hpp"
 #include "../src/rules/smooth.hpp"
 #include "../src/rules/statistics.hpp"
+#include "../src/rules/subtitles.hpp"
 #include "../src/rules/text.hpp"
+#include "../src/rules/translation.hpp"
 #include "../src/rules/walking.hpp"
 #include <cstdio>
 #include <set>
@@ -294,6 +296,31 @@ int main() {
         guide::Notebook back; back.read(file); CHECK(back.rooms.size() == 2 && back.rooms.at({3, 20}).seen == r.seen && back.rooms.at({3, 20}).name == "Town of Trees" && back.rooms.at({1, 2}).name.empty() && !back.rooms.at({1, 2}).look(0, 2));
         CHECK(back.enemies.size() == 1 && back.enemies.at(44).name == "Dark Knight" && back.enemies.at(44).beaten == 2 && back.enemies.at(44).numbers.defense == 900);
         const auto lines = guide::enemy_lines(back.enemies.at(44)); CHECK(lines[0] == "HP           300"); for (const auto& l : lines) CHECK(l.size() <= 16);
+    }
+    {   // languages that somebody adds
+        using namespace translation; const auto none = [](std::uint8_t c) { return c == 0x85 ? std::string("ea") : std::string("\x85r"); };
+        const std::string line = std::string("\x15\x82") + "\x13\x01" + "\x14\x0D" + "{D'you h\x86?}^\x18\x89\x8D\x8D\x83 >_[1]\x12";
+        CHECK(readable(line, none) == "{c2}{name 1}{/c}\n\u201cD\u2019you hear?\u201d\u2026{window 9 13 13 3} {>}\u2014<1>{wait}");
+        Pack same; same.read("msgid \"x\"\nmsgstr \"" "{c2}{name 1}{/c}\\n\u201cD\u2019you hear?\u201d\u2026{window 9 13 13 3} {>}\u2014<1>{wait}\"\n");
+        CHECK(same.problems.empty() && same.letters.empty() && same.find("x")); if (same.find("x")) CHECK(readable(*same.find("x"), none) == readable(line, none));       // and back
+
+        const std::string file = "# note\nmsgid \"\"\nmsgstr \"Language: de\\n\"\n\nmsgctxt \"story\"\nmsgid \"\"\n\"Who\\n\"\n\"are you?\"\nmsgstr \"\"\n\"Wer bist\\n\"\n\"d\u00fc \\\"da\\\"?\"\r\n\n#, fuzzy\nmsgid \"a\"\nmsgstr \"b\"\n\n"
+            "msgid \"c\"\nmsgstr \"\"\n\nmsgid \"d\"\nmsgstr \"{nonsense}\"\n\nmsgid \"e\"\nmsgstr \"\u6f22\"\n\nmsgctxt \"port\"\nmsgid \"Heals # HP, # times\"\nmsgstr \"\u6f22 # / #\"\n\nmsgid \"open\nmsgstr \"x\"\n";
+        Pack p; p.read(file); CHECK(p.letters == std::vector<char32_t>{U'\u00fc'}); CHECK(p.texts == 6 && p.translated == 2); CHECK(p.problems.size() == 3);
+        const auto* w = p.find("Who\nare you?"); CHECK(w && *w == std::string(own_letters) + "Wer bist\rd\x80 {da}?" && p.utf8(*w) == "Wer bistd\u00fc \u201cda\u201d?"); CHECK(!p.find("a") && !p.find("d") && !p.find("Heals # HP, # times"));
+        CHECK(p.words("Heals 50 HP, 2 times") == "\u6f22 50 / 2" && !p.words("Heals HP"));
+        // what is shared has only a number for the English
+        Pack q; q.read("msgid \"" + code_of("Who\nare you?") + "\"\nmsgstr \"Wer?\"\n"); CHECK(q.find("Who\nare you?") && !q.find("Who"));
+        const Entry e{"story", "a \"b\"\nc", "d\\", {"#. note"}, 0, false}; std::vector<Problem> wrong; const auto again = read_po(write_po(e), wrong); CHECK(again.size() == 1 && wrong.empty() && again[0].id == e.id && again[0].text == e.text && again[0].context == e.context);
+        // long lines share letter groups
+        std::string lang; for (int i = 0; i < 60; ++i) lang += "G\u00e4nse und "; Pack r; r.read("msgid \"l\"\nmsgstr \"" + lang.substr(0, 390) + "\"\n"); CHECK(r.problems.empty() && !r.groups.empty() && r.find("l") && r.find("l")->size() <= 250);
+        if (const auto* l = r.find("l")) { std::string all; for (const char c : l->substr(2)) { const auto n = std::uint8_t(c); if (n < 0x80 || n - 0x80u < r.letters.size()) all += c; else all += r.groups[n - 0x80u - r.letters.size()]; } CHECK(r.utf8(own_letters + all) == lang.substr(0, 390)); }
+        // every letter fits into its place
+        const auto box = [](char c) { Shape s; s.width = 6; const bool tall = c < 'a' || c == 'i' || c == 'j' || c == 'd' || c == 'l' || c == 't' || c == 'h'; for (std::size_t i = tall ? 1 : 4; i < 10; ++i) s.rows[i] = 0xF8; return s; };
+        for (char32_t c = 0xA1; c < 0x2200; ++c) if (const auto s = shape_of(c, box)) { CHECK(s->width >= 2 && s->width <= 9); int dots = 0; for (const auto row : s->rows) { dots |= row; CHECK(!(row & (0xFF >> std::min(s->width, 8)))); } CHECK(dots); }
+        // subtitles: two lines, never too wide
+        int less = 0; const auto six = [](int c) { return c == '\r' ? 0 : 6; }; const auto two = subtitle_lines(std::string(30, 'a') + " " + std::string(30, 'b'), six, less); CHECK(two == std::string(30, 'a') + "\r" + std::string(30, 'b') && !less);
+        CHECK(subtitle_lines("a\rb", six, less) == "a\rb"); const auto cut = subtitle_lines(std::string(90, 'a'), six, less); CHECK(cut.size() == 41);
     }
     std::puts(failures ? "some checks failed" : "all checks passed");
     return failures != 0;
