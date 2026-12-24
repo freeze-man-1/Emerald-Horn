@@ -343,7 +343,7 @@ private:
         else if (screen_ == Screen::setup) page.title = "Welcome"; else if (screen_ == Screen::problem) page.title = "Something is in the way";
         else { const std::lock_guard hold(lock_); page.title = "One moment"; page.progress = float(part_); page.help = doing_; }
         if (selected_ < int(entries_.size())) page.help = entries_[std::size_t(selected_)].help;
-        if (screen_ != Screen::working) page.keys = pad_used_ ? "D-pad: choose and change    A: change    " + std::string(screen_ == Screen::menu ? "LB / RB: page    Start: play" : "B: back") : "Arrows: choose and change    " + std::string(screen_ == Screen::menu ? "Q / E: page    Esc: back" : "Enter: choose    Esc: back");
+        if (screen_ != Screen::working) page.keys = pad_used_ ? "D-pad: choose and change    A: change    " + std::string(screen_ == Screen::menu ? "LB / RB: page    Start: play" : "B: back") : "Arrows: choose and change    " + std::string(screen_ == Screen::menu ? (tab_ == window::play ? "Q / E: page    Esc: quit" : "Q / E: page    Esc: back") : "Enter: choose    Esc: back");
         if (saved_) { for (const auto& m : saved_->members) page.party.push_back({m.name, m.level ? "L" + std::to_string(m.level) : "", "HP " + std::to_string(m.hp) + (m.max_hp ? "/" + std::to_string(m.max_hp) : "")}); page.party_note = saved_->place; }
         else if (screen_ == Screen::menu) page.party_note = "No saved game yet";
         window::Canvas canvas(w, h); menu_.draw(canvas, page);

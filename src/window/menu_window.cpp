@@ -161,7 +161,7 @@ void MenuWindow::draw(Canvas& c, const Page& page) {
         heading.clear();
         for (std::size_t i = 0; i < page.lines.size(); ++i) {
             const auto& line = page.lines[i]; const int y = in.y + tops[i] - int(scroll_); const bool headed = !line.heading.empty() && line.heading != heading; heading = line.heading;
-            if (headed) { const int hy = y - px(heading_row); if (hy >= in.y - d && hy + px(heading_row) <= in.y + in.h) { const float s = size * 0.88f; const float end = c.text(letters, float(in.x) + 4 * u, float(hy) + 2 * u, s, gold, line.heading); c.fill({int(end + 5 * u), hy + int(2 * u + s * 0.55f), std::max(0, in.x + in.w - int(end + 5 * u) - px(2)), d}, dark); } }
+            if (headed && y + px(line_row) <= in.y + in.h + d) { const int hy = y - px(heading_row); if (hy >= in.y - d && hy + px(heading_row) <= in.y + in.h) { const float s = size * 0.88f; const float end = c.text(letters, float(in.x) + 4 * u, float(hy) + 2 * u, s, gold, line.heading); c.fill({int(end + 5 * u), hy + int(2 * u + s * 0.55f), std::max(0, in.x + in.w - int(end + 5 * u) - px(2)), d}, dark); } }
             if (y < in.y - d || y + px(line_row) > in.y + in.h + d) continue;
             draw_line(c, l, line, {in.x, y, in.w, px(line_row)}, int(i) == chosen && line.kind != Line::note, int(i));
         }
