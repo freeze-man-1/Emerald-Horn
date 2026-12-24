@@ -39,7 +39,7 @@ public:
                 s.area = m[memory::work(0x263A)]; s.room = m[memory::work(0x263B)]; s.fight = m[memory::work(0x2083)] & 1; s.picture = bus.vdc.video.sequence(); fresh_ = s;
             }
         }
-        last_ = cpu.pc; ++now_->instructions; ++total; if (!seen.empty()) { ++seen[place & 0x1FFFFF]; code_at[place & 0x1FFFFF] = std::uint16_t(cpu.pc); }
+        last_ = cpu.pc; ++now_->instructions; ++total; if (listing_) { std::uint64_t code = 0; for (std::uint32_t i = 0; i < 8; ++i) code = code << 8 | bus.bytes->data()[(place + i) & 0x1FFFFF]; auto& one = seen_[{place, std::uint32_t(code >> 40)}]; one.pc = cpu.pc; one.code = code; ++one.times; }
     }
     // The newest one that hasn't been told yet.
     std::optional<Stretch> news() { auto n = fresh_; fresh_.reset(); return n; }
@@ -54,11 +54,11 @@ public:
         std::string out = "original code: " + std::to_string(total) + " instructions in " + std::to_string(all.size()) + " places, System Card " + std::to_string(card) + "\n"; for (const auto* s : all) out += line(*s) + "\n";
         return out;
     }
-    // For whoever rewrites it: how often every instruction ran, and the code that was there.
-    std::vector<std::uint32_t> seen = std::getenv("ED_STRICT") ? std::vector<std::uint32_t>(0x200000) : std::vector<std::uint32_t>(); std::map<std::uint32_t, std::uint16_t> code_at;
-    void save(const char* file) const { std::ofstream out(file, std::ios::app); for (const auto& [place, pc] : code_at) out << std::hex << place << ' ' << pc << ' ' << std::dec << seen[place] << '\n'; }
+    // For whoever rewrites it: every instruction that ran, with how often and the code there. Films lie where the ordinary program does.
+    void save(const char* file) const { std::ofstream out(file, std::ios::app); char line[80]; for (const auto& [key, one] : seen_) { std::snprintf(line, sizeof line, "%x %x %llu %016llx\n", key.first, one.pc, static_cast<unsigned long long>(one.times), static_cast<unsigned long long>(one.code)); out << line; } }
     std::map<std::uint64_t, Stretch> found; std::uint64_t total = 0, card = 0;
 private:
+    struct Seen { std::uint16_t pc = 0; std::uint64_t times = 0, code = 0; }; std::map<std::pair<std::uint32_t, std::uint32_t>, Seen> seen_; const bool listing_ = std::getenv("ED_STRICT");
     Stretch* now_ = nullptr; int last_ = 0; std::optional<Stretch> fresh_;
 };
 
