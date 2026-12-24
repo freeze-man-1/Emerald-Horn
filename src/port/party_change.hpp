@@ -4,6 +4,7 @@
 #include "explain.hpp"
 #include "party_routines.hpp"
 #include "settings.hpp"
+#include <utility>
 
 namespace ed {
 
@@ -22,12 +23,19 @@ public:
     void watch(Ram ram) {
         if (!kept || !playing(ram)) return;
         routines::invited = guests();
-        const auto here = companions::here(memory::read_party(ram)); if (here & ~met()) kept->set("party_met", long(met() | here));
+        const auto p = memory::read_party(ram); const auto here = companions::here(p); const auto before = std::exchange(last_, here);
+        if (here != before || !shown(ram) || ram[memory::work(0x3121)]) return;     // only what lasts, not a game being loaded
+        const auto t = memory::read_tables(ram);
+        for (int slot = 0; slot < party_slots; ++slot) if (const auto& m = p.members[std::size_t(slot)]; m.type) {
+            const int record = p.roster[std::size_t(slot)] & ~roster_sitting_out; if (!companions::bit(record) || t.records[std::size_t(record - 1)].type != (m.type & 0x7F)) return;
+        }
+        if (here & ~met()) kept->set("party_met", long(met() | here));
     }
     // Why nothing can be changed right now, or nothing.
     std::string problem(Ram ram) const {
         if (!playing(ram)) return "Start or load a game first";
         if (ram[memory::work(0x2083)] & 1) return "Not during a fight";
+        if (!shown(ram)) return "Wait until the place is there";
         if (ram[memory::work(0x3121)]) return "Close the game's own windows first";
         return {};
     }
@@ -53,6 +61,8 @@ public:
         return {};
     }
 private:
+    companions::People last_ = 0;
+    static bool shown(Ram ram) { return (ram[memory::work(0x20F3)] & 0xC0) == 0xC0 && !(ram[memory::work(0x2082)] & 0x10); }
     companions::People number(const char* name) const {
         if (!kept) return 0;
         const auto at = kept->values.find(name); return at == kept->values.end() ? 0 : companions::People(at->second);
