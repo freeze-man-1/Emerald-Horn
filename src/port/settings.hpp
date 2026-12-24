@@ -32,6 +32,7 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
     const auto percent = [](std::initializer_list<unsigned> list) { Choices c; for (const auto v : list) c.push_back({std::to_string(v) + "%", v}); return c; };
     const auto damage = percent({0, 25, 50, 75, 100, 125, 150, 200, 300, 500}), strength = percent({25, 50, 75, 100, 125, 150, 200, 300}), reward = percent({0, 50, 100, 150, 200, 300, 500, 1000});
     const Choices off_on{{"Off", 0}, {"On", 1}};
+    Choices seeds{{"Off", 0}}; for (unsigned i = 1; i <= 50; ++i) seeds.push_back({std::to_string(i), i});
     const auto volume = percent({0, 10, 25, 50, 75, 100, 125, 150, 200});
     return {
         {"smooth_picture", &extra.smooth_picture, 0, 4, "Video", "Smooth picture", "Slanted lines instead of staircases", {{"Off", 0}, {"2x", 2}, {"3x", 3}, {"4x", 4}}},
@@ -72,6 +73,10 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
         {"allies_grow", &tuning.party.allies_grow, 0, 1, "Rewards", "Allies get stronger too", "Once Atrushan has passed their level", off_on},
         {"gold_percent", &tuning.party.gold_percent, 0, 10000, "Rewards", "Pulse", "The game's money", reward},
         {"level_gain_bonus", &tuning.party.level_gain_bonus, 0, 50, "Rewards", "Extra gain per level", "Added to every stat", {{"None", 0}, {"+1", 1}, {"+2", 2}, {"+3", 3}, {"+5", 5}}},
+        {"random_seed", &tuning.random.seed, 0, 999999999, "Randomizer", "Seed", "Each number is another game. Best from a new start", seeds},
+        {"random_items", &tuning.random.items, 0, 1, "Randomizer", "Chests and gifts", "Other things of about the same worth", off_on},
+        {"random_shops", &tuning.random.shops, 0, 1, "Randomizer", "Shops", "Other goods. Key items never change", off_on},
+        {"random_enemies", &tuning.random.enemies, 0, 1, "Randomizer", "Enemies", "Up to a third stronger or weaker", off_on},
         {"fix_confuse_spell", &tuning.actions.fix_confuse_spell, 0, 1, "Original mistakes", "Fix confusion spell", "It works when it should fail", off_on},
         {"fix_bow_beam", &tuning.actions.fix_bow_beam, 0, 1, "Original mistakes", "Fix piercing arrow", "It was meant to widen as it flies", off_on},
         // Only in the files.

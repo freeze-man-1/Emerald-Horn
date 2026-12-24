@@ -26,6 +26,19 @@ struct Room : Ground {                                  // a room with a pillar,
 };
 
 int main() {
+    {   // The randomizer: the same seed gives the same game, nothing that matters to the story moves.
+        GameTables t; for (int i = 1; i < item_count; ++i) { t.items[std::size_t(i)].price = std::uint16_t(i % 7 ? 50 * i : 0); t.items[std::size_t(i)].kind = i < 60 ? item_kind::weapon : 16; }
+        int moved = 0;
+        for (int i = 0; i < item_count; ++i) for (std::uint32_t k = 0; k < 40; ++k) {
+            const auto chance = shuffled(7, 0x0D1B, k, std::uint32_t(i)); const int now = other_item(t, i, chance, true); CHECK(now == other_item(t, i, chance, true)); moved += now != i;
+            const auto &a = t.items[std::size_t(i)], &b = t.items[std::size_t(now)];
+            if (!a.price) CHECK(now == i); else { CHECK(b.price && (boost_from(i) != 0) == (boost_from(now) != 0)); if (!boost_from(i)) CHECK(b.price * 5 >= a.price * 2 - 5 && b.price <= std::max(a.price * 5 / 2, 120) && a.kind == b.kind); }
+        }
+        CHECK(moved > 2000);
+        EnemyRecord e; e.type = 20; e.hp = 100; e.attack = 50; e.defense = 40; e.exp = 30; e.gold = 9;
+        RandomizerTuning off, on; on.seed = 3; CHECK(other_enemy(e, off).hp == 100); const auto o = other_enemy(e, on);
+        CHECK(o.hp >= 70 && o.hp <= 133 && o.attack >= 35 && o.attack <= 66 && o.exp >= 21 && o.exp <= 39 && other_enemy(e, on).hp == o.hp); on.enemies = 0; CHECK(other_enemy(e, on).hp == 100);
+    }
     {   // Allies who grow: nothing in the original, their own pace once Atrushan has passed them.
         GameTables t; t.gains[0] = {2, 8, 6, 10, 3}; t.records[0] = {1, 2, 5, 12, 25, 10, 60}; t.records[2] = {3, 9, 18, 16, 65, 45, 115};
         Party p; p.members[0].type = 1; p.roster = {1, 0, 3, 0, 0}; auto& ally = p.members[2]; ally.type = 3; ally.hp = 50; ally.stats.max_hp = 115; ally.stats.attack = 65;

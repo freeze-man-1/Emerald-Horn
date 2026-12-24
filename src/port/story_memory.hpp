@@ -3,6 +3,8 @@
 #include "../rules/script.hpp"
 #include "../rules/text.hpp"
 #include "battle_memory.hpp"
+#include "party_memory.hpp"
+#include "../rules/turns.hpp"
 #include "pce/runtime.hpp"
 #include <array>
 #include <optional>
@@ -29,6 +31,7 @@ public:
     }
     void show(int bank) override { for (int i = 0; i < 3; ++i) map[4 + i] = std::uint8_t(bank + i); }
     int shown() const override { return map[4]; }
+    std::span<const std::uint8_t> memory() const { return ram; }
 
     std::array<std::uint8_t, 8> map;
     std::vector<std::pair<std::uint32_t, std::uint8_t>> kept;
@@ -46,12 +49,24 @@ inline bool in_engine(const pce::Cpu& cpu, std::span<const std::uint8_t> ram) {
     return cpu.mpr[3] == 0x6E && cpu.mpr[1] == 0xF8 && cpu.mpr[7] == 0x87 && ram[memory::in_code(0x6E, 0x609D)] == 0xA0 && ram[memory::in_code(0x6E, 0x609F)] == 0xB2;
 }
 
+// The randomizer: chests and people name what they give here, for the text and for the bag.
+inline const Tuning* tuning = nullptr;                               // the player's settings
+inline constexpr std::uint16_t gift = 0x3261; inline constexpr std::uint8_t set_byte = 0xD5;
+inline void change_gift(MappedMemory& m, int place) {
+    if (!tuning || !tuning->random.on(tuning->random.items)) return;
+    const int item = m.read(gift);
+    const auto chance = shuffled(tuning->random.seed, std::uint32_t(m.read(0x263A) << 8 | m.read(0x263B)), std::uint32_t(place), std::uint32_t(item));
+    m.write(gift, std::uint8_t(other_item(memory::read_tables(m.memory()), item, chance, false)));
+}
+
 // Runs one command on `m`. The generator's state lives in the game's memory.
 inline bool step(MappedMemory& m) {
     Random random{m.read(0x2249), m.read(0x224A), m.read(0x224B)};
     const auto before = random;
     ScriptMachine machine(m, random);
+    const int place = m.word(0x2093); const bool gives = m.read(std::uint16_t(place)) == set_byte && m.read(std::uint16_t(place + 1)) == 0x2F;
     if (!machine.step()) return false;
+    if (gives) change_gift(m, place);
     m.show(m.read(std::uint16_t(0x2ABC + m.read(0x2097))));      // the main loop brings the script back into view
     if (random.low != before.low) m.write(0x2249, random.low);
     if (random.high != before.high) m.write(0x224A, random.high);

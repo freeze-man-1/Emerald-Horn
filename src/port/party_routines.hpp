@@ -237,7 +237,7 @@ inline std::optional<Effects> enemy_arrives(Ram ram, Registers, const Tuning& tu
     e.agility = byte(0x3481); e.action_points = byte(0x3482); e.habits = byte(0x348B); e.exp = word(0x3487); e.gold = word(0x3489);
     for (int i = 0; i < 4; ++i) e.actions[i] = byte(0x3483 + i);
     apply_changes(e, tuning.data);
-    e = tuned(e, tuning.enemies);
+    e = tuned(other_enemy(e, tuning.random), tuning.enemies);
     auto s = memory::read(ram); auto& c = s.field.combatants[slot];
     c.type = e.type; c.weapon = e.name; c.intelligence = e.intelligence; c.attack = e.attack; c.defense = e.defense; c.hp = c.max_hp = e.hp;
     c.agility = e.agility; c.action_points = e.action_points; c.habits = e.habits; c.initiative = 0; c.actions = e.actions;
