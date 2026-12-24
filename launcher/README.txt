@@ -28,6 +28,14 @@ CONTROLS
   Gamepad: hold Back, then RB save, LB load, RT fast-forward, LT go back,
            Y screenshot, X mark.
 
+  Mouse (F1 > Mouse switches it off):
+  Hold the left button to walk towards the pointer. Click somebody or something
+  right beside you to talk or open it, and click to go on in a conversation.
+  In menus and shops point at a line and click. Right click is button II, for
+  the menu and to go back. The wheel moves through lists.
+  In battle hold on a square to walk there, and click an enemy: once you stand
+  beside them, each click is one attack.
+
 IN-GAME MENU (F1)
   Widescreen, fullscreen, smooth picture, FPS display, collision boxes,
   display style, volume of music, voices and effects, loading speed, walking

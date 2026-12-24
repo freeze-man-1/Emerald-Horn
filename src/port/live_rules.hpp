@@ -24,6 +24,7 @@
 #include "party_change.hpp"
 #include "glue_routines.hpp"
 #include "live_check.hpp"
+#include "mouse.hpp"
 #include "story_memory.hpp"
 #include "turn_player.hpp"
 #include "pce/runtime.hpp"
@@ -76,6 +77,7 @@ public:
         return built_in_look(extra_.colours);
     }
     Watcher watcher;
+    Mouse mouse;
     // Once for every picture.
     void watch(const pce::Bus& bus) {
         if (bus.vdc.video.sequence() % 64 == 0) companions.watch(view(bus));
@@ -229,7 +231,7 @@ public:
     // the game's memory. Saving waits for it to finish.
     bool busy() const { return turns_.playing(); }
     // After loading a saved state.
-    void reset() { shop_compare::shown = -1; turns_.reset(); work_time_.clear(); pending_.clear(); watcher.forget(); guide.reset(); }
+    void reset() { shop_compare::shown = -1; turns_.reset(); work_time_.clear(); pending_.clear(); watcher.forget(); guide.reset(); mouse.reset(); }
 
     // For the list of quick saves: where the party is, as the game's own save list says it.
     static std::string place_name(const pce::Bus& bus) { return place_name(view(bus)); }

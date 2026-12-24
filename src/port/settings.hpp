@@ -24,7 +24,8 @@ struct Setting {
 struct ExtraSettings { unsigned sort_bags = 0, debug_menu = 0, disc_speed = 1, music_volume = 100, voice_volume = 100, effects_volume = 100, show_fps = 0, show_boxes = 0, battle_speed = 1, enemy_hp = 0, smooth_picture = 0, fill_sides = 0,
     resume = 0, rewind = 1, shop_compare = 0, instant_text = 0, always_run = 0,
     less_flashing = 0, colour_filter = 0, colours = 0, play_timer = 0, guide_map = 0, explain = 0, sharp_letters = 0,
-    smooth_motion = 0, filter_strength = 100; };
+    smooth_motion = 0, filter_strength = 100,
+    mouse = 1; };
 
 // For the parts of the port that have no way to LiveRules, which sets it.
 inline const ExtraSettings* chosen_extras = nullptr;
@@ -60,6 +61,7 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
         {"instant_text", &extra.instant_text, 0, 1, "Game", "Instant text", "Speech keeps its own pace", off_on},
         {"shop_compare", &extra.shop_compare, 0, 1, "Game", "Compare in shops", "Who gets stronger, and by how much", off_on},
         {"explain", &extra.explain, 0, 1, "Game", "Explain items and magic", "Below the lists, and on the Status page", off_on},
+        {"mouse", &extra.mouse, 0, 1, "Game", "Mouse", "Hold to walk, click to choose, right: back", off_on},
         {"sort_bags", &extra.sort_bags, 0, 1, "Game", "Keep bags sorted", "Sorted whenever the main menu opens", off_on},
         {"resume", &extra.resume, 0, 1, "Game", "Resume where you quit", "Skips the title. Separate from saving", off_on},
         {"rewind", &extra.rewind, 0, 1, "Game", "Rewind", "Hold Backspace, or Back + left trigger", off_on},

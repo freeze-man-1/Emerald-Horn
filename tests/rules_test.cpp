@@ -5,6 +5,7 @@
 #include "../src/rules/letters.hpp"
 #include "../src/rules/describe.hpp"
 #include "../src/rules/between.hpp"
+#include "../src/rules/pointer.hpp"
 #include "../src/rules/field_guide.hpp"
 #include "../src/port/quick_slots.hpp"
 #include "../src/port/settings.hpp"
@@ -89,6 +90,20 @@ int main() {
         CHECK((steps[0] == Step{0, -2})); CHECK((steps[1] == Step{3, 0})); CHECK((steps[2] == Step{3, 0})); CHECK((steps[3] == Step{-2, 1})); CHECK((steps[40] == Step{-2, 1}));
         CHECK(scroll_step(510, 2, 512) == 4 && scroll_step(2, 510, 512) == -4 && scroll_step(7, 7, 256) == 0);
         CHECK((sprite_steps({}, now, {1, 1})[0] == Step{1, 1}));
+    }
+    {   // The mouse: ways, lines of a menu, and how to get to somebody in a fight.
+        using namespace pointer;
+        CHECK(way_to(50, 3, 8) == 0 && way_to(-50, 3, 8) == 4 && way_to(2, 40, 8) == 2 && way_to(2, -40, 8) == 6 && way_to(30, 30, 8) == 1 && way_to(-30, -25, 8) == 5 && way_to(-20, 30, 8) == 3 && way_to(20, -30, 8) == 7 && way_to(6, -8, 8) == no_way);
+        CHECK(pad_for(1) == 0x60 && pad_for(5) == 0x90 && pad_for(no_way) == 0);
+        const Spot two_rows[] = {{100, 10}, {140, 10}, {180, 10}, {100, 22}, {140, 22}, {180, 22}};
+        CHECK(entry_at(two_rows, 220, {101, 12}) == 0 && entry_at(two_rows, 220, {150, 33}) == 4 && entry_at(two_rows, 220, {219, 11}) == 2 && entry_at(two_rows, 220, {221, 11}) == -1 && entry_at(two_rows, 220, {150, 34}) == -1 && entry_at(two_rows, 220, {90, 12}) == -1);
+        using pointer::Box; const Box me{5, 10, 2, 2}; const std::vector<Box> nobody, enemy{{9, 10, 2, 2}}, beside{{7, 10, 2, 2}}, wall{{3, 8, 6, 1}, {3, 8, 1, 6}, {8, 8, 1, 6}};
+        CHECK(step_towards(me, {5, 11}, nobody, nobody, 0).way == no_way); CHECK(step_towards(me, {12, 10}, nobody, nobody, 0).way == 0);
+        auto s = step_towards(me, {10, 11}, nobody, enemy, 0); CHECK(s.way == 0 && !s.attack); s = step_towards(me, {8, 11}, nobody, beside, 0); CHECK(s.way == 0 && s.attack);
+        s = step_towards(me, {5, 2}, wall, nobody, 0); CHECK(s.way != no_way && s.way != 6);                        // down and around
+        s = step_towards({0, 0, 2, 2}, {0, 0}, nobody, nobody, 0); CHECK(s.way == no_way); CHECK(step_towards({0, 11, 2, 2}, {0, 3}, nobody, nobody, 11).way == no_way);      // not above the line
+        Box walker{0, 0, 2, 2}; int steps = 0; for (; steps < 60; ++steps) { const auto n = step_towards(walker, {15, 16}, wall, enemy, 0); if (n.way == no_way) break; walker.x += offsets[n.way].x; walker.y += offsets[n.way].y; for (const auto& w : wall) CHECK(!walker.meets(w)); }
+        CHECK(walker.holds(15, 16) && steps < 30);
     }
     {   // The randomizer: the same seed gives the same game, nothing that matters to the story moves.
         GameTables t; for (int i = 1; i < item_count; ++i) { t.items[std::size_t(i)].price = std::uint16_t(i % 7 ? 50 * i : 0); t.items[std::size_t(i)].kind = i < 60 ? item_kind::weapon : 16; }
