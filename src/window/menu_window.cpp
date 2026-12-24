@@ -34,7 +34,7 @@ MenuWindow::Layout MenuWindow::lay_out(int width, int height, const Page& page) 
     Layout l; l.unit = std::max(1.0f, std::min(float(height) / 266, float(width) / 330)); l.dot = std::max(1, int(l.unit));
     const auto px = [&](float units) { return int(std::lround(units * l.unit)); };
     const int wide = std::min(width - px(8), px(470)), left = (width - wide) / 2, top = px(5), bottom = height - px(5), gap = px(3);
-    const bool panels = wide > px(360); const int side = panels ? px(92) : 0;
+    const bool panels = wide > px(338); const int side = panels ? px(92) : 0;
     if (panels) { l.logo = {left, top, side, px(66)}; l.party = {left, top + px(66) + gap, side, bottom - top - px(66) - gap}; }
     const int x = left + (panels ? side + gap : 0), w = wide - (panels ? side + gap : 0), rows = (int(page.tabs.size()) + columns - 1) / columns;
     l.tabs = {x, top, w, rows ? px(8 + tab_row * float(rows)) : 0}; l.help = {x, bottom - px(43), w, px(43)};

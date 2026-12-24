@@ -49,11 +49,9 @@ Art read_art(const std::filesystem::path& data_track) {
         Colours c; for (std::size_t i = 0; i < 16; ++i) c[i] = std::uint16_t(word(colours, i * 2));
         const auto tiles = unpacked(packed, 0x8000); const int first = 0x200;
         art.title = put_together(tiles, 32, 32, c, false, [&](int x, int y) { return (word(map, std::size_t(y * 32 + x) * 2) & 0xFFF) - first; });
-        // The same marble without the lettering: the lower part, which has none, laid out again and again, every other time turned round.
+        // The same marble without the lettering: the lower part, which has none, and above it its reflections.
         constexpr int clean = 196, high = 60; art.marble = art.title;
-        for (int y = 0; y < clean; ++y) for (int x = 0; x < 256; ++x) { const int part = (255 - y) / high;
-            const int from_y = part % 2 ? clean + (255 - y) % high : 255 - (255 - y) % high, from_x = part & 2 ? 255 - x : (x + part * 64) % 256;
-            std::copy_n(&art.title.rgba[std::size_t((from_y * 256 + from_x) * 4)], 4, &art.marble.rgba[std::size_t((y * 256 + x) * 4)]); }
+        for (int y = 0; y < clean; ++y) { const int below = 255 - y, from = below / high % 2 ? clean + below % high : 255 - below % high; std::copy_n(&art.title.rgba[std::size_t(from * 256 * 4)], 256 * 4, &art.marble.rgba[std::size_t(y * 256 * 4)]); }
     }
     if (const auto packed_map = bytes(in, logo_map, 0x100), packed = bytes(in, logo_tiles, 0xA00), colours = bytes(in, logo_colours, 18); !packed_map.empty() && !packed.empty() && !colours.empty()) {
         std::size_t at = 0; Colours c; for (int half = 0; half < 2; ++half) { const auto eight = read_colours([&] { return colours[at++]; }); std::copy(eight.begin(), eight.end(), c.begin() + half * 8); }

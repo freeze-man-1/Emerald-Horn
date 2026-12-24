@@ -101,6 +101,22 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
     };
 }
 
+// Lines of `name = value`; # starts a comment. Returns what is wrong, or "".
+inline std::string read_rules_file(const std::filesystem::path& path, const std::vector<Setting>& settings) {
+    std::ifstream file(path); std::string line;
+    for (int number = 1; std::getline(file, line); ++number) {
+        line = line.substr(0, line.find('#'));
+        std::replace(line.begin(), line.end(), '=', ' ');
+        std::istringstream text(line); std::string name, extra; long value = 0;
+        if (!(text >> name)) continue;
+        const auto setting = std::find_if(settings.begin(), settings.end(), [&](const auto& s) { return name == s.name; });
+        if (setting == settings.end() || !(text >> value) || value < setting->low || value > setting->high || (text >> extra))
+            return "rules file: problem on line " + std::to_string(number);
+        *setting->value = unsigned(value);
+    }
+    return {};
+}
+
 // What the player chose in the menu, kept beside the other files.
 // Also holds choices about the window, which the desktop program looks up.
 class MenuChoices {

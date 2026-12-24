@@ -1,251 +1,371 @@
-// Emerald Dragon PC port launcher: one-time setup from the player's own files, then play.
-#include "../src/rules/disc_difference.hpp"
+// The launcher: a window in the style of the game's own menu. It does the one-time
+// setup, offers every setting the in-game menu (F1) has, and starts the game, which
+// is a program of its own. What is chosen here goes into the same file as there.
+#define SDL_MAIN_HANDLED
+#include "../src/port/language.hpp"
+#include "../src/port/settings.hpp"
+#include "../src/window/pages.hpp"
+#include "process.hpp"
+#include "setup.hpp"
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
 #include <algorithm>
-#include <array>
-#include <cstdint>
-#include <cstdio>
-#include <filesystem>
-#include <fstream>
 #include <functional>
 #include <iostream>
-#include <string>
-#include <vector>
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#include <process.h>
-#else
-#include <sys/wait.h>
-#include <unistd.h>
-#endif
-namespace fs = std::filesystem;
-using u8 = std::uint8_t; using u32 = std::uint32_t; using u64 = std::uint64_t;
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <thread>
 
-struct Sha256 {
-    std::array<u32,8> h{0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19};
-    u8 b[64]; std::size_t n=0; u64 total=0;
-    static u32 r(u32 x,int c){return x>>c|x<<(32-c);}
-    void block(const u8* p){
-        static const u32 k[64]={0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2};
-        u32 w[64]; for(int i=0;i<16;i++)w[i]=u32(p[4*i])<<24|p[4*i+1]<<16|p[4*i+2]<<8|p[4*i+3];
-        for(int i=16;i<64;i++)w[i]=w[i-16]+(r(w[i-15],7)^r(w[i-15],18)^w[i-15]>>3)+w[i-7]+(r(w[i-2],17)^r(w[i-2],19)^w[i-2]>>10);
-        auto v=h; for(int i=0;i<64;i++){u32 a=v[7]+(r(v[4],6)^r(v[4],11)^r(v[4],25))+((v[4]&v[5])^(~v[4]&v[6]))+k[i]+w[i],c=(r(v[0],2)^r(v[0],13)^r(v[0],22))+((v[0]&v[1])^(v[0]&v[2])^(v[1]&v[2]));
-            v[7]=v[6];v[6]=v[5];v[5]=v[4];v[4]=v[3]+a;v[3]=v[2];v[2]=v[1];v[1]=v[0];v[0]=a+c;}
-        for(int i=0;i<8;i++)h[i]+=v[i];
+extern "C" const unsigned char ed_font_begin[];
+
+namespace {
+
+namespace fs = std::filesystem; namespace window = ed::window;
+using window::Line;
+
+#ifdef PUBLIC_EDITION
+constexpr const char* title = "Emerald Horn";
+#else
+constexpr const char* title = "Emerald Dragon";
+#endif
+
+std::string utf8(const fs::path& p) { const auto s = p.u8string(); return {s.begin(), s.end()}; }
+fs::path from_utf8(const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); }
+
+// Everything the player can choose, as the files and the menu have it.
+class Choices {
+public:
+    explicit Choices(const fs::path& root) : folder_(root / "mods"), root_(root) { read(); }
+    void read() {
+        tuning_ = {}; extra_ = {}; settings = ed::all_settings(tuning_, extra_); std::vector<ed::Look> looks;
+        const auto add = [&](const fs::path& in) { ed::read_rules_file(in / "battle-rules.txt", settings); std::ifstream file(in / "colours.txt"); ed::read_looks(file, looks); };      // the game says what is wrong with a file
+        add(folder_); mods.load(folder_); for (const auto& mod : mods.mods) if (mod.on) add(mods.folder(mod.name));
+        for (auto& s : settings) if (std::string_view(s.name) == "colours") for (const auto& l : looks) s.choices.push_back({l.name, ed::look_number(l.name)});
+        kept.load(folder_ / ed::MenuChoices::file_name);
+        for (const auto& s : settings) if (const auto found = kept.values.find(s.name); found != kept.values.end()) *s.value = unsigned(std::clamp(found->second, s.low, s.high));
+        shader_ = 0; std::ifstream options(root_ / "options.txt"); std::string word;
+        while (options >> word) { if (word[0] == '#') { std::getline(options, word); continue; } if (word == "--display-shader" && options >> word) for (std::size_t i = 0; i < std::size(shader_names); ++i) if (word == shader_names[i]) shader_ = long(i); }
     }
-    void add(const u8* p,std::size_t c){total+=c;while(c){if(!n&&c>=64){block(p);p+=64;c-=64;}else{b[n++]=*p++;c--;if(n==64){block(b);n=0;}}}}
-    std::string hex(){u64 bits=total*8;u8 x=0x80;add(&x,1);x=0;while(n!=56)add(&x,1);u8 l[8];for(int i=0;i<8;i++)l[i]=u8(bits>>(56-8*i));add(l,8);
-        std::string s;char t[9];for(u32 v:h){std::snprintf(t,9,"%08x",v);s+=t;}return s;}
+    long get(const std::string& name, long otherwise = 0) const { const auto found = kept.values.find(name); return found == kept.values.end() ? otherwise : found->second; }
+    long shader() const { return std::clamp(get("shader", shader_), 0L, long(window::shader_choices.size()) - 1); }
+    void set(const std::string& name, long value) { for (const auto& s : settings) if (name == s.name) *s.value = unsigned(value); kept.set(name, value); }
+    std::vector<ed::Setting> settings; ed::ModFolders mods; ed::MenuChoices kept;
+private:
+    static constexpr const char* shader_names[] = {"off", "sharp", "crt", "smooth", "lcd", "mono", "crt-mask", "fine-lines", "television", "handheld", "arcade", "soft"};
+    ed::Tuning tuning_; ed::ExtraSettings extra_; fs::path folder_, root_; long shader_ = 0;
 };
-static const char* BIOS_SHA="cadac2725711b3c442bcf237b02f5a5210c96f17625c35fa58f009e0ed39e4db";
-static const char* JP_SHA="c5e918e328918359488be6998d0f5fc6624373fe59fe85a101a3331214ad8b84";
-static const char* EN_SHA="7f4df25631a43a5cef68d30bdb0169897f0941f5cea2489c4a7282bfb9d6170a";
-static const char* PATCH_SHA="7ecb1f398a0f7115748ed2e4660b6094b32a65ce96070f457a7deda11e4e13c7";   // "Emerald Dragon EN [v1.0-iso-rev1].xdelta"
-static const char* CUE=R"CUE(FILE "ed_en_01.bin" BINARY
-  TRACK 01 AUDIO
-    INDEX 01 00:00:00
-FILE "ed_en_02.iso" BINARY
-  TRACK 02 MODE1/2048
-    PREGAP 00:03:06
-    INDEX 01 00:00:00
-FILE "ed_en_audio.bin" BINARY
-  TRACK 03 AUDIO
-    INDEX 00 00:00:00
-    INDEX 01 00:02:00
-  TRACK 04 AUDIO
-    INDEX 01 04:26:51
-  TRACK 05 AUDIO
-    INDEX 01 05:50:30
-  TRACK 06 AUDIO
-    INDEX 01 08:37:54
-  TRACK 07 AUDIO
-    INDEX 01 12:22:48
-  TRACK 08 AUDIO
-    INDEX 01 14:57:29
-  TRACK 09 AUDIO
-    INDEX 01 16:52:42
-  TRACK 10 AUDIO
-    INDEX 01 18:57:04
-  TRACK 11 AUDIO
-    INDEX 01 21:02:24
-  TRACK 12 AUDIO
-    INDEX 01 23:02:44
-  TRACK 13 AUDIO
-    INDEX 01 25:23:71
-  TRACK 14 AUDIO
-    INDEX 01 27:28:59
-  TRACK 15 AUDIO
-    INDEX 01 29:37:69
-  TRACK 16 AUDIO
-    INDEX 01 30:54:65
-  TRACK 17 AUDIO
-    INDEX 01 31:51:52
-  TRACK 18 AUDIO
-    INDEX 01 34:22:46
-  TRACK 19 AUDIO
-    INDEX 01 36:43:73
-  TRACK 20 AUDIO
-    INDEX 01 38:14:74
-  TRACK 21 AUDIO
-    INDEX 01 39:16:41
-  TRACK 22 AUDIO
-    INDEX 01 40:32:70
-  TRACK 23 AUDIO
-    INDEX 01 41:49:29
-  TRACK 24 AUDIO
-    INDEX 01 43:17:57
-  TRACK 25 AUDIO
-    INDEX 01 46:25:63
-  TRACK 26 AUDIO
-    INDEX 01 46:56:69
-  TRACK 27 AUDIO
-    INDEX 01 49:34:51
-  TRACK 28 AUDIO
-    INDEX 01 50:49:68
-  TRACK 29 AUDIO
-    INDEX 01 53:28:00
-  TRACK 30 AUDIO
-    INDEX 01 55:04:63
-  TRACK 31 AUDIO
-    INDEX 01 56:46:42
-)CUE";
-constexpr u64 SECT=2352, DATA0=3365, DATA1=3596, AUDIO=52900, SECTORS=329297;
 
-[[noreturn]] void fail(const std::string& m){throw std::runtime_error(m);}
-std::string file_sha(const fs::path& p){std::ifstream f(p,std::ios::binary);std::vector<char> b(1<<20);Sha256 s;while(f.read(b.data(),b.size())||f.gcount())s.add((u8*)b.data(),f.gcount());return s.hex();}
+// The buttons of the game. The numbers are SDL's; see DesktopHost::bind_control.
+struct Buttons {
+    static constexpr const char* names[] = {"I (talk, confirm)", "II (menu, cancel)", "Select", "Run", "Up", "Right", "Down", "Left"};
+    static constexpr int keys[] = {SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RETURN, SDL_SCANCODE_UP, SDL_SCANCODE_RIGHT, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT},
+        pad[] = {SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_BACK, SDL_GAMEPAD_BUTTON_START};
+    static std::string kept_as(bool on_pad, int button) { return std::string("control_") + (on_pad ? "pad_" : "key_") + std::to_string(button); }
+    static int now(const Choices& c, bool on_pad, int button) { return int(c.get(kept_as(on_pad, button), on_pad ? pad[button] : keys[button])); }
+    static std::string name(bool on_pad, int control) {
+        if (!on_pad) { const char* n = SDL_GetScancodeName(SDL_Scancode(control)); return n && *n ? n : "key " + std::to_string(control); }
+        static constexpr const char* all[] = {"A / Cross", "B / Circle", "X / Square", "Y / Triangle", "Back", "Guide", "Start", "Left stick", "Right stick", "LB", "RB", "Up", "Down", "Left", "Right"};
+        return control >= 0 && control < 15 ? all[control] : "button " + std::to_string(control);
+    }
+    static bool reserved(int key) {                                  // for quick saves, the menu and so on
+        for (const int k : {SDL_SCANCODE_F1, SDL_SCANCODE_F5, SDL_SCANCODE_F8, SDL_SCANCODE_F9, SDL_SCANCODE_F11, SDL_SCANCODE_F12, SDL_SCANCODE_TAB, SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_SPACE, SDL_SCANCODE_ESCAPE}) if (k == key) return true;
+        return false;
+    }
+    // One that is in use already swaps places.
+    static void bind(Choices& c, bool on_pad, int button, int control) {
+        const int count = on_pad ? 4 : 8; int all[8]{}; for (int i = 0; i < count; ++i) all[i] = now(c, on_pad, i);
+        for (int i = 0; i < count; ++i) if (i != button && all[i] == control) all[i] = all[button];
+        all[button] = control; for (int i = 0; i < count; ++i) c.set(kept_as(on_pad, i), all[i]);
+    }
+};
 
-int run(const fs::path& exe,const std::vector<fs::path>& args,const fs::path& log={}){
-#ifdef _WIN32
-    std::wstring line=L"\""+exe.native()+L"\"";
-    for(auto& a:args)line+=L" \""+a.native()+L"\"";   // paths never end in a backslash here
-    STARTUPINFOW si{};si.cb=sizeof si;HANDLE h=INVALID_HANDLE_VALUE;
-    if(!log.empty()){SECURITY_ATTRIBUTES sa{sizeof sa,nullptr,TRUE};h=CreateFileW(log.c_str(),GENERIC_WRITE,FILE_SHARE_READ,&sa,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
-        if(h!=INVALID_HANDLE_VALUE){si.dwFlags=STARTF_USESTDHANDLES;si.hStdOutput=si.hStdError=h;si.hStdInput=GetStdHandle(STD_INPUT_HANDLE);}}
-    PROCESS_INFORMATION pi{};
-    if(!CreateProcessW(exe.c_str(),line.data(),nullptr,nullptr,TRUE,0,nullptr,nullptr,&si,&pi))fail("cannot start "+exe.filename().string());
-    WaitForSingleObject(pi.hProcess,INFINITE);DWORD c=1;GetExitCodeProcess(pi.hProcess,&c);CloseHandle(pi.hProcess);CloseHandle(pi.hThread);if(h!=INVALID_HANDLE_VALUE)CloseHandle(h);return int(c);
-#else
-    std::vector<std::string> s{exe.string()};for(auto& a:args)s.push_back(a.string());std::vector<char*> v;for(auto& x:s)v.push_back(x.data());v.push_back(nullptr);
-    pid_t p=fork();if(!p){if(!log.empty()){if(!freopen(log.c_str(),"w",stdout))_exit(126);dup2(1,2);}execv(v[0],v.data());_exit(127);}int st=0;waitpid(p,&st,0);return WIFEXITED(st)?WEXITSTATUS(st):1;
-#endif
-}
-void each_file(const fs::path& root,const std::function<void(const fs::path&,u64)>& f){
-    std::error_code e;for(fs::recursive_directory_iterator i(root,fs::directory_options::skip_permission_denied,e),end;i!=end;i.increment(e)){
-        if(e)break;if(i->is_directory(e)&&(i->path().filename()=="data"||i.depth()>3)){i.disable_recursion_pending();continue;}
-        if(i->is_regular_file(e))f(i->path(),i->file_size(e));}
-}
-void copy_range(std::ifstream& in,u64 from,u64 to,const fs::path& out){
-    in.clear();in.seekg(std::streamoff(from));std::ofstream o(out,std::ios::binary|std::ios::trunc);std::vector<char> b(1<<20);
-    for(u64 n=to-from;n;){auto c=std::min<u64>(n,b.size());if(!in.read(b.data(),std::streamsize(c)))fail("your disc image could not be read to the end");o.write(b.data(),std::streamsize(c));n-=c;}
-    o.flush();if(!o)fail("could not write "+out.filename().string()+" (is the drive full? setup needs about 1 GB free)");
-}
-// The game data out of the whole disc image: 2048 bytes of each of its sectors.
-void take_data(std::ifstream& in,const fs::path& out){
-    in.clear();in.seekg(std::streamoff(DATA1*SECT));std::ofstream o(out,std::ios::binary|std::ios::trunc);std::vector<char> s(SECT);
-    for(u64 i=DATA1;i<AUDIO;i++){if(!in.read(s.data(),SECT))fail("disc image ended early");o.write(s.data()+16,2048);}
-    o.flush();if(!o)fail("could not write game data (is the drive full? setup needs about 1 GB free)");
-}
-// What the Japanese original has that the English data has not, for the language choice.
-void keep_japanese(const fs::path& english,const fs::path& japanese,const fs::path& out){
-    std::ifstream e(english,std::ios::binary),j(japanese,std::ios::binary);const auto d=ed::DiscDifference::between(e,j);
-    if(!d)return;                                        // the game still works, in English only
-    auto fresh=out;fresh+=".new";{std::ofstream o(fresh,std::ios::binary|std::ios::trunc);d->write(o);if(!o.flush())return;}
-    std::error_code x;fs::rename(fresh,out,x);
-}
-// Installed before there was a choice: if the disc image is in the folder again, take the Japanese data now.
-void add_japanese(const fs::path& root,const fs::path& data){
-    fs::path bin;each_file(root,[&](const fs::path& p,u64 n){if(n==SECTORS*SECT&&bin.empty())bin=p;});
-    if(bin.empty())return;
-    std::cout<<"Taking the Japanese game data from "<<bin.filename().string()<<"...\n"<<std::flush;
-    std::ifstream in(bin,std::ios::binary);const auto jp=data/"japanese.tmp";take_data(in,jp);
-    if(file_sha(jp)==JP_SHA)keep_japanese(data/"ed_en_02.iso",jp,data/"japanese.dif");
-    std::error_code e;fs::remove(jp,e);
-    std::cout<<(fs::exists(data/"japanese.dif")?"Done. The language can be chosen in the menu (F1).\n\n":"This isn't Emerald Dragon Rev 1, so there is no Japanese.\n\n");
-}
-void setup(const fs::path& root,const fs::path& data){
-    std::cout<<"First-time setup. This is done once and takes a minute.\n\n";
-    fs::create_directories(data);
-    fs::path bin,patch,tool;std::vector<char> bios;
-    each_file(root,[&](const fs::path& p,u64 n){
-        if(n==262144&&bios.empty()){std::ifstream f(p,std::ios::binary);std::vector<char> b(n);f.read(b.data(),std::streamsize(n));
-            for(int pass=0;pass<2;pass++){Sha256 s;s.add((u8*)b.data(),n);if(s.hex()==BIOS_SHA){bios=b;std::cout<<"  System Card: "<<p.filename().string()<<"\n";return;}
-                for(auto& c:b){u8 x=u8(c),y=0;for(int i=0;i<8;i++)y|=u8((x>>i&1)<<(7-i));c=char(y);}}}
-        if(n==SECTORS*SECT&&bin.empty())bin=p;
-        if(p.extension()==".xdelta"&&patch.empty()&&file_sha(p)==PATCH_SHA)patch=p;
-#ifdef _WIN32
-        if(tool.empty()&&p.filename()=="xdelta3.exe")tool=p;
-#else
-        if(tool.empty()&&p.filename()=="xdelta3")tool=p;
-#endif
-    });
-    if(bios.empty())std::cout<<"  System Card: none here, and none needed\n";
-    if(bin.empty())fail("Disc image not found. Copy \"Emerald Dragon (Japan)(Rev 1).bin\" (the whole file, not the two halves) into this folder.");
-    if(patch.empty()||tool.empty())fail("The English patch was not found. Open the translation's zip and copy its auto_patch folder into this folder.");
-    std::cout<<"  Disc image:  "<<bin.filename().string()<<"\n  Reading game data...\n"<<std::flush;
-    std::ifstream in(bin,std::ios::binary);
-    const auto jp=data/"japanese.tmp",en=data/"english.tmp";
-    take_data(in,jp);
-    if(file_sha(jp)!=JP_SHA)fail("This disc image's game data is not Emerald Dragon Rev 1, which this port needs.");
-    std::cout<<"  Applying the English translation...\n"<<std::flush;
-    std::error_code e;fs::remove(en,e);
-    if(run(tool,{"-d","-f","-s",jp,patch,en},data/"patch-log.txt")||!fs::exists(en)||file_sha(en)!=EN_SHA)fail("The English patch did not apply. Details are in data\\patch-log.txt.");
-    std::cout<<"  Copying the soundtrack...\n"<<std::flush;
-    copy_range(in,0,DATA0*SECT,data/"ed_en_01.bin");copy_range(in,AUDIO*SECT,SECTORS*SECT,data/"ed_en_audio.bin");
-    keep_japanese(en,jp,data/"japanese.dif");
-    fs::rename(en,data/"ed_en_02.iso");fs::remove(jp,e);
-    if(!bios.empty()){std::ofstream(data/"syscard.pce",std::ios::binary).write(bios.data(),std::streamsize(bios.size()));}
-    if(!fs::exists(data/"save.bram")){std::array<char,2048> b{'H','U','B','M',0,char(0x88),0x10,char(0x80)};std::ofstream(data/"save.bram",std::ios::binary).write(b.data(),2048);}
-    {std::ofstream(data/"ed_en.cue",std::ios::binary)<<CUE;}   // written last: marks setup as complete
-    std::cout<<"\nSetup finished. The disc image in this folder is no longer needed.\n\n";
-}
-int main(int argc,char** argv){
-    fs::path root;
-    try{
-#ifdef _WIN32
-        std::wstring w(32768,0);w.resize(GetModuleFileNameW(nullptr,w.data(),DWORD(w.size())));root=fs::path(w).parent_path();
-        const auto game=root/"EmeraldDragonGame.exe";
-#else
-        root=fs::canonical(argv[0]).parent_path();const auto game=root/"EmeraldDragonGame";
-#endif
-        const auto data=root/"data";
-        std::cout<<"EMERALD DRAGON - PC port (static recompilation)\n\n";
-        if(!fs::exists(data/"ed_en.cue"))setup(root,data);
-        else if(!fs::exists(data/"japanese.dif"))add_japanese(root,data);
-        for(auto d:{"quicksave","marks"})fs::create_directories(data/d);
-        fs::create_directories(root/"screenshots");
-#ifndef PUBLIC_EDITION
-        fs::create_directories(root/"playlogs");
-        unsigned n=1;char name[32];do std::snprintf(name,sizeof name,"play-%04u.jsonl",n++);while(fs::exists(root/"playlogs"/name));
-#endif
-        std::vector<fs::path> a{"--system-card-reset","super",fs::exists(data/"syscard.pce")?data/"syscard.pce":fs::path("free"),"9000000000000000","9000000000000000000","hybrid",
-            "--disc",data/"ed_en.cue","--bram",data/"save.bram","--bram-live",data/"save.bram","--joypad","2","--joypad-region","usa",
-            "--video-output","continuous","--audio-output","on","--cd-unknown-status","gear-good",
-            "--input-profile",root/"input.json","--quick-state-dir",data/"quicksave","--screenshot-dir",root/"screenshots",
-            "--marks-dir",data/"marks","--language-data",data/"japanese.dif"};
-#ifndef PUBLIC_EDITION
-        a.push_back("--residual-log");a.push_back(root/"playlogs"/name);
-#endif
-        if(fs::exists(root/"mods"/"battle-rules.txt")){a.push_back("--battle-rules-file");a.push_back(root/"mods"/"battle-rules.txt");}
-        std::ifstream opt(root/"options.txt");std::string t;
-        while(opt>>t){if(t[0]=='#'){std::getline(opt,t);continue;}a.push_back(t);}
-        for(int i=1;i<argc;i++)a.push_back(argv[i]);
-        std::cout<<"Starting. Arrows move, Z = I (talk/confirm), X = II (menu/cancel), Enter = Run, Shift = Select.\n"
-                   "F5/F9 quick save/load, Backspace go back in time, Tab fast-forward, F1 settings, F8 mark a problem, F11 fullscreen, Esc quit.\n"<<std::flush;
-        constexpr int start_again=77;                    // the language was changed; see src/port/language.hpp
-        int c;do c=run(game,a,data/"last-run.txt");while(c==start_again);
-        // Some graphics drivers can't do the sharp shader. The plain picture always works.
-        if(c){
-            std::ifstream log(data/"last-run.txt");const std::string why((std::istreambuf_iterator<char>(log)),{});
-            if(why.find("shader")!=std::string::npos){
-                if(const auto shader=std::find(a.begin(),a.end(),fs::path("--display-shader"));shader!=a.end())a.erase(shader,shader+2);
-                a.push_back("--menu-shader");a.push_back("off");c=run(game,a,data/"last-run.txt");}
+class Launcher {
+public:
+    Launcher(fs::path root, std::vector<fs::path> more) : root_(std::move(root)), data_(root_ / "data"), more_(std::move(more)), choices_(root_), letters_(ed_font_begin), menu_(letters_) {
+        if (!setup::done(data_)) files_ = setup::look_for_files(root_);
+    }
+    ~Launcher() { if (work_.joinable()) work_.join(); if (texture_) SDL_DestroyTexture(texture_); if (renderer_) SDL_DestroyRenderer(renderer_); if (window_) SDL_DestroyWindow(window_); for (auto* p : pads_) SDL_CloseGamepad(p); SDL_Quit(); }
+
+    int run() {
+        const bool ready = setup::done(data_), at_once = ready && choices_.get("launcher_skip") && !shift_held();
+        if (at_once && fs::exists(data_ / "japanese.dif")) { start_game(); if (!shown_) return result_; }
+        open(); find_what_is_missing(); refresh();
+        while (!quit_) {
+            SDL_Event e; bool any = SDL_WaitEventTimeout(&e, working_ ? 30 : 250); while (any) { event(e); any = SDL_PollEvent(&e); }
+            if (working_) look_at_work();
+            if (dirty_ || working_) draw();
         }
-        if(c)fail("The game stopped with an error (code "+std::to_string(c)+"). Details are in data\\last-run.txt.");
-        return 0;
-    }catch(const std::exception& e){std::cout<<"\nPROBLEM: "<<e.what()<<"\n";
+        return result_;
+    }
+
+private:
+    struct Entry { Line line; std::string help; std::function<void(int)> change; };         // -1: left, 1: right, 0: Enter
+    enum class Screen { menu, setup, working, problem };
+
+    fs::path root_, data_; std::vector<fs::path> more_; Choices choices_; window::Letters letters_; window::MenuWindow menu_; std::optional<window::SavedParty> saved_;
+    SDL_Window* window_ = nullptr; SDL_Renderer* renderer_ = nullptr; SDL_Texture* texture_ = nullptr; std::vector<SDL_Gamepad*> pads_;
+    Screen screen_ = Screen::menu; int tab_ = window::play, selected_ = 0; std::vector<Entry> entries_; std::string problem_;
+    bool quit_ = false, dirty_ = true, shown_ = false, pad_used_ = false; int result_ = 0; std::optional<std::pair<bool, int>> waiting_;      // for a key or button: on the pad?, which
+    setup::Files files_; std::thread work_; bool working_ = false; std::mutex lock_; std::string doing_, went_wrong_, picked_; double part_ = 0; bool finished_ = false; int stick_ = 0;
+
+    static bool shift_held() {
 #ifdef _WIN32
-        std::cout<<"\nPress Enter to close.";std::cin.get();
+        return GetAsyncKeyState(VK_SHIFT) & 0x8000;
+#else
+        return false;
 #endif
-        return 1;}
+    }
+
+    // --- the window
+
+    void open() {
+        if (shown_) return;
+        SDL_SetAppMetadata(title, nullptr, nullptr);
+        if (!SDL_Init(SDL_INIT_VIDEO)) throw std::runtime_error(std::string("No window could be opened: ") + SDL_GetError());
+        SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+        int w = 1200, h = 750; SDL_Rect room{}; if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &room)) { const double fit = std::min({1.0 * room.w * 0.92 / w, 1.0 * room.h * 0.88 / h, std::max(1.0, room.h * 0.72 / h)}); w = int(w * fit); h = int(h * fit); }
+        window_ = SDL_CreateWindow(title, w, h, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY); if (!window_) throw std::runtime_error(std::string("No window could be opened: ") + SDL_GetError());
+        SDL_SetWindowMinimumSize(window_, 640, 480); renderer_ = SDL_CreateRenderer(window_, nullptr); if (!renderer_) throw std::runtime_error(std::string("Nothing could be drawn: ") + SDL_GetError());
+        SDL_SetRenderVSync(renderer_, 1); shown_ = true;
+    }
+    void look_at_data() { menu_.art = window::read_art(data_ / "ed_en_02.iso"); saved_ = window::newest_save(data_ / "ed_en_02.iso", data_ / "save.bram"); }
+    void find_what_is_missing() {
+        if (!setup::done(data_)) { screen_ = Screen::setup; if (!files_.image.empty() && !files_.patch.empty() && !files_.tool.empty()) selected_ = 2; return; }
+        look_at_data(); std::error_code none; if (fs::exists(data_ / "japanese.dif", none)) return;
+        fs::path image; setup::each_file(root_, [&](const fs::path& p, setup::u64 size) { if (size == setup::image_size && image.empty()) image = p; });
+        if (!image.empty()) begin([this, image](const setup::Report& report) { setup::add_japanese(image, data_, report); });
+    }
+
+    // --- what takes time runs beside the window
+
+    void begin(std::function<void(const setup::Report&)> what) {
+        if (work_.joinable()) work_.join();
+        doing_.clear(); went_wrong_.clear(); part_ = 0; finished_ = false; working_ = true; screen_ = Screen::working; refresh();
+        work_ = std::thread([this, what] {
+            std::string wrong;
+            try { what([this](const std::string& doing, double part) { const std::lock_guard hold(lock_); doing_ = doing; part_ = part; }); } catch (const std::exception& e) { wrong = e.what(); }
+            const std::lock_guard hold(lock_); went_wrong_ = wrong; finished_ = true;
+        });
+    }
+    void look_at_work() {
+        std::string wrong; { const std::lock_guard hold(lock_); if (!finished_) return; wrong = went_wrong_; }
+        work_.join(); working_ = false; look_at_data(); selected_ = 0;
+        if (!wrong.empty()) show_problem(wrong); else { screen_ = setup::done(data_) ? Screen::menu : Screen::setup; tab_ = window::play; refresh(); }
+    }
+    void show_problem(std::string what) { problem_ = std::move(what); screen_ = Screen::problem; selected_ = 0; refresh(); }
+
+    // --- the game
+
+    std::vector<fs::path> arguments() const {
+        const bool card = fs::exists(data_ / "syscard.pce");
+        std::vector<fs::path> a{"--system-card-reset", "super", card ? data_ / "syscard.pce" : fs::path("free"), "9000000000000000", "9000000000000000000", "hybrid",
+            "--disc", data_ / "ed_en.cue", "--bram", data_ / "save.bram", "--bram-live", data_ / "save.bram", "--joypad", "2", "--joypad-region", "usa",
+            "--video-output", "continuous", "--audio-output", "on", "--cd-unknown-status", "gear-good",
+            "--input-profile", root_ / "input.json", "--quick-state-dir", data_ / "quicksave", "--screenshot-dir", root_ / "screenshots",
+            "--marks-dir", data_ / "marks", "--language-data", data_ / "japanese.dif", "--from-launcher", "on"};
+#ifndef PUBLIC_EDITION
+        unsigned n = 1; char name[32]; do std::snprintf(name, sizeof name, "play-%04u.jsonl", n++); while (fs::exists(root_ / "playlogs" / name));
+        a.push_back("--residual-log"); a.push_back(root_ / "playlogs" / name);
+#endif
+        if (fs::exists(root_ / "mods" / "battle-rules.txt")) { a.push_back("--battle-rules-file"); a.push_back(root_ / "mods" / "battle-rules.txt"); }
+        std::ifstream options(root_ / "options.txt"); std::string word;
+        while (options >> word) { if (word[0] == '#') { std::getline(options, word); continue; } a.push_back(word); }
+        a.insert(a.end(), more_.begin(), more_.end()); return a;
+    }
+    int play(const std::vector<fs::path>& with) {
+#ifdef _WIN32
+        const auto game = root_ / "EmeraldDragonGame.exe";
+#else
+        const auto game = root_ / "EmeraldDragonGame";
+#endif
+        process::Running running(game, with, data_ / "last-run.txt");
+        for (;;) { if (const auto code = running.ended(shown_ ? 50 : 1000)) return *code; if (shown_) { SDL_Event e; while (SDL_PollEvent(&e)) {} } }
+    }
+    void start_game() {
+        for (const auto& folder : {data_ / "quicksave", data_ / "marks", root_ / "screenshots"}) fs::create_directories(folder);
+#ifndef PUBLIC_EDITION
+        fs::create_directories(root_ / "playlogs");
+#endif
+        for (auto* p : pads_) SDL_CloseGamepad(p); pads_.clear(); if (shown_) SDL_HideWindow(window_);
+        int code = 1; std::string wrong;
+        try {
+            do code = play(arguments()); while (code == ed::language::start_again_code);
+            // Some graphics drivers can't do the shaders. The plain picture always works.
+            if (code && code != ed::language::to_launcher_code) {
+                std::ifstream log(data_ / "last-run.txt"); const std::string why((std::istreambuf_iterator<char>(log)), {});
+                if (why.find("shader") != std::string::npos) { auto a = arguments(); if (const auto shader = std::find(a.begin(), a.end(), fs::path("--display-shader")); shader != a.end()) a.erase(shader, shader + 2); a.push_back("--menu-shader"); a.push_back("off"); code = play(a); }
+            }
+        } catch (const std::exception& e) { wrong = e.what(); }
+        if (!code) { quit_ = true; return; }
+        open(); SDL_ShowWindow(window_); SDL_RaiseWindow(window_); choices_.read(); look_at_data(); open_pads(); tab_ = window::play; selected_ = 0; screen_ = Screen::menu;
+        if (code != ed::language::to_launcher_code) { result_ = code; show_problem(!wrong.empty() ? wrong : "The game stopped with an error (code " + std::to_string(code) + "). Details are in data/last-run.txt."); } else refresh();
+    }
+
+    // --- what stands on the pages
+
+    void open_folder(const fs::path& what) { std::error_code none; if (!what.has_extension()) fs::create_directories(what, none); auto path = utf8(what); std::replace(path.begin(), path.end(), '\\', '/'); SDL_OpenURL(((path.starts_with('/') ? "file://" : "file:///") + path).c_str()); }
+    void add(Line line, std::string help, std::function<void(int)> change) { entries_.push_back({std::move(line), std::move(help), std::move(change)}); }
+    void action(const char* heading, std::string label, std::string value, std::string help, std::function<void()> what) { Line l; l.heading = heading; l.label = std::move(label); l.value = std::move(value); add(std::move(l), std::move(help), [what](int by) { if (!by) what(); }); }
+    // A setting with these choices; `set` gets the number of the new one.
+    void setting(const window::Standing& where, std::string label, const std::vector<std::string>& names, int at, std::string help, std::function<void(int)> set) {
+        const int last = int(names.size()) - 1;
+        add(window::setting_line(where, std::move(label), names, at), std::move(help), [=](int by) { const int to = by ? std::clamp(at + by, 0, last) : at == last ? 0 : at + 1; if (to != at) set(to); });
+    }
+    void refresh() {
+        entries_.clear(); dirty_ = true;
+        if (screen_ == Screen::setup) setup_lines();
+        else if (screen_ == Screen::problem) action("", "Back", "", problem_, [this] { screen_ = setup::done(data_) ? Screen::menu : Screen::setup; refresh(); });
+        else if (screen_ == Screen::menu) { if (tab_ == window::play) play_lines(); else if (tab_ == window::controls) control_lines(); else setting_lines(); }
+        selected_ = std::clamp(selected_, 0, std::max(0, int(entries_.size()) - 1));
+    }
+    void setup_lines() {
+        const bool english = !files_.patch.empty() && !files_.tool.empty();
+        action("First, once", "Disc image", files_.image.empty() ? "Choose..." : utf8(files_.image.filename()), files_.image.empty() ? "Your Emerald Dragon (Japan) (Rev 1), the whole .bin file. You can also drop it on this window." : "Enter: choose another one", [this] { choose_image(); });
+#ifdef PUBLIC_EDITION
+        const char* where = "Copy the folder auto_patch from the translation's zip (version 1.0 by Stargood Translations) into this game's folder. Enter: open that folder";
+#else
+        const char* where = "The folder patch is missing from this game's folder. Enter: open that folder";
+#endif
+        action("First, once", "English translation", english ? "Found" : "Missing", english ? "By Stargood Translations. It is put in during setup" : where, [this] { open_folder(root_); });
+        Line begin_line; begin_line.heading = "Then"; begin_line.label = "Set up the game"; begin_line.off = files_.image.empty() || !english;
+        add(begin_line, "Takes a minute and about 1 GB. Your disc image isn't changed, and isn't needed afterwards.", [this, english](int by) { if (!by && !files_.image.empty() && english) begin([this](const setup::Report& report) { setup::run(files_, data_, report); }); });
+        action("Then", "Quit", "", "", [this] { quit_ = true; });
+    }
+    void play_lines() {
+        std::string newest; if (saved_ && saved_->files) { char time[16]; std::snprintf(time, sizeof time, "  %d:%02d", saved_->minutes / 60, saved_->minutes % 60); newest = saved_->place + time; }
+        action("", "Play", newest, newest.empty() ? "Starts the game" : "Starts the game. At the right is your newest save", [this] { start_game(); });
+        const bool both = fs::exists(data_ / "japanese.dif"); const window::Standing start{window::play, 0, "Start"};
+        if (both) setting(start, "Language", {"English", "Japanese"}, int(std::clamp(choices_.get("language"), 0L, 1L)), "Your saves work in both", [this](int to) { choices_.set("language", to); refresh(); });
+        else action("Start", "Language", "English", "For Japanese, copy your disc image (.bin) into this game's folder and open this window again", [this] { open_folder(root_); });
+        const long resume = choices_.get("resume"); setting(start, "Resume where you quit", {"Off", "On"}, resume != 0, "Goes on at the very moment you left the game", [this](int to) { choices_.set("resume", to); refresh(); });
+        setting(start, "Skip this window", {"Off", "On"}, choices_.get("launcher_skip") != 0, "Starts the game at once. Hold Shift while it starts, or choose Back to the launcher in the game's menu (F1), to see this again", [this](int to) { choices_.set("launcher_skip", to); refresh(); });
+        action("Folders", "Screenshots", "", "Opens the folder with your pictures", [this] { open_folder(root_ / "screenshots"); });
+        action("Folders", "Mods", "", "Opens the folder with the mods. README.txt in it says how to make one", [this] { open_folder(root_ / "mods"); });
+        action("Folders", "Save editor", "", "Opens a page in your browser that changes save files", [this] { open_folder(root_ / "save-editor.html"); });
+        action("Folders", "Read me", "", "Keys, features and how things work", [this] { open_folder(root_ / "README.txt"); });
+        action(" ", "Quit", "", "", [this] { quit_ = true; });
+    }
+    void control_lines() {
+        for (const bool pad : {false, true}) for (int b = 0; b < (pad ? 4 : 8); ++b) {
+            const bool now = waiting_ && *waiting_ == std::pair(pad, b);
+            action(pad ? "Gamepad" : "Keyboard", Buttons::names[b], now ? "press it now" : Buttons::name(pad, Buttons::now(choices_, pad, b)), now ? "Esc: keep the old one" : pad ? "Enter: choose another button. The stick and the cross always walk" : "Enter: choose another key", [this, pad, b] { waiting_ = std::pair(pad, b); refresh(); });
+        }
+        action("Both", "Back to the original keys", "", "Z, X, Shift and Enter; A, B, Back and Start", [this] { for (auto i = choices_.kept.values.begin(); i != choices_.kept.values.end();) i = i->first.starts_with("control_") ? choices_.kept.values.erase(i) : std::next(i); choices_.set("controls_changed", 0); refresh(); });
+    }
+    void setting_lines() {
+        struct Placed { window::Standing where; std::function<void()> put; }; std::vector<Placed> all;
+        const auto place = [&](std::string id, const char* section, std::function<void(const window::Standing&)> put) { const auto where = window::standing(id, section); if (where.tab == tab_) all.push_back({where, [=] { put(where); }}); };
+        const auto keep = [this](const char* name) { return [this, name](int to) { choices_.set(name, to); refresh(); }; };
+        place("host.port_view", "Video", [=, this](const auto& w) { setting(w, "Widescreen", window::widescreen_choices, int(std::clamp(choices_.get("widescreen"), 0L, 4L)), "Off shows the original picture. Battles, menus and films keep their own width", keep("widescreen")); });
+        place("host.fullscreen", "Video", [=, this](const auto& w) { setting(w, "Fullscreen", {"Off", "On"}, choices_.get("fullscreen") != 0, "F11 changes it in the game", keep("fullscreen")); });
+        place("host.shader", "Video", [=, this](const auto& w) { setting(w, "Shader", window::shader_choices, int(choices_.shader()), "How the dots are drawn on your screen", keep("shader")); });
+        for (const auto& s : choices_.settings) if (!s.choices.empty()) place(std::string("rule.") + s.name, s.section, [this, &s](const auto& w) {
+            // A value from the files that isn't offered gets a place of its own.
+            std::vector<std::string> names; std::vector<unsigned> values; for (const auto& [n, v] : s.choices) { names.push_back(n); values.push_back(v); }
+            auto at = std::find(values.begin(), values.end(), *s.value) - values.begin();
+            if (at == std::ptrdiff_t(values.size())) { at = std::upper_bound(values.begin(), values.end(), *s.value) - values.begin(); values.insert(values.begin() + at, *s.value); names.insert(names.begin() + at, std::to_string(*s.value)); }
+            setting(w, s.label, names, int(at), s.help, [this, name = std::string(s.name), values](int to) { choices_.set(name, values[std::size_t(to)]); refresh(); }); });
+        for (const auto& mod : choices_.mods.mods) place("mod." + mod.name, "Mods", [this, mod](const auto& w) { setting(w, mod.name, {"Off", "On"}, mod.on, "A folder in mods", [this, name = mod.name](int to) { choices_.mods.set(name, to != 0); choices_.read(); refresh(); }); });
+        std::stable_sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.where.order < b.where.order; });
+        for (const auto& p : all) p.put();
+        if (tab_ == window::mods) action("", "Open the folder", "", "Every folder in there is a mod. README.txt says how to make one", [this] { open_folder(root_ / "mods"); });
+    }
+
+    // --- choosing the disc image
+
+    static void SDLCALL chosen(void* self, const char* const* files, int) { if (!files || !*files) return; auto* l = static_cast<Launcher*>(self); const std::lock_guard hold(l->lock_); l->picked_ = *files; }
+    void choose_image() { static constexpr SDL_DialogFileFilter kinds[] = {{"Disc image", "bin;img"}, {"All files", "*"}}; SDL_ShowOpenFileDialog(&chosen, this, window_, kinds, 2, utf8(root_).c_str(), false); }
+    void take(const fs::path& file) {
+        std::error_code none; const auto size = fs::file_size(file, none);
+        if (screen_ != Screen::setup && !(screen_ == Screen::problem && !setup::done(data_))) return;
+        if (none || size != setup::image_size) { show_problem("\"" + utf8(file.filename()) + "\" isn't the whole disc image. It needs to be the .bin file of Emerald Dragon (Japan) (Rev 1), about 740 MB."); return; }
+        files_.image = file; screen_ = Screen::setup; selected_ = 2; refresh();
+    }
+
+    // --- keys, buttons and the mouse
+
+    void open_pads() { int count = 0; if (auto* ids = SDL_GetGamepads(&count)) { for (int i = 0; i < count; ++i) if (std::none_of(pads_.begin(), pads_.end(), [&](auto* p) { return SDL_GetGamepadID(p) == ids[i]; })) if (auto* p = SDL_OpenGamepad(ids[i])) pads_.push_back(p); SDL_free(ids); } }
+    void show_tab(int tab) { if (screen_ != Screen::menu || tab == tab_) return; tab_ = tab; selected_ = 0; refresh(); }
+    void move(int by) { if (entries_.empty()) return; const int n = int(entries_.size()); selected_ = (selected_ + by + n) % n; dirty_ = true; }
+    void change(int by) { if (selected_ < int(entries_.size())) { const auto what = entries_[std::size_t(selected_)].change; what(by); } dirty_ = true; }
+    void back() { if (screen_ == Screen::problem) change(0); else if (screen_ == Screen::menu && tab_ != window::play) show_tab(window::play); else if (!working_) quit_ = true; }
+    void next(int by) { constexpr int tabs = window::mods + 1; show_tab((tab_ + by + tabs) % tabs); }
+    void bind(bool pad, int control) {
+        const auto [on_pad, button] = *waiting_; if (!pad && control == SDL_SCANCODE_ESCAPE) { waiting_.reset(); refresh(); return; }
+        if (pad != on_pad || (!pad && Buttons::reserved(control))) return;
+        waiting_.reset(); Buttons::bind(choices_, pad, button, control); refresh();
+    }
+    void event(const SDL_Event& e) {
+        switch (e.type) {
+        case SDL_EVENT_QUIT: if (!working_) quit_ = true; break;
+        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: case SDL_EVENT_WINDOW_EXPOSED: dirty_ = true; break;
+        case SDL_EVENT_WINDOW_FOCUS_GAINED: if (screen_ == Screen::setup) { const auto image = files_.image; files_ = setup::look_for_files(root_); if (!image.empty()) files_.image = image; refresh(); } break;
+        case SDL_EVENT_DROP_FILE: if (e.drop.data) take(from_utf8(e.drop.data)); break;
+        case SDL_EVENT_GAMEPAD_ADDED: case SDL_EVENT_GAMEPAD_REMOVED: std::erase_if(pads_, [](auto* p) { if (SDL_GamepadConnected(p)) return false; SDL_CloseGamepad(p); return true; }); open_pads(); break;
+        case SDL_EVENT_KEY_DOWN:
+            pad_used_ = false; if (waiting_) { if (!e.key.repeat) bind(false, e.key.scancode); break; }
+            switch (e.key.scancode) {
+            case SDL_SCANCODE_UP: move(-1); break; case SDL_SCANCODE_DOWN: move(1); break; case SDL_SCANCODE_LEFT: change(-1); break; case SDL_SCANCODE_RIGHT: change(1); break;
+            case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: case SDL_SCANCODE_SPACE: case SDL_SCANCODE_Z: if (!e.key.repeat) change(0); break;
+            case SDL_SCANCODE_ESCAPE: case SDL_SCANCODE_BACKSPACE: case SDL_SCANCODE_X: if (!e.key.repeat) back(); break;
+            case SDL_SCANCODE_Q: case SDL_SCANCODE_PAGEUP: next(-1); break; case SDL_SCANCODE_E: case SDL_SCANCODE_PAGEDOWN: case SDL_SCANCODE_TAB: next(1); break;
+            default: break;
+            } break;
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+            pad_used_ = true; if (waiting_) { bind(true, e.gbutton.button); break; }
+            switch (e.gbutton.button) {
+            case SDL_GAMEPAD_BUTTON_DPAD_UP: move(-1); break; case SDL_GAMEPAD_BUTTON_DPAD_DOWN: move(1); break; case SDL_GAMEPAD_BUTTON_DPAD_LEFT: change(-1); break; case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: change(1); break;
+            case SDL_GAMEPAD_BUTTON_SOUTH: change(0); break; case SDL_GAMEPAD_BUTTON_EAST: back(); break;
+            case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: next(-1); break; case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: next(1); break;
+            case SDL_GAMEPAD_BUTTON_START: if (screen_ == Screen::menu) start_game(); break;
+            default: break;
+            } break;
+        case SDL_EVENT_GAMEPAD_AXIS_MOTION: if (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTY && !waiting_) { const int now = e.gaxis.value < -18000 ? -1 : e.gaxis.value > 18000 ? 1 : std::abs(int(e.gaxis.value)) < 9000 ? 0 : stick_; if (now != stick_) { stick_ = now; if (now) { pad_used_ = true; move(now); } } } break;
+        case SDL_EVENT_MOUSE_WHEEL: if (!waiting_) move(e.wheel.y > 0 ? -1 : 1); break;
+        case SDL_EVENT_MOUSE_MOTION: case SDL_EVENT_MOUSE_BUTTON_DOWN: {
+            if (waiting_) break;
+            const bool click = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN; if (click && e.button.button == SDL_BUTTON_RIGHT) { back(); break; } if (click && e.button.button != SDL_BUTTON_LEFT) break;
+            const float dense = SDL_GetWindowPixelDensity(window_); const auto spot = menu_.at(int((click ? e.button.x : e.motion.x) * dense), int((click ? e.button.y : e.motion.y) * dense));
+            if (click && spot.tab >= 0) show_tab(spot.tab); else if (spot.line >= 0 && spot.line < int(entries_.size())) { if (selected_ != spot.line) { selected_ = spot.line; dirty_ = true; } if (click) change(spot.step); } break; }
+        default: break;
+        }
+        std::string picked; { const std::lock_guard hold(lock_); picked.swap(picked_); } if (!picked.empty()) take(from_utf8(picked));
+    }
+
+    // --- the picture
+
+    void draw() {
+        if (!shown_ || quit_) return;
+        int w = 0, h = 0; SDL_GetRenderOutputSize(renderer_, &w, &h); if (w < 64 || h < 64) return;
+        window::Page page; page.pattern = &menu_.art.marble; page.selected = selected_; for (const auto& e : entries_) page.lines.push_back(e.line);
+        if (screen_ == Screen::menu) { page.tabs = window::tab_names; page.tab = tab_; }
+        else if (screen_ == Screen::setup) page.title = "Welcome"; else if (screen_ == Screen::problem) page.title = "Something is in the way";
+        else { const std::lock_guard hold(lock_); page.title = "One moment"; page.progress = float(part_); page.help = doing_; }
+        if (selected_ < int(entries_.size())) page.help = entries_[std::size_t(selected_)].help;
+        if (screen_ != Screen::working) page.keys = pad_used_ ? "D-pad: choose and change    A: change    " + std::string(screen_ == Screen::menu ? "LB / RB: page    Start: play" : "B: back") : "Arrows: choose and change    " + std::string(screen_ == Screen::menu ? "Q / E: page    Esc: back" : "Enter: choose    Esc: back");
+        if (saved_) { for (const auto& m : saved_->members) page.party.push_back({m.name, m.level ? "L" + std::to_string(m.level) : "", "HP " + std::to_string(m.hp) + (m.max_hp ? "/" + std::to_string(m.max_hp) : "")}); page.party_note = saved_->place; }
+        else if (screen_ == Screen::menu) page.party_note = "No saved game yet";
+        window::Canvas canvas(w, h); menu_.draw(canvas, page);
+        float tw = 0, th = 0; if (texture_) SDL_GetTextureSize(texture_, &tw, &th);
+        if (!texture_ || int(tw) != w || int(th) != h) { if (texture_) SDL_DestroyTexture(texture_); texture_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, w, h); }
+        SDL_UpdateTexture(texture_, nullptr, canvas.rgb.data(), w * 3); SDL_RenderTexture(renderer_, texture_, nullptr, nullptr); SDL_RenderPresent(renderer_); dirty_ = false;
+    }
+};
+
+} // namespace
+
+int main(int argc, char** argv) {
+    SDL_SetMainReady();
+    try {
+#ifdef _WIN32
+        std::wstring name(32768, 0); name.resize(GetModuleFileNameW(nullptr, name.data(), DWORD(name.size()))); const auto root = fs::path(name).parent_path();
+#else
+        const auto root = fs::canonical(argv[0]).parent_path();
+#endif
+        std::vector<fs::path> more; for (int i = 1; i < argc; ++i) more.emplace_back(argv[i]);
+        return Launcher(root, std::move(more)).run();
+    } catch (const std::exception& e) {
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, e.what(), nullptr); std::cerr << e.what() << '\n'; return 1;
+    }
 }

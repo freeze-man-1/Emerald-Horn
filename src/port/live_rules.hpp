@@ -113,7 +113,7 @@ public:
         return found;
     }
     std::string load_folder(const std::filesystem::path& folder, const std::filesystem::path& rules) {
-        for (const auto& problem : {load_rules(rules), load_data(folder / "game-data.txt"), load_text(folder / "text.txt"), load_looks(folder / "colours.txt"), music.add(folder)}) if (!problem.empty()) return problem;
+        for (const auto& problem : {read_rules_file(rules, settings), load_data(folder / "game-data.txt"), load_text(folder / "text.txt"), load_looks(folder / "colours.txt"), music.add(folder)}) if (!problem.empty()) return problem;
         return {};
     }
     std::string load_looks(const std::filesystem::path& path) { std::ifstream file(path); return read_looks(file, looks); }
@@ -121,22 +121,6 @@ public:
     void choose(const std::string& name, long value) {
         for (const auto& setting : settings) if (name == setting.name) *setting.value = unsigned(value);
         choices.set(name, value);
-    }
-
-    // Lines of `name = value`; # starts a comment.
-    std::string load_rules(const std::filesystem::path& path) {
-        std::ifstream file(path); std::string line;
-        for (int number = 1; std::getline(file, line); ++number) {
-            line = line.substr(0, line.find('#'));
-            std::replace(line.begin(), line.end(), '=', ' ');
-            std::istringstream text(line); std::string name, extra; long value = 0;
-            if (!(text >> name)) continue;
-            const auto setting = std::find_if(settings.begin(), settings.end(), [&](const auto& s) { return name == s.name; });
-            if (setting == settings.end() || !(text >> value) || value < setting->low || value > setting->high || (text >> extra))
-                return "rules file: problem on line " + std::to_string(number);
-            *setting->value = unsigned(value);
-        }
-        return {};
     }
 
     // Lines like `Killer Snake => Garden Snake`. The file is optional.
