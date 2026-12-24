@@ -3,6 +3,7 @@
 #pragma once
 #include "../rules/describe.hpp"
 #include "party_memory.hpp"
+#include "renderer.hpp"
 #include "story_memory.hpp"
 #include <span>
 #include <string>
@@ -36,6 +37,16 @@ inline std::vector<std::string> lines(std::span<const std::uint8_t> ram, const T
             if (std::find(out.begin(), out.end(), line) == out.end()) out.push_back(line);
         }
     return out;
+}
+
+inline Explanation explanation(std::span<const std::uint8_t> ram, const Tuning& tuning) {
+    Explanation e; e.lines = lines(ram, tuning); if (e.lines.empty()) return e;
+    for (std::size_t c = 0; c < e.letters.size(); ++c) {
+        auto& l = e.letters[c]; l.width = std::min<int>(ram[memory::in_code(0x69, std::uint32_t(0x7483 + ' ' + c))], 8);
+        for (std::size_t y = 0; y < 10; ++y) l.rows[y] = ram[memory::in_code(0x6C, std::uint32_t(0x699C + c * 10 + y))];
+    }
+    e.letters['+' - ' '] = {{0, 0, 0, 0x40, 0x40, 0xE0, 0x40, 0x40, 0, 0}, 4};      // the game has none
+    return e;
 }
 
 } // namespace ed::explain

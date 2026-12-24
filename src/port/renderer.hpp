@@ -13,7 +13,13 @@
 
 namespace ed {
 void draw_collision_boxes(const pce::DesktopFrameInput& input, pce::VideoFrame& frame);
-void draw_explanation(pce::VideoFrame& frame, unsigned guest_width, const std::vector<std::string>& lines);      // at the bottom
+// Lines at the bottom of the picture, in the game's own narrow letters.
+struct Explanation {
+    struct Letter { std::array<std::uint8_t, 10> rows{}; int width = 0; };
+    std::vector<std::string> lines; std::array<Letter, 95> letters{};
+    Letter letter(char c) const { return letters[std::size_t(c < ' ' || c > '~' ? 0 : c - ' ')]; }
+};
+void draw_explanation(pce::VideoFrame& frame, unsigned guest_width, const Explanation& text);
 void fill_sides(pce::VideoFrame& frame, unsigned guest_width);
 void draw_enemy_hp(const pce::DesktopFrameInput& input, pce::VideoFrame& frame, unsigned how);       // 1 bars, 2 numbers, 3 both
 

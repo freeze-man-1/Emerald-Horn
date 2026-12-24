@@ -256,22 +256,18 @@ void ed::draw_area_map(const pce::Bus& bus, const std::array<std::uint16_t, 512>
     }
 }
 
-void ed::draw_explanation(pce::VideoFrame& frame, unsigned guest_width, const std::vector<std::string>& lines) {
-    static constexpr std::uint8_t letters[] = {
-#include "small_letters.inc"
-    };
-    if (lines.empty() || frame.height < 200 || frame.width < guest_width) return;
-    const int width = int(frame.width), left = (width - int(guest_width)) / 2, high = int(lines.size()) * 8 + 1, top = int(frame.height) - high;
+void ed::draw_explanation(pce::VideoFrame& frame, unsigned guest_width, const Explanation& text) {
+    if (text.lines.empty() || frame.height < 200 || frame.width < guest_width) return;
+    constexpr int line_height = 9;
+    const int width = int(frame.width), left = (width - int(guest_width)) / 2, high = int(text.lines.size()) * line_height + 3, top = int(frame.height) - high;
     const auto dot = [&](int x, int y, Colour c) { if (x < 0 || x >= int(guest_width) || y < 0 || y >= int(frame.height)) return; auto* to = &frame.rgb[std::size_t(y * width + left + x) * 3]; to[0] = c.r; to[1] = c.g; to[2] = c.b; };
-    for (int y = 0; y < high; ++y) for (int x = 0; x < int(guest_width); ++x) dot(x, top + y, y ? Colour{0, 0, 40} : Colour{146, 146, 182});
-    for (std::size_t n = 0; n < lines.size(); ++n) {
-        int x = 3; bool name = lines[n].find("):") != std::string::npos;     // a spell's name comes first
-        for (const char c : lines[n]) {
-            const auto* rows = &letters[std::size_t((c < ' ' || c > '~' ? '?' : c) - ' ') * 8]; int all = 0; for (int y = 0; y < 8; ++y) all |= rows[y];
-            if (!all) { x += 3; continue; }
-            int first = 0, last = 7; while (!(all & 0x80 >> first)) ++first; while (!(all & 0x80 >> last)) --last;
-            for (int y = 0; y < 8; ++y) for (int bit = first; bit <= last; ++bit) if (rows[y] & 0x80 >> bit) dot(x + bit - first, top + 1 + int(n) * 8 + y, name ? Colour{255, 219, 73} : Colour{255, 255, 255});
-            x += last - first + 2; if (c == ':') name = false;
+    for (int y = 0; y < high; ++y) for (int x = 0; x < int(guest_width); ++x) dot(x, top + y, y ? Colour{0, 0, 73} : Colour{182, 182, 219});
+    for (std::size_t n = 0; n < text.lines.size(); ++n) {
+        int x = 4; bool name = text.lines[n].find("):") != std::string::npos;       // a spell's name comes first
+        for (const char c : text.lines[n]) {
+            const auto letter = text.letter(c);
+            for (int y = 0; y < 10; ++y) for (int bit = 0; bit < letter.width; ++bit) if (letter.rows[std::size_t(y)] & 0x80 >> bit) dot(x + bit, top + 2 + int(n) * line_height + y, name ? Colour{255, 219, 73} : Colour{255, 255, 255});
+            x += letter.width; if (c == ':') name = false;
         }
     }
 }

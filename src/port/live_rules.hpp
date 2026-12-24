@@ -63,7 +63,7 @@ public:
         return !code_matches(field, view(bus));
     }
     FieldGuide guide;
-    std::vector<std::string> explanation(const pce::Bus& bus) const { return explain::lines(view(bus), tuning); }      // of what a menu's cursor is on
+    Explanation explanation(const pce::Bus& bus) const { return explain::explanation(view(bus), tuning); }      // of what a menu's cursor is on
     void look_around(const pce::Bus& bus) { if (const auto now = bus.vdc.video.sequence(); now != looked_) { looked_ = now; if (!film(bus)) guide.watch(view(bus), bus.vce.palette); } }
     const ExtraSettings& extra() const { return extra_; }
     OwnMusic music;
