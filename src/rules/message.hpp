@@ -46,6 +46,7 @@ public:
     virtual ~MessageWorld() = default;
     virtual std::uint8_t text(std::uint16_t at) const = 0;
     virtual std::array<std::uint8_t, 4> group(std::uint8_t code) const = 0;     // zeros at the end if it is shorter
+    virtual std::string own_group(std::uint8_t code) const = 0;  // for texts with letters of their own; empty if it is a letter
     virtual std::uint16_t spelled_place() const = 0;             // where `Telling::spelled` is, as an address in the text
     // Things put into a message are first written down somewhere.
     virtual std::uint16_t write_down(const std::string&) = 0;

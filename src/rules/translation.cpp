@@ -271,7 +271,35 @@ std::optional<std::string> Pack::bytes_of(std::string_view text, std::string& wr
     return own ? own_letters + out : out;
 }
 
+// The game keeps the line that is being told in 255 bytes. Its own long lines fit because
+// common letter groups are one byte. The same is done here for those that need it, with the
+// codes that no letter uses: the most frequent neighbours become one, again and again.
+void Pack::shorten(std::vector<std::pair<std::uint64_t, int>>& long_ones) {
+    std::vector<std::vector<int>> all;                               // letters as numbers; others get 256 added and never join
+    for (const auto& [key, line] : long_ones) {
+        std::vector<int> t; const auto& s = entries_[key].bytes; const bool own = s.starts_with(own_letters);
+        for (std::size_t i = own ? 2 : 0; i < s.size(); ++i) { const auto c = std::uint8_t(s[i]); if (c >= 0x20) { t.push_back(c); continue; } t.push_back(256 + c); for (int k = bytes_after(c); k > 0 && i + 1 < s.size(); --k) t.push_back(256 + std::uint8_t(s[++i])); }
+        all.push_back(std::move(t));
+    }
+    const auto length = [&](int c) { return c < 0x80 || c - 0x80 < int(letters.size()) ? std::size_t(1) : groups[std::size_t(c - 0x80) - letters.size()].size(); };
+    const auto spelled = [&](int c) { return length(c) == 1 && (c < 0x80 || c - 0x80 < int(letters.size())) ? std::string(1, char(c)) : groups[std::size_t(c - 0x80) - letters.size()]; };
+    while (letters.size() + groups.size() < 128) {
+        std::unordered_map<int, int> count; int best = 0, most = 2;
+        for (const auto& t : all) for (std::size_t i = 0; i + 1 < t.size(); ++i) if (t[i] < 256 && t[i + 1] < 256 && length(t[i]) + length(t[i + 1]) < 20) { const int pair = t[i] << 8 | t[i + 1], n = ++count[pair]; if (n > most || (n == most && pair < best)) { most = n; best = pair; } }
+        if (!best) break;
+        const int code = 0x80 + int(letters.size() + groups.size()); groups.push_back(spelled(best >> 8) + spelled(best & 255));
+        for (auto& t : all) { std::size_t to = 0; for (std::size_t i = 0; i < t.size(); ++i) if (i + 1 < t.size() && t[i] == best >> 8 && t[i + 1] == (best & 255)) { t[to++] = code; ++i; } else t[to++] = t[i]; t.resize(to); }
+    }
+    for (std::size_t n = 0; n < all.size(); ++n) {
+        std::string s = own_letters; for (const int c : all[n]) s += char(c & 255);
+        auto& entry = entries_[long_ones[n].first];
+        if (s.size() <= 250) { entry.bytes = std::move(s); continue; }
+        problems.push_back({long_ones[n].second, "too long: about " + std::to_string(s.size() - 250) + " letters have to go"}); entries_.erase(long_ones[n].first); --translated;
+    }
+}
+
 void Pack::read(std::string_view file) {
+    std::vector<std::pair<std::uint64_t, int>> long_ones;
     for (const auto& e : read_po(file, problems)) {
         if (e.id.empty()) continue;
         ++texts; if (e.text.empty() || e.unsure) continue;
@@ -281,11 +309,13 @@ void Pack::read(std::string_view file) {
         if (e.context != "port") {                                   // our own words are never told by the game, and can have any letter
             std::string wrong; auto bytes = bytes_of(e.text, wrong);
             if (!bytes) { problems.push_back({e.line, wrong}); continue; }
-            if (bytes->size() > 250) { problems.push_back({e.line, "too long by " + std::to_string(bytes->size() - 250) + ": a text can have 250 letters and codes"}); continue; }
+            if (bytes->size() > 250 && !entries_.contains(key)) long_ones.push_back({key, e.line});
             entry.bytes = std::move(*bytes);
         }
         if (entries_.emplace(key, std::move(entry)).second) ++translated; else --texts;
     }
+    if (!long_ones.empty()) shorten(long_ones);
+    std::sort(problems.begin(), problems.end(), [](const Problem& a, const Problem& b) { return a.line < b.line; });
 }
 
 const std::string* Pack::find(std::string_view text) const {

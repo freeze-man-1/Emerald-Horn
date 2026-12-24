@@ -46,6 +46,7 @@ public:
         std::array<std::uint8_t, 4> out; for (int i = 0; i < 4; ++i) out[i] = d.get(memory::in_code(0x71, 0x6E74) + (code - 0x80u) * 4 + i);
         return out;
     }
+    std::string own_group(std::uint8_t code) const override { const auto* pack = translation::now; const auto n = std::size_t(code - 0x80); return pack && n >= pack->letters.size() && n - pack->letters.size() < pack->groups.size() ? pack->groups[n - pack->letters.size()] : std::string(); }
     std::uint16_t spelled_place() const override { return 0x5E8C; }
     std::uint16_t write_down(const std::string& s) override {
         for (std::size_t i = 0; i <= s.size(); ++i) d.put(place::written + std::uint32_t(i), i < s.size() ? std::uint8_t(s[i]) : 0);

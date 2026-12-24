@@ -36,7 +36,13 @@ void Storyteller::go_back_out() {
 // Bytes from 0x80 stand for up to four letters, some of which can be such groups too.
 std::uint8_t Storyteller::spell(std::uint8_t c) {
     if (!c && t.in_group()) { t.group = 0; t.from = t.after_group; c = next(); }
-    if (c < 0x80 || t.style & Telling::own_letters) return c;
+    if (c < 0x80) return c;
+    if (t.style & Telling::own_letters) {
+        const auto letters = w.own_group(c); if (letters.empty()) return c;
+        t.group = c; t.after_group = t.from; const auto length = std::min(letters.size(), t.spelled.size() - 1);
+        std::copy_n(letters.begin(), length, t.spelled.begin()); t.spelled[length] = 0; t.from = w.spelled_place();
+        return next();
+    }
     t.group = c; t.after_group = t.from;
     std::size_t length = 0;
     const auto add = [&](const auto& self, std::uint8_t code, int depth) -> void {

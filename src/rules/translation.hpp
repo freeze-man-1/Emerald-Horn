@@ -50,6 +50,7 @@ public:
     std::string name;                                                // the file's, without .po
     std::vector<char32_t> letters;                                   // those that the game has not; at most 128
     std::vector<Problem> problems;
+    std::vector<std::string> groups;                                 // the codes after the letters: pieces of text that long ones have in common
     int texts = 0, translated = 0;                                   // in the file
 
     void read(std::string_view file);
@@ -62,6 +63,7 @@ private:
     struct Entry { std::string bytes, text; };
     std::unordered_map<std::uint64_t, Entry> entries_;
     std::unordered_map<char32_t, int> numbers_;
+    void shorten(std::vector<std::pair<std::uint64_t, int>>&);
     std::optional<std::string> bytes_of(std::string_view text, std::string& wrong);
 };
 
