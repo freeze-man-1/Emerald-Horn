@@ -2,6 +2,7 @@
 // compared with the original code; see the other tests.
 #include "../src/rules/companions.hpp"
 #include <set>
+#include "../src/rules/letters.hpp"
 #include "../src/rules/describe.hpp"
 #include "../src/rules/field_guide.hpp"
 #include "../src/port/quick_slots.hpp"
@@ -46,6 +47,25 @@ int main() {
         CHECK(!companions::make_room(p, t, {}, 0) && companions::make_room(p, t, {}, companions::bit(7)) && !p.members[3].type); rules.join(4); CHECK(p.members[3].type == t.records[3].type);
         for (auto& m : p.members) m.bag.fill(9); p.storage.fill(9); const auto full = p; CHECK(!companions::change(p, t, {}, 2, 8).empty() && p == full);
         p.storage = {}; CHECK(companions::change(p, t, {}, 2, 0).empty() && !p.members[2].type); CHECK(companions::change(p, t, {}, 4, 0).empty()); CHECK(companions::here(p) == 0b1011);
+    }
+    {   // Letters found by their dots: the large one wins over the small one inside it.
+        LetterFinder finder; std::array<std::uint16_t, 12> big{}, small{}; big[2] = 0x7FE; for (int i = 3; i < 11; ++i) big[std::size_t(i)] = 0x402; big[11] = 0x7FE; small[5] = 0xFF0; small[6] = 0x810; CHECK(!finder.knows_any());
+        finder.learn(0x88A0, big); finder.learn(0x82A0, small); std::vector<std::uint8_t> ink(100 * 40, 0); const auto put = [&](const auto& rows, int x, int y) { for (int i = 0; i < 12; ++i) for (int k = 0; k < 12; ++k) if (rows[std::size_t(i)] >> (11 - k) & 1) ink[std::size_t((y + i) * 100 + x + k)] = 3; };
+        CHECK(finder.find(ink, 100, 40).empty()); put(big, 5, 3); put(small, 17, 3); put(big, 60, 28);
+        const auto found = finder.find(ink, 100, 40); CHECK(found.size() == 3 && std::count_if(found.begin(), found.end(), [](const auto& f) { return f.code == 0x88A0; }) == 2);
+        CHECK(std::any_of(found.begin(), found.end(), [](const auto& f) { return f.code == 0x82A0 && f.x == 17 && f.y == 3 && f.height == 12; }));
+    }
+    {   // Which letter is where, for outlines: earlier states of a tile are still known, a new letter replaces the one below it.
+        TextNotes notes; Tile a{}, b{}, c{}; a[0] = 1; b[0] = 2; c[0] = 3; const auto letter = [](int code) { return LetterName{LetterName::normal, std::uint16_t(code), false}; };
+        notes.start(5, -1); notes.add(5, {letter('H'), 7, false, 0, 0, 6, 12}); notes.finish(5, a);
+        CHECK(notes.find(5, a) && notes.find(5, a)->pieces.size() == 1 && !notes.find(5, b) && !notes.find(6, a));
+        notes.add(5, {letter('i'), 7, false, 6, 0, 3, 12}); notes.finish(5, b); CHECK(notes.find(5, b)->pieces.size() == 2 && notes.find(5, a)->pieces.size() == 1);
+        notes.add(5, {letter('N'), 7, false, 0, 0, 6, 12}); notes.finish(5, c); CHECK(notes.find(5, c)->pieces.size() == 2 && notes.find(5, c)->pieces[1].letter.code == 'N');
+        notes.start(6, 5); notes.add(6, {letter('x'), 1, true, 0, 12, 5, 12}); notes.finish(6, a); CHECK(notes.find(6, a)->mixed && notes.find(6, a)->pieces.size() == 3);
+        notes.check(5, a); CHECK(!notes.find(5, c));
+        CHECK(unicode_of(letter('A')) == U'A' && unicode_of(letter('^')) == 0x2026 && unicode_of(letter(' ')) == 0 && unicode_of({LetterName::small, '^', false}) == U'^');
+        CHECK(unicode_of({LetterName::full, 0x82A0, false}) == 0x3042);
+        CHECK(unicode_of({LetterName::full, 0x889F, false}) == 0x4E9C && unicode_of({LetterName::full, 0x8340, false}) == 0x30A1 && unicode_of({LetterName::full, 0x8180, false}) == 0x00F7 && unicode_of({LetterName::full, 0x817F, false}) == 0);
     }
     {   // Explanations: something for every item and spell, and every line fits below the menus.
         const auto wide = [&](const std::string& line) { for (const char c : line) CHECK(c >= ' ' && c <= '~'); return int(line.size()); };      // the game's narrow letters: about 4.6 dots each, 248 in all

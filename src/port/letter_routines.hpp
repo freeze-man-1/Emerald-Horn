@@ -64,10 +64,10 @@ public:
     std::uint16_t place(int column, int row) const override { return word(on_map(column, row)); }
     void set_place(int column, int row, std::uint16_t value) override { set_word(on_map(column, row), value); }
     Tile tile(int number) const override { Tile t; for (int i = 0; i < 16; ++i) t[i] = word(number * 16 + i); return t; }
-    void set_tile(int number, const Tile& t) override { for (int i = 0; i < 16; ++i) set_word(number * 16 + i, t[i]); notes_.push_back({finish, number, 0, 0, 0}); }
-    void note_tile(int number, int from) override { if (from >= 0) text_notes.check(from, tile(from)); if (number != from) notes_.push_back({start, number, from, 0, 0}); }
-    void note_letter(int number, int x, int y) override { notes_.push_back({drawn, number, 0, x, y}); }
-    LetterName name; Ink colours;                                    // of the letter being drawn
+    void set_tile(int number, const Tile& t) override { for (int i = 0; i < 16; ++i) set_word(number * 16 + i, t[i]); notes_.push_back({finish, number, 0, {}}); }
+    void note_tile(int number, int from) override { if (from >= 0 && !drawn_.contains(from * 16)) text_notes.check(from, tile(from)); if (number != from) notes_.push_back({start, number, from, {}}); }
+    void note_letter(int number, int x, int y) override { notes_.push_back({drawn, number, 0, {name, colours.number, colours.see_through, x, y, width, height}}); }
+    LetterName name; int width = 8, height = 12; Ink colours;                                    // of the letter being drawn
     int port = 2;                                                    // the video register the original has chosen at the end
 
     bool looked() const { return looked_; }
@@ -83,13 +83,13 @@ public:
         for (const auto& [at, value] : drawn_) if (video_[at] != value) { video_[at] = value; ++bus.vdc.vram_changes; }
         for (const auto& n : notes_)
             if (n.what == start) text_notes.start(n.tile, n.from);
-            else if (n.what == drawn) text_notes.add(n.tile, {name, colours.number, colours.see_through, n.x, n.y});
-            else text_notes.finish(n.tile, tile(n.tile));
+            else if (n.what == drawn) text_notes.add(n.tile, n.piece);
+        for (const auto& n : notes_) if (n.what == finish) text_notes.finish(n.tile, tile(n.tile));      // only what they are like at the end is ever seen
         return true;
     }
 private:
     enum What { start, drawn, finish };
-    struct Event { What what; int tile, from, x, y; };
+    struct Event { What what; int tile, from; TextNotes::Piece piece; };
     std::span<std::uint8_t> ram_; std::array<std::uint16_t, 32768>& video_;
     std::map<std::uint32_t, std::uint8_t> changed_; std::map<int, std::uint16_t> drawn_; std::vector<Event> notes_;
     int map_x_ = 0, map_y_ = 0; mutable bool outside_ = false, looked_ = false;
@@ -167,7 +167,7 @@ inline bool new_line_unless_empty(Desk& desk) {
 }
 
 inline bool paint(Desk& desk, const LetterShape& shape, int x, int y, LetterName name) {
-    desk.name = name; desk.colours = ink(desk);
+    desk.name = name; desk.width = shape.width; desk.height = shape.height; desk.colours = ink(desk);
     return draw_letter(desk, desk.pool, shape, x, y, desk.colours);
 }
 

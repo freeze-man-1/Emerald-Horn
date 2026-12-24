@@ -11,6 +11,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <unordered_map>
+#include <vector>
 
 namespace ed {
 
@@ -39,6 +41,27 @@ struct SubtitleState {
     std::uint8_t &half, &whole_code, &line_ending, *halves, *filler;                // halves: the two sprite lists; filler: an empty sprite
     const std::uint8_t *font, *widths, *pairs;
 };
+
+// Which letters are in which cell, for a renderer that draws them from outlines
+// (see TextNotes for the ones in windows). Letters can reach into the next cell.
+class SubtitleNotes {
+public:
+    struct Piece { std::uint8_t code; int x, width; };               // x: of its place, from the cell's left edge
+    struct Cell { std::array<std::uint16_t, 16> body; std::vector<Piece> pieces; };
+    void letter(int code, int x, int width) { open_.push_back({std::uint8_t(code), x, width}); }
+    void sent(int address, const std::uint8_t* rows) {               // sixteen rows of two bytes; the next cell begins
+        Cell cell; for (std::size_t i = 0; i < 16; ++i) cell.body[i] = std::uint16_t(rows[i * 2] | rows[i * 2 + 1] << 8);
+        cell.pieces = open_; if (cells_.size() > 4096) cells_.clear(); cells_[address] = std::move(cell);
+        std::erase_if(open_, [](Piece& p) { p.x -= 16; return p.x + p.width + 2 <= 0; });
+    }
+    void next_line() { open_.clear(); }
+    const Cell* find(int address, std::span<const std::uint16_t> now) const {      // `now`: the first sixteen words there
+        const auto it = cells_.find(address); return it != cells_.end() && std::equal(it->second.body.begin(), it->second.body.end(), now.begin(), now.end()) ? &it->second : nullptr;
+    }
+private:
+    std::vector<Piece> open_; std::unordered_map<int, Cell> cells_;
+};
+inline SubtitleNotes subtitle_notes;
 
 enum class SubtitleWork { nothing, command, letter, cell, sprite, cell_and_sprite, line, shown };
 
@@ -139,7 +162,7 @@ private:
             for (int k = 0; k < 3; ++k) s.letter[std::size_t(i * 3 + k)] = std::uint8_t(pixels >> (16 - k * 8));
             row(s.cell, i + 1, row(s.cell, i + 1) | int(pixels >> 8));
         }
-        s.x = std::uint8_t(before + s.widths[(c - 0x20) & 0xFF]);
+        s.x = std::uint8_t(before + s.widths[(c - 0x20) & 0xFF]); subtitle_notes.letter(c, before & 15, s.widths[(c - 0x20) & 0xFF]);
         if ((s.x ^ before) & 0xF0) ++s.cell_changed;
         go_on(s.whole_code);
     }
@@ -155,7 +178,7 @@ private:
             row(s.outline, i, letters | body | s.outline_spill[i * 2 + 1] << 8); row(s.body, i, body);
             s.body_spill[i * 2 + 1] = s.outline_spill[i * 2 + 1] = std::uint8_t(right);
         }
-        host.video_at((int(s.tile) + s.cells) << 6 & 0xFFFF); host.video(s.body, 32);
+        host.video_at((int(s.tile) + s.cells) << 6 & 0xFFFF); host.video(s.body, 32); subtitle_notes.sent((int(s.tile) + s.cells) << 6 & 0xFFFF, s.body);
         for (int i = 1; i <= 10; ++i) {
             const int body = row(s.body, i);
             row(s.outline, i, row(s.outline, i) | body >> 1);
@@ -212,7 +235,7 @@ private:
     }
     int half(int number) const { return s.halves[number * 2] | s.halves[number * 2 + 1] << 8; }
     // The whole painting area, up to the marks that something has changed.
-    void clear() { std::fill(s.letter.data(), &s.sprite_done + 1, std::uint8_t(0)); }
+    void clear() { subtitle_notes.next_line(); std::fill(s.letter.data(), &s.sprite_done + 1, std::uint8_t(0)); }
 };
 
 } // namespace ed
