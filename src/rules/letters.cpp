@@ -1,5 +1,6 @@
 #include "letters.hpp"
 #include <algorithm>
+#include <bit>
 #include <iterator>
 
 namespace ed {
@@ -127,6 +128,45 @@ bool draw_letter(TextScreen& screen, TilePool& pool, const LetterShape& letter, 
         }
     }
     return true;
+}
+
+std::uint64_t LetterFinder::mixed(const std::uint16_t* rows, int step, int size) {
+    std::uint64_t h = std::uint64_t(size); for (int i = 0; i < size; ++i) h = (h ^ rows[i * step]) * 0x9E3779B97F4A7C15u, h ^= h >> 29;
+    return h;
+}
+
+void LetterFinder::learn(std::uint16_t code, std::span<const std::uint16_t> rows) {
+    const int size = int(rows.size()); if (size != 12 && size != 16) return;
+    Shape s{code, size, 0, {}}; for (int i = 0; i < size; ++i) { s.rows[std::size_t(i)] = rows[std::size_t(i)]; s.dots += std::popcount(rows[std::size_t(i)]); }
+    if (s.dots < 3) return;                                          // a full stop is all over the place
+    const auto h = mixed(rows.data(), 1, size); shapes_[h] = s; likely_[h >> 48] = true; sizes_[size == 16] = true;
+}
+
+std::vector<LetterFinder::Found> LetterFinder::find(std::span<const std::uint8_t> ink, int width, int height) const {
+    struct Hit { Found found; const Shape* shape; }; std::vector<Hit> hits;
+    for (const int size : {12, 16}) {
+        if (!sizes_[size == 16] || width < size || height < size) continue;
+        // For every dot, the dots from there to the right as a number.
+        const int across = width - size + 1; std::vector<std::uint16_t> right(std::size_t(across) * std::size_t(height)); std::vector<int> below(std::size_t(across), 0);
+        for (int y = 0; y < height; ++y) { std::uint32_t bits = 0; for (int x = 0; x < width; ++x) { bits = (bits << 1 | (ink[std::size_t(y * width + x)] != 0)) & ((1u << size) - 1); if (x >= size - 1) right[std::size_t(y * across + x - size + 1)] = std::uint16_t(bits); } }
+        for (int y = height - 1; y >= 0; --y) for (int x = 0; x < across; ++x) {
+            const auto at = std::size_t(y * across + x); auto& empty = below[std::size_t(x)]; empty = right[at] ? 0 : empty + 1;      // empty rows from here on
+            if (y > height - size || empty >= size - 1) continue;
+            const auto h = mixed(&right[at], across, size); if (!likely_[h >> 48]) continue;
+            const auto it = shapes_.find(h); if (it == shapes_.end() || it->second.size != size) continue;
+            bool same = true; for (int i = 0; i < size && same; ++i) same = right[at + std::size_t(i * across)] == it->second.rows[std::size_t(i)];
+            if (same) hits.push_back({{it->second.code, x, y, size}, &it->second});
+        }
+    }
+    // Small letters can be found inside large ones: those with more dots come first.
+    std::stable_sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) { return a.shape->dots > b.shape->dots; });
+    std::vector<std::uint8_t> taken(ink.size(), 0); std::vector<Found> out;
+    for (const auto& [f, shape] : hits) {
+        const auto each = [&](auto act) { for (int i = 0; i < f.height; ++i) for (int k = 0; k < f.height; ++k) if (shape->rows[std::size_t(i)] >> (f.height - 1 - k) & 1) act(taken[std::size_t((f.y + i) * width + f.x + k)]); };
+        bool free = true; each([&](auto& t) { free = free && !t; }); if (!free) continue;
+        each([](auto& t) { t = 1; }); out.push_back(f);
+    }
+    return out;
 }
 
 } // namespace ed

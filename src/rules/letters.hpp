@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -122,6 +123,24 @@ private:
     const Note* latest(int tile) const { const auto it = notes_.find(tile); return it == notes_.end() || it->second.empty() ? nullptr : &it->second.back(); }
     void push(int tile, Note note) { auto& all = notes_[tile]; if (!all.empty() && !all.back().finished) { all.back() = std::move(note); return; } if (all.size() == kept) all.erase(all.begin()); all.push_back(std::move(note)); }
 };
+
+// Finds letters by their dots, for text that code of the original has drawn, such
+// as the Japanese version's. Whoever fetches a letter's shape tells `learn`; it can
+// then be recognised anywhere on the screen. Costs nothing before the first one.
+class LetterFinder {
+public:
+    struct Found { std::uint16_t code; int x, y, height; };          // the box is as wide as high
+    // Rows from the top, the highest of `size` bits is the leftmost dot. 12 or 16 dots.
+    void learn(std::uint16_t code, std::span<const std::uint16_t> rows);
+    bool knows_any() const { return !shapes_.empty(); }
+    // `ink`: 1 for every dot that belongs to a letter, one line after another.
+    std::vector<Found> find(std::span<const std::uint8_t> ink, int width, int height) const;
+private:
+    struct Shape { std::uint16_t code; int size, dots; std::array<std::uint16_t, 16> rows; };
+    std::unordered_map<std::uint64_t, Shape> shapes_; std::vector<bool> likely_ = std::vector<bool>(1 << 16); bool sizes_[2]{};
+    static std::uint64_t mixed(const std::uint16_t* rows, int step, int size);
+};
+inline LetterFinder letter_finder;
 
 // Whether a word still fits on the line; `x` and `width` in dots, the window in tiles.
 constexpr bool word_fits(int x, int width, int window_width, bool wide_margin) { return x + width <= 4 * (2 * window_width - 1 - wide_margin); }

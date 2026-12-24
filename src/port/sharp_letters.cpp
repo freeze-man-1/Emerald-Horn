@@ -276,6 +276,27 @@ const pce::VideoFrame& SharpLetters::of(const pce::DesktopFrameInput& input, con
             }
         }
     }
+    if (letter_finder.knows_any()) {
+        // Text without notes: every tile that is only paper and letters, as it was drawn.
+        std::vector<std::uint8_t> ink(std::size_t(wide) * std::size_t(high), 0); if (what.empty()) what.assign(std::size_t(width) * std::size_t(high), 0);
+        for (int y = 0; y < high; ++y) {
+            if (!video->line_displayed[std::size_t(y)]) continue;
+            const int by = video->line_scroll_y[std::size_t(y)] & (rows * 8 - 1), scroll = video->line_scroll_x[std::size_t(y)]; const auto vram = changed(by, scroll) ? memory : std::span<const std::uint16_t>(video->vram);
+            for (int x = 0; x < wide; ++x) {
+                const int bx = (scroll + x) & (columns * 8 - 1); const auto place = vram[std::size_t((by >> 3) * columns + (bx >> 3)) & 0x7FFF]; const auto at = std::size_t((place & 0x7FF) * 16 + (by & 7)); const int bit = 7 - (bx & 7), low = vram[at], more = vram[at + 8];
+                const int dot = (low >> bit & 1) | (low >> (bit + 8) & 1) << 1 | (more >> bit & 1) << 2 | (more >> (bit + 8) & 1) << 3; if (dot < 3 || !(dot & 1)) continue;      // paper is 1, letters are 3 to 15
+                const auto c = video->palette[std::size_t((place >> 12) * 16 + dot)]; const auto here = std::size_t(y * width + left + x); const auto* is = &plain.rgb[here * 3];
+                if (what[here]) continue;
+                ink[std::size_t(y * wide + x)] = is[0] == level(c >> 3) && is[1] == level(c >> 6) && is[2] == level(c) ? std::uint8_t(dot) : 0;
+            }
+        }
+        for (const auto& f : letter_finder.find(ink, wide, high)) {
+            const auto code = unicode_of({LetterName::full, f.code, false}); if (!code) continue;
+            TextLayer::Letter l; l.code = code; l.x = float(left + f.x); l.room = l.capital = float(f.height); l.baseline = float(f.y) + float(f.height) * 0.88f; l.full_width = true; l.shown.push_back({left + f.x - 1, f.y - 1, f.height + 2, f.height + 2});
+            for (int j = 0; j < f.height; ++j) for (int i = 0; i < f.height; ++i) if (ink[std::size_t((f.y + j) * wide + f.x + i)]) { const auto at = std::size_t((f.y + j) * width + left + f.x + i); what[at] = 1; const auto* c = &coloured.rgb[at * 3]; l.r = c[0]; l.g = c[1]; l.b = c[2]; }
+            layer.letters.push_back(std::move(l));
+        }
+    }
     // Letters of which not one dot was seen are gone, whatever the note says.
     std::erase_if(layer.letters, [](const auto& l) { return !l.edged && !l.r && !l.g && !l.b; });
     shown_ = coloured; shown_.text = nullptr;

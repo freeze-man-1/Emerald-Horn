@@ -31,6 +31,13 @@ struct Room : Ground {                                  // a room with a pillar,
 };
 
 int main() {
+    {   // Letters found by their dots: the large one wins over the small one inside it.
+        LetterFinder finder; std::array<std::uint16_t, 12> big{}, small{}; big[2] = 0x7FE; for (int i = 3; i < 11; ++i) big[std::size_t(i)] = 0x402; big[11] = 0x7FE; small[5] = 0xFF0; small[6] = 0x810; CHECK(!finder.knows_any());
+        finder.learn(0x88A0, big); finder.learn(0x82A0, small); std::vector<std::uint8_t> ink(100 * 40, 0); const auto put = [&](const auto& rows, int x, int y) { for (int i = 0; i < 12; ++i) for (int k = 0; k < 12; ++k) if (rows[std::size_t(i)] >> (11 - k) & 1) ink[std::size_t((y + i) * 100 + x + k)] = 3; };
+        CHECK(finder.find(ink, 100, 40).empty()); put(big, 5, 3); put(small, 17, 3); put(big, 60, 28);
+        const auto found = finder.find(ink, 100, 40); CHECK(found.size() == 3 && std::count_if(found.begin(), found.end(), [](const auto& f) { return f.code == 0x88A0; }) == 2);
+        CHECK(std::any_of(found.begin(), found.end(), [](const auto& f) { return f.code == 0x82A0 && f.x == 17 && f.y == 3 && f.height == 12; }));
+    }
     {   // Which letter is where, for outlines: earlier states of a tile are still known, a new letter replaces the one below it.
         TextNotes notes; Tile a{}, b{}, c{}; a[0] = 1; b[0] = 2; c[0] = 3; const auto letter = [](int code) { return LetterName{LetterName::normal, std::uint16_t(code), false}; };
         notes.start(5, -1); notes.add(5, {letter('H'), 7, false, 0, 0, 6, 12}); notes.finish(5, a);
