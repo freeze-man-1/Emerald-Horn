@@ -42,6 +42,9 @@ IN-GAME MENU (F1)
   Your choices are kept in mods\menu-choices.txt. Delete it to forget them.
   Smooth picture (2x to 4x) draws slanted lines instead of staircases. Off is
   the original look.
+  Show enemy HP puts a bar, the number, or both under every enemy.
+  Battle speed (2x to 4x) speeds up everyone's moves. The music, your own
+  turn and the text stay as they are.
   Widescreen shows more of the map to the left and right while walking about.
   Battles, menus and cutscenes keep the original picture.
 
