@@ -129,16 +129,18 @@ private:
 // then be recognised anywhere on the screen. Costs nothing before the first one.
 class LetterFinder {
 public:
-    struct Found { std::uint16_t code; int x, y, height; };          // the box is as wide as high
+    // The box is as wide as high, but for a letter set tightly only the part with dots: `cut` is what is missing at its left.
+    struct Found { std::uint16_t code; int x, y, height, width = 0, cut = 0; };
     // Rows from the top, the highest of `size` bits is the leftmost dot. 12 or 16 dots.
     void learn(std::uint16_t code, std::span<const std::uint16_t> rows);
     bool knows_any() const { return !shapes_.empty(); }
     // `ink`: 1 for every dot that belongs to a letter, one line after another.
     std::vector<Found> find(std::span<const std::uint8_t> ink, int width, int height) const;
 private:
-    struct Shape { std::uint16_t code; int size, dots; std::array<std::uint16_t, 16> rows; };
+    struct Shape { std::uint16_t code; int size, dots; std::array<std::uint16_t, 16> rows; int width = 0, cut = 0; };      // `width` below `size`: without its empty sides
+    bool widths_[17]{};
     std::unordered_map<std::uint64_t, Shape> shapes_; std::vector<bool> likely_ = std::vector<bool>(1 << 16); bool sizes_[2]{};
-    static std::uint64_t mixed(const std::uint16_t* rows, int step, int size);
+    static std::uint64_t mixed(const std::uint16_t* rows, int step, int size, int width);
 };
 inline LetterFinder letter_finder;
 

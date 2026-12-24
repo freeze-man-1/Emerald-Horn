@@ -58,6 +58,8 @@ int main() {
         CHECK(finder.find(ink, 100, 40).empty()); put(big, 5, 3); put(small, 17, 3); put(big, 60, 28);
         const auto found = finder.find(ink, 100, 40); CHECK(found.size() == 3 && std::count_if(found.begin(), found.end(), [](const auto& f) { return f.code == 0x88A0; }) == 2);
         CHECK(std::any_of(found.begin(), found.end(), [](const auto& f) { return f.code == 0x82A0 && f.x == 17 && f.y == 3 && f.height == 12; }));
+        std::fill(ink.begin(), ink.end(), 0); for (int k = 0; k < 3; ++k) put(small, 5 + 9 * k, 3);      // set tightly: the boxes overlap, the dots don't touch
+        const auto tight = finder.find(ink, 100, 40); CHECK(tight.size() == 3); for (const auto& f : tight) CHECK(f.code == 0x82A0 && (f.x - f.cut - 5) % 9 == 0);
     }
     {   // Which letter is where, for outlines: earlier states of a tile are still known, a new letter replaces the one below it.
         TextNotes notes; Tile a{}, b{}, c{}; a[0] = 1; b[0] = 2; c[0] = 3; const auto letter = [](int code) { return LetterName{LetterName::normal, std::uint16_t(code), false}; };

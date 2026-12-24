@@ -312,10 +312,11 @@ const pce::VideoFrame& SharpLetters::of(const pce::DesktopFrameInput& input, con
                 ink[std::size_t(y * wide + x)] = is[0] == level(c >> 3) && is[1] == level(c >> 6) && is[2] == level(c) ? std::uint8_t(dot) : 0;
             }
         }
-        for (const auto& f : letter_finder.find(ink, wide, high)) {
+        if (ink != ink_ || wide != ink_width_) { found_ = letter_finder.find(ink, wide, high); ink_ = ink; ink_width_ = wide; }      // most pictures show the same words as the last
+        for (const auto& f : found_) {
             const auto code = unicode_of({LetterName::full, f.code, false}); if (!code) continue;
-            TextLayer::Letter l; l.code = code; l.x = float(left + f.x); l.room = l.capital = float(f.height); l.baseline = float(f.y) + float(f.height) * 0.88f; l.full_width = true; l.shown.push_back({left + f.x - 1, f.y - 1, f.height + 2, f.height + 2});
-            for (int j = 0; j < f.height; ++j) for (int i = 0; i < f.height; ++i) if (ink[std::size_t((f.y + j) * wide + f.x + i)]) { const auto at = std::size_t((f.y + j) * width + left + f.x + i); what[at] = 1; const auto* c = &coloured.rgb[at * 3]; l.r = c[0]; l.g = c[1]; l.b = c[2]; }
+            TextLayer::Letter l; l.code = code; l.x = float(left + f.x - f.cut); l.room = l.capital = float(f.height); l.baseline = float(f.y) + float(f.height) * 0.88f; l.full_width = true; l.shown.push_back({left + f.x - 1, f.y - 1, f.width + 2, f.height + 2});
+            for (int j = 0; j < f.height; ++j) for (int i = 0; i < f.width; ++i) if (ink[std::size_t((f.y + j) * wide + f.x + i)]) { const auto at = std::size_t((f.y + j) * width + left + f.x + i); what[at] = 1; const auto* c = &coloured.rgb[at * 3]; l.r = c[0]; l.g = c[1]; l.b = c[2]; }
             layer.letters.push_back(std::move(l));
         }
     }

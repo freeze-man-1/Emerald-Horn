@@ -1,4 +1,5 @@
 #include "system_card.hpp"
+#include "../rules/letters.hpp"
 #include "music_routines.hpp"
 #include "pce/sector.hpp"
 #include <algorithm>
@@ -116,6 +117,7 @@ void letter(Guest& g) {
         const int line = in < 0 || in > 11 ? 0 : (known ? rows[std::size_t(in)] : frame) << (high == 12 ? 4 : 2);
         g.put(at + row * 2, line >> 8); g.put(at + row * 2 + 1, line);
     }
+    if (known && high == 12) { std::array<std::uint16_t, 12> dots{}; std::copy(rows.begin(), rows.end(), dots.begin()); letter_finder.learn(std::uint16_t(code), dots); }      // for the outlines
     g.spend(1500); g.result(0); g.go_back();
 }
 

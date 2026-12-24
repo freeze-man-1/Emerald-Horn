@@ -130,8 +130,8 @@ bool draw_letter(TextScreen& screen, TilePool& pool, const LetterShape& letter, 
     return true;
 }
 
-std::uint64_t LetterFinder::mixed(const std::uint16_t* rows, int step, int size) {
-    std::uint64_t h = std::uint64_t(size); for (int i = 0; i < size; ++i) h = (h ^ rows[i * step]) * 0x9E3779B97F4A7C15u, h ^= h >> 29;
+std::uint64_t LetterFinder::mixed(const std::uint16_t* rows, int step, int size, int width) {
+    std::uint64_t h = std::uint64_t(size + 100 * width); for (int i = 0; i < size; ++i) h = (h ^ rows[i * step]) * 0x9E3779B97F4A7C15u, h ^= h >> 29;
     return h;
 }
 
@@ -139,30 +139,39 @@ void LetterFinder::learn(std::uint16_t code, std::span<const std::uint16_t> rows
     const int size = int(rows.size()); if (size != 12 && size != 16) return;
     Shape s{code, size, 0, {}}; for (int i = 0; i < size; ++i) { s.rows[std::size_t(i)] = rows[std::size_t(i)]; s.dots += std::popcount(rows[std::size_t(i)]); }
     if (s.dots < 3) return;                                          // a full stop is all over the place
-    const auto h = mixed(rows.data(), 1, size); shapes_[h] = s; likely_[h >> 48] = true; sizes_[size == 16] = true;
+    s.width = size; const auto h = mixed(rows.data(), 1, size, size); shapes_[h] = s; likely_[h >> 48] = true; sizes_[size == 16] = true;
+    // The same without its empty sides, as text set tightly has it. Not for the large size.
+    std::uint16_t all = 0; for (int i = 0; i < size; ++i) all |= rows[std::size_t(i)];
+    if (size != 12 || !all) return;
+    const int right = std::countr_zero(all); s.width = std::bit_width(all) - right; s.cut = size - std::bit_width(all); if (s.width < 3 || s.width == size) return;
+    for (auto& row : s.rows) row = std::uint16_t(row >> right);
+    const auto t = mixed(s.rows.data(), 1, size, s.width); shapes_.try_emplace(t, s); likely_[t >> 48] = true; widths_[s.width] = true;
 }
 
 std::vector<LetterFinder::Found> LetterFinder::find(std::span<const std::uint8_t> ink, int width, int height) const {
     struct Hit { Found found; const Shape* shape; }; std::vector<Hit> hits;
-    for (const int size : {12, 16}) {
+    struct Kind { int size, width; }; std::vector<Kind> kinds{{12, 12}, {16, 16}}; for (int w = 11; w > 2; --w) if (widths_[w]) kinds.push_back({12, w});
+    for (const auto [size, wide] : kinds) {
         if (!sizes_[size == 16] || width < size || height < size) continue;
         // For every dot, the dots from there to the right as a number.
-        const int across = width - size + 1; std::vector<std::uint16_t> right(std::size_t(across) * std::size_t(height)); std::vector<int> below(std::size_t(across), 0);
-        for (int y = 0; y < height; ++y) { std::uint32_t bits = 0; for (int x = 0; x < width; ++x) { bits = (bits << 1 | (ink[std::size_t(y * width + x)] != 0)) & ((1u << size) - 1); if (x >= size - 1) right[std::size_t(y * across + x - size + 1)] = std::uint16_t(bits); } }
+        const int across = width - wide + 1; std::vector<std::uint16_t> right(std::size_t(across) * std::size_t(height)); std::vector<int> below(std::size_t(across), 0);
+        for (int y = 0; y < height; ++y) { std::uint32_t bits = 0; for (int x = 0; x < width; ++x) { bits = (bits << 1 | (ink[std::size_t(y * width + x)] != 0)) & ((1u << wide) - 1); if (x >= wide - 1) right[std::size_t(y * across + x - wide + 1)] = std::uint16_t(bits); } }
         for (int y = height - 1; y >= 0; --y) for (int x = 0; x < across; ++x) {
             const auto at = std::size_t(y * across + x); auto& empty = below[std::size_t(x)]; empty = right[at] ? 0 : empty + 1;      // empty rows from here on
             if (y > height - size || empty >= size - 1) continue;
-            const auto h = mixed(&right[at], across, size); if (!likely_[h >> 48]) continue;
-            const auto it = shapes_.find(h); if (it == shapes_.end() || it->second.size != size) continue;
+            const auto h = mixed(&right[at], across, size, wide); if (!likely_[h >> 48]) continue;
+            const auto it = shapes_.find(h); if (it == shapes_.end() || it->second.size != size || it->second.width != wide) continue;
             bool same = true; for (int i = 0; i < size && same; ++i) same = right[at + std::size_t(i * across)] == it->second.rows[std::size_t(i)];
-            if (same) hits.push_back({{it->second.code, x, y, size}, &it->second});
+            if (wide < size) for (int i = 0; i < size && same; ++i)      // nothing may touch it at the sides
+                same = (!x || !ink[std::size_t((y + i) * width + x - 1)]) && (x + wide >= width || !ink[std::size_t((y + i) * width + x + wide)]);
+            if (same) hits.push_back({{it->second.code, x, y, size, wide, it->second.cut}, &it->second});
         }
     }
     // Small letters can be found inside large ones: those with more dots come first.
     std::stable_sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) { return a.shape->dots > b.shape->dots; });
     std::vector<std::uint8_t> taken(ink.size(), 0); std::vector<Found> out;
     for (const auto& [f, shape] : hits) {
-        const auto each = [&](auto act) { for (int i = 0; i < f.height; ++i) for (int k = 0; k < f.height; ++k) if (shape->rows[std::size_t(i)] >> (f.height - 1 - k) & 1) act(taken[std::size_t((f.y + i) * width + f.x + k)]); };
+        const auto each = [&](auto act) { for (int i = 0; i < f.height; ++i) for (int k = 0; k < f.width; ++k) if (shape->rows[std::size_t(i)] >> (f.width - 1 - k) & 1) act(taken[std::size_t((f.y + i) * width + f.x + k)]); };
         bool free = true; each([&](auto& t) { free = free && !t; }); if (!free) continue;
         each([](auto& t) { t = 1; }); out.push_back(f);
     }

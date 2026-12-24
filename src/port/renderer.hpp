@@ -84,6 +84,7 @@ public:
     const pce::VideoFrame& of(const pce::DesktopFrameInput& input, const pce::VideoFrame& plain, const pce::VideoFrame& coloured, const TextNotes& notes, std::span<const std::uint16_t> memory);      // `memory`: the graphics chip's, as it is now
 private:
     pce::VideoFrame shown_; std::shared_ptr<const pce::TextLayer> last_;
+    std::vector<std::uint8_t> ink_; int ink_width_ = 0; std::vector<LetterFinder::Found> found_;
 };
 // The same words as draw_explanation, as outlines above its empty strip.
 std::shared_ptr<const pce::TextLayer> outline_explanation(const pce::VideoFrame& frame, unsigned guest_width, const Explanation& text);
