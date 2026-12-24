@@ -11,6 +11,7 @@
 // the numbers below.
 #pragma once
 #include "menu_routines.hpp"
+#include "story_memory.hpp"
 
 namespace ed::shop {
 using namespace menu;
@@ -40,10 +41,10 @@ inline int place_of(Screen& s, int member) {
 inline bool new_list(Screen& s) { s.set(on_offer, 0); return next_command(s); }
 inline bool sells(Screen& s) {
     const int n = s.look(on_offer); int item_number = s.get(s.in_data(s.look16(script_place) + 1));
-    if (saves::tuning && saves::tuning->random.on(saves::tuning->random.shops)) {      // the same shop always has the same things, none twice
+    if (story::tuning && story::tuning->random.on(story::tuning->random.shops)) {      // the same shop always has the same things, none twice
         const auto tables = memory::read_tables(s.game_before()); const auto offered = [&](int item) { for (int i = 0; i < n; ++i) if (s.look(list + i) == item) return true; return false; };
         for (std::uint32_t i = 0; i < 16; ++i) {
-            const int other = other_item(tables, item_number, shuffled(saves::tuning->random.seed + i, s.look(0x263A), s.look(0x263B), std::uint32_t(item_number)), true);
+            const int other = other_item(tables, item_number, shuffled(story::tuning->random.seed + i, s.look(0x263A), s.look(0x263B), std::uint32_t(item_number)), true);
             if (!offered(other)) { item_number = other; break; }
         }
     }
