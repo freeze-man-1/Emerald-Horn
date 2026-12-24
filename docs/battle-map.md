@@ -407,10 +407,11 @@ The C++ in `src/rules/` has been compared with the original turn by turn. Where 
 - A mistake in the original: the first kind's hit count isn't cleared before counting.
 
 ## 18. What still runs as original code
-Seven typical scenes ran 250 million original instructions before this step and 1.6 million after it; most of those are the two-instruction wait for the next frame. The rest is rarely needed:
-- Handing an area's songs and sounds to the player (6c:79f8), an area's own first instructions (73:6000), and the calls to scripts while a fight or an area is set up.
-- Script commands 0f, 39, 4f, 81, habits 0c and 11.
-- Subtitle commands 0d, 15, 17, 18, the subtitles of films 28 and 2a, interrupts in the middle of the picture, the setup of the two mini games.
+Build with the current sources and set `ED_STRICT=<file>`: every original instruction that runs is counted and written there (`src/port/original_code.hpp`).
+- Walking and talking: about 3,600 instructions per scene in 16 places, all but one in the drawing of figures into the background (6b:606c-64c5, 6707).
+- Menu 65 places, shop 66, fight 125 (banks 6f, 6a, 6d and 70).
+- Never counted again since: films (about 9,000 instructions, mostly the same code in 27 programs), start of a new game, mini games.
+- Finished connecting pieces: `src/port/connecting_routines.hpp`; its table is made by `tools/make_entries.py`, its calls are checked by `tools/check_calls.py`.
 
 ## 19. Shops, inns, storehouse (bank 6e)
 - The conversation is a script: buying, selling and storing are shared sub-scripts of an area ("new shop list"). Its commands: 6a-6c the list, 68 money, 5d and 6d who, 4e what to sell, 49 and 57 storehouse and bag, 58 and 4b equip after buying, 62 and 61 hide and show the map, 3f a night at the inn.

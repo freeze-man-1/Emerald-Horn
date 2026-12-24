@@ -4183,7 +4183,7 @@ index 8dfc9b7..1c9f7e4 100644
      }
      void hotkeys() {
 diff --git a/runtime/src/headless.cpp b/runtime/src/headless.cpp
-index fb99e29..5e0291c 100644
+index fb99e29..873ade0 100644
 --- a/runtime/src/headless.cpp
 +++ b/runtime/src/headless.cpp
 @@ -22,12 +22,28 @@
@@ -5571,7 +5571,17 @@ index fb99e29..5e0291c 100644
  #endif
              if(wall_limit && std::chrono::steady_clock::now()-wall_start>=std::chrono::seconds(wall_limit)) wall_expired=true;
          };
-@@ -2554,6 +3383,7 @@ int main(int argc, char** argv) {
+@@ -2543,6 +3372,9 @@ int main(int argc, char** argv) {
+         std::optional<pce::CodeCapture::Pending> capture_pending;
+ #ifdef PCE_TITLE_ADAPTER
+         std::optional<pce::TitleAdapterRuntime::Pending> title_pending;
++#endif
++#ifdef ED_PORT
++        bool skip_original=false;                    // C++ did it all and only makes room for the host
+ #endif
+         const auto before_instruction=[&]() -> bool {
+                 if(dev && dev->instruction_control())dev->instruction_boundary({s.pc,s.mpr,s.native_steps,s.interpreter_steps},s.ticks);
+@@ -2554,6 +3386,7 @@ int main(int argc, char** argv) {
  #ifdef PCE_DESKTOP
                  if(paused()) host.reset_pacing();
  #endif
@@ -5579,7 +5589,7 @@ index fb99e29..5e0291c 100644
                  while(paused() && !host_quit && !wall_expired) {
                      pump();
                      std::this_thread::sleep_for(std::chrono::milliseconds(1));
-@@ -2575,6 +3405,51 @@ int main(int argc, char** argv) {
+@@ -2575,6 +3408,51 @@ int main(int argc, char** argv) {
                          return false;
                      }
                  }
@@ -5592,7 +5602,7 @@ index fb99e29..5e0291c 100644
 +                pce::host_sound.music_percent=live_rules.extra().music_volume;pce::host_sound.voice_percent=live_rules.extra().voice_volume;pce::host_sound.chip_percent=live_rules.extra().effects_volume;
 +                pce::picture_engine=live_rules.mode==ed::LiveRules::Mode::native ? &ed::Picture::instance():nullptr;
 +                if(bus.vdc.video.sequence()!=watched_picture) {watched_picture=bus.vdc.video.sequence();live_rules.watch(bus);if(watched_picture%3600==0)keep_statistics();}
-+                live_rules.before_instruction(bus,s);
++                skip_original=live_rules.before_instruction(bus,s);
 +                // The game waits for the next frame in a two-instruction loop at
 +                // $419B: nine cycles, until the frame counter changes. Nothing can
 +                // change it before the next device event, so go there at once.
@@ -5631,7 +5641,7 @@ index fb99e29..5e0291c 100644
                  if(code_capture && (!capture_start_frame || bus.vdc.video.sequence()>=observation_start)) {
                      if(!capture_started) {
                          capture_started=true;capture_actual_frame=bus.vdc.video.sequence();capture_actual_ticks=s.ticks;
-@@ -2634,12 +3509,50 @@ int main(int argc, char** argv) {
+@@ -2634,12 +3512,50 @@ int main(int argc, char** argv) {
                  pump();std::this_thread::sleep_for(std::chrono::milliseconds(1));
              }
              dispatch_started=true;
@@ -5683,7 +5693,17 @@ index fb99e29..5e0291c 100644
                  if(residual_log_path && (++residual_poll&4095)==0 && std::chrono::steady_clock::now()>=residual_due) {
                      code_capture->write_residual(utf8_path(residual_log_path));
                      residual_due=std::chrono::steady_clock::now()+std::chrono::seconds(30);
-@@ -2738,6 +3651,13 @@ int main(int argc, char** argv) {
+@@ -2689,6 +3605,9 @@ int main(int argc, char** argv) {
+                             checkpoint_origin_cpu.native_steps,checkpoint_origin_cpu.interpreter_steps};
+                         bus_trace->attach(bus,s);bus_trace_attached=true;
+                     }
++#ifdef ED_PORT
++                    if(skip_original) {status=pce::Exit::executed;after_instruction();++i;continue;}
++#endif
+                     if(firmware_verifier)firmware_verifier->begin(bus,s);
+                     try {status=pce::step(bus,s,deadline,reference_selected ? pce::ExecutionPolicy::interpreter_only:
+                         (tier=="hybrid" ? pce::ExecutionPolicy::hybrid:pce::ExecutionPolicy::native_only));}
+@@ -2738,6 +3657,13 @@ int main(int argc, char** argv) {
          report<<"{\"bus_trace\":"<<bus_trace_summary()<<',';
          if(bus_trace)report<<"\"bus_trace_sha256\":\""<<bus_trace_sha256<<"\",";
          const char* stop=diagnostic.empty() ? (status==pce::Exit::executed ? "step_limit":pce::exit_name(status)):"bus_fault";
@@ -5697,7 +5717,7 @@ index fb99e29..5e0291c 100644
          if(host_quit) stop=dev && dev->quit_requested() ? "dev_quit":"window_closed";
          else if(wall_expired) stop="wall_limit";
          else if(boot_state_written) stop="boot_state";
-@@ -2886,8 +3806,16 @@ int main(int argc, char** argv) {
+@@ -2886,8 +3812,16 @@ int main(int argc, char** argv) {
              std::copy_n(bus.bytes->data()+(0xF7u<<13),snapshot.size(),snapshot.begin());
              pce::export_bram_new(std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(bram_out_path))),snapshot);
          }

@@ -107,7 +107,7 @@ Towns, shops, story scenes and enemies are programs in a small language stored o
 disc. `ScriptMachine` (`src/rules/script.hpp`) runs it: a stack machine with calls, jumps,
 flags for the story, the area and the room, and about 130 game commands. The commands that
 ask or remember something are in `src/rules/`, those that draw, move people or make sound in
-`src/port/`. A handful of rare ones still use the original's code (`docs/battle-map.md`, 18).
+`src/port/`. Many small connecting pieces, above all in fights, shops and films, still use the original's code (`docs/battle-map.md`, 18).
 
     python tools/list_scripts.py ed_en_02.iso 16       # one area, readable
     python tools/list_text.py ed_en_02.iso             # all 3,868 different lines
