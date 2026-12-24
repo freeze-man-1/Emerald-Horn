@@ -163,7 +163,7 @@ private:
         auto& o = other_subtitle; int c = host.get(s.place);
         if (!translation::now) { o.on = false; return false; }
         if (!o.on) {
-            if (c < 0x20 || s.whole_code || s.x || s.cells || s.sprites_in_line || s.line || s.sprites) return false;
+            if (c < 0x20 || !s.whole_code || s.x || s.cells || s.sprites_in_line || s.line || s.sprites) return false;
             const auto* found = translation::now->find(translation::readable(subtitle_here(), [](std::uint8_t) { return std::string(); })); if (!found) return false;
             auto text = *found; if (text.starts_with(translation::own_letters)) text.erase(0, 2);
             std::erase_if(text, [](char l) { return std::uint8_t(l) < 0x20 && l != '\r'; });

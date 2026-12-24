@@ -87,7 +87,7 @@ inline const std::string* other_words(std::span<const std::uint8_t> ram, std::st
     if (!translation::now || text.empty() || text.find(translation::own_letters) != std::string_view::npos) return nullptr;
     const auto name = translation::readable(text, [&](std::uint8_t c) { return letter_group(ram, c); });
     const auto* found = translation::now->find(name);
-    if (!found && untranslated && name.find_first_not_of("0123456789 ") != std::string::npos) untranslated(name);
+    if (!found && untranslated && translation::plain(name).find_first_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz") != std::string::npos) untranslated(name);
     return found;
 }
 // Up to the closing zero. A zero can also belong to a code. Empty if it doesn't end.
