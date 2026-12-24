@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, build 18: field guide, randomizer, colours, statistics, jukebox)
+EMERALD DRAGON - PC PORT (static recompilation, build 19: mouse, Japanese or English, outline letters, party, item help, smooth motion)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
@@ -46,6 +46,9 @@ IN-GAME MENU (F1)
   Smooth motion is for screens faster than 60 Hz. While you walk about, pictures
   between two steps are shown. Battles, menus and films stay as they were, and
   the picture comes about 1/60 second later. On a 60 Hz screen it does nothing.
+  Letters: Smooth outlines draws the game's text as outlines that stay sharp at
+  any window size, in English and Japanese. Original keeps the game's dots.
+  Widescreen goes up to 32:9. Battles, menus and films keep their own width.
   Shader has old screens to choose from: fine lines, an old television with a
   bent screen, a handheld, an arcade screen, soft, and more. Shader strength
   makes the lines and grids weaker or stronger. They need a graphics card that

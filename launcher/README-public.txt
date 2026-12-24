@@ -51,6 +51,9 @@ IN-GAME MENU (F1)
   Smooth motion is for screens faster than 60 Hz. While you walk about, pictures
   between two steps are shown. Battles, menus and films stay as they were, and
   the picture comes about 1/60 second later. On a 60 Hz screen it does nothing.
+  Letters: Smooth outlines draws the game's text as outlines that stay sharp at
+  any window size, in English and Japanese. Original keeps the game's dots.
+  Widescreen goes up to 32:9. Battles, menus and films keep their own width.
   Shader has old screens to choose from: fine lines, an old television with a
   bent screen, a handheld, an arcade screen, soft, and more. Shader strength
   makes the lines and grids weaker or stronger. They need a graphics card that

@@ -458,8 +458,38 @@
      "Counts battles, steps and money, and plays the music on the disc."
     ],
     [
+     "done",
+     "Mouse",
+     "Walk, talk, use menus and shops, and fight with it. Can be switched off."
+    ],
+    [
+     "done",
+     "Japanese or English",
+     "Chosen in the F1 menu. Both languages use the same saves. The F1 menu itself is in English."
+    ],
+    [
+     "done",
+     "Outline letters",
+     "Text drawn from outlines, sharp at any window size, in both languages. The game's own dots stay the standard."
+    ],
+    [
+     "done",
+     "Item and magic explanations",
+     "A line below the lists says what each thing does."
+    ],
+    [
+     "done",
+     "Changing the party anywhere",
+     "Places 3 to 5, from the people you have met or from everybody."
+    ],
+    [
+     "done",
+     "Smooth motion, more filters, 32:9",
+     "In-between pictures on fast screens while walking, twelve display styles, and very wide windows."
+    ],
+    [
      "todo",
-     "Mouse, item descriptions, party changes, smoother motion, read-aloud text, launcher with settings",
+     "Read-aloud text, launcher with settings",
      "Next on the list."
     ],
     [
@@ -509,7 +539,7 @@
  "next": [
   [
    "Needs you",
-   "Play build 18 on Windows",
+   "Play build 19 on Windows",
    "A few hours of normal play would show whether the story works in order. Only separate scenes were tested here."
   ],
   [
@@ -520,7 +550,7 @@
   [
    "Being made",
    "New features",
-   "Next: mouse support, item descriptions, party changes, smoother motion and a launcher with all settings."
+   "Next: text read aloud, then a launcher with all settings."
   ],
   [
    "Needs you",
