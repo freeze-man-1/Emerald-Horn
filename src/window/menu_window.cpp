@@ -126,7 +126,7 @@ void MenuWindow::draw(Canvas& c, const Page& page) {
             c.text(letters, float(a.x + a.w) - 6 * u - letters.width(m.hp, s), float(a.y) + 17 * u, s, white, m.hp); y += one + px(1);
         }
         if (!page.party_note.empty()) {
-            const float s = size * 0.8f; const auto lines = wrapped(letters, page.party_note, s, float(l.party.w) - 12 * u); const Area a{l.party.x, y, l.party.w, int(9 * u + float(lines.size()) * s * 1.05f)};
+            const float s = size * 0.8f; const auto lines = wrapped(letters, say(page.party_note), s, float(l.party.w) - 12 * u); const Area a{l.party.x, y, l.party.w, int(9 * u + float(lines.size()) * s * 1.05f)};
             if (a.y + a.h <= l.party.y + l.party.h) { shadow(a); frame(c, a, d, navy); float at = float(a.y) + 4.5f * u; for (const auto& t : lines) { c.text(letters, float(a.x) + 6 * u, at, s, bright, t); at += s * 1.05f; } }
         }
     }
