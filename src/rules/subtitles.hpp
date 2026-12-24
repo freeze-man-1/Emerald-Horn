@@ -70,7 +70,7 @@ inline SubtitleNotes subtitle_notes;
 // in between it still does.
 struct OtherSubtitle { bool on = false; std::string text; std::size_t next = 0; };
 inline OtherSubtitle other_subtitle;
-inline constexpr int widest_subtitle = 240;                          // dots; eight sprites have 256
+inline constexpr int widest_subtitle = 250;                          // dots; eight sprites have 256
 // In at most two lines, as even as possible. `width` measures one letter.
 template <class Width> std::string subtitle_lines(std::string text, Width width) {
     const auto dots = [&](std::string_view s) { int n = 0; for (const char c : s) n += width(std::uint8_t(c)); return n; };
