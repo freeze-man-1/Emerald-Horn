@@ -68,18 +68,19 @@ inline SubtitleNotes subtitle_notes;
 // whole of it is looked up. Its letters are then passed over, and these are written
 // at the place where the script would end the line; everything else the script does
 // in between it still does.
-struct OtherSubtitle { bool on = false; std::string text; std::size_t next = 0; };
+struct OtherSubtitle { bool on = false; std::string text; std::size_t next = 0; int less = 0; };      // less: dots taken off every space, where it would be too long
 inline OtherSubtitle other_subtitle;
 inline constexpr int widest_subtitle = 250;                          // dots; eight sprites have 256
 // In at most two lines, as even as possible. `width` measures one letter.
-template <class Width> std::string subtitle_lines(std::string text, Width width) {
-    const auto dots = [&](std::string_view s) { int n = 0; for (const char c : s) n += width(std::uint8_t(c)); return n; };
+template <class Width> std::string subtitle_lines(std::string text, Width width, int& less) {
+    const auto dots = [&](std::string_view s) { int n = 0; for (const char c : s) n += width(std::uint8_t(c)) - (c == ' ' ? less : 0); return n; };
     if (const auto cut = text.find('\r'); (cut == std::string::npos && dots(text) <= widest_subtitle) ||
         (cut != std::string::npos && text.find('\r', cut + 1) == std::string::npos && dots(std::string_view(text).substr(0, cut)) <= widest_subtitle && dots(std::string_view(text).substr(cut + 1)) <= widest_subtitle)) return text;
     std::replace(text.begin(), text.end(), '\r', ' ');
     std::size_t best = std::string::npos; int least = 1 << 20;
     for (std::size_t i = 0; i < text.size(); ++i) if (text[i] == ' ') if (const int longer = std::max(dots(std::string_view(text).substr(0, i)), dots(std::string_view(text).substr(i + 1))); longer < least) { least = longer; best = i; }
     if (best != std::string::npos) text[best] = '\r';
+    if (least > widest_subtitle && !less) { less = 2; return subtitle_lines(std::move(text), width, less); }
     for (std::size_t from = 0; from < text.size();) {                // what still doesn't fit is lost: nine sprites side by side are too many for the console
         auto end = std::min(text.find('\r', from), text.size()); while (end > from && dots(std::string_view(text).substr(from, end - from)) > widest_subtitle) text.erase(--end, 1);
         from = end + 1;
@@ -167,7 +168,7 @@ private:
             const auto* found = translation::now->find(translation::readable(subtitle_here(), [](std::uint8_t) { return std::string(); })); if (!found) return false;
             auto text = *found; if (text.starts_with(translation::own_letters)) text.erase(0, 2);
             std::erase_if(text, [](char l) { return std::uint8_t(l) < 0x20 && l != '\r'; });
-            o = {true, subtitle_lines(text, [&](int l) { return l == '\r' ? 0 : width_of(l); }), 0};
+            int less = 0; auto lines = subtitle_lines(text, [&](int l) { return l == '\r' ? 0 : width_of(l); }, less); o = {true, std::move(lines), 0, less};
         }
         while (c >= 0x20 || c == 0x02) { go_on(1); c = host.get(s.place); }
         // Whatever the script does between the letters comes first, but no waiting.
@@ -175,7 +176,7 @@ private:
         for (int n = 0; o.next < o.text.size() && n < 3 && !s.cell_changed; ++n) {
             const int l = std::uint8_t(o.text[o.next]);
             if (l == '\r') { if (end_of_line()) ++o.next; return true; }
-            ++o.next; if (l < 0x80) { const auto* shape = s.font + (l - 0x20) * 10; put_letter(shape, s.widths[l - 0x20], l, false); }
+            ++o.next; if (l < 0x80) { const auto* shape = s.font + (l - 0x20) * 10; put_letter(shape, s.widths[l - 0x20] - (l == ' ' ? o.less : 0), l, false); }
             else { const auto shape = shape_of(l); put_letter(translation::ten_rows(shape).data(), shape.width, int(translation::now->letters[std::size_t(l - 0x80)]), true); }
             if (o.next == o.text.size()) return true;
         }
