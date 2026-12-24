@@ -30,7 +30,7 @@ public:
         const auto waiting_at = [&](int bank, int at) { for (int t = 0; t < tasks; ++t) if (resumes(t, bank, at)) return t; return -1; };
         if (in.clicks) { pressing_ = 0; attack_ready_ = true; }
         if (in.right_clicks) { tap(two); follow_ = false; }
-        const bool playing = word(0x2635) != 0xFFFF;
+        const bool playing = work(0x3121) != 0xFF || work(0x2643);        // no windows yet and no area
 
         if (const int menu = resumes(work(0x2091) % tasks, 0x6D, 0x767E) ? work(0x2091) : waiting_at(0x6D, 0x767E); menu >= 0) {
             walking_ = false; in_menu(ram, menu, in); return taps();

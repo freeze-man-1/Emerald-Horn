@@ -55,7 +55,7 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
         {"always_run", &extra.always_run, 0, 1, "Game", "Always run", "Holding button I walks instead", off_on},
         {"instant_text", &extra.instant_text, 0, 1, "Game", "Instant text", "Speech keeps its own pace", off_on},
         {"shop_compare", &extra.shop_compare, 0, 1, "Game", "Compare in shops", "Who gets stronger, and by how much", off_on},
-        {"mouse", &extra.mouse, 0, 1, "Game", "Mouse", "Hold left to walk, click to choose, right is back", off_on},
+        {"mouse", &extra.mouse, 0, 1, "Game", "Mouse", "Hold to walk, click to choose, right: back", off_on},
         {"sort_bags", &extra.sort_bags, 0, 1, "Game", "Keep bags sorted", "Sorted whenever the main menu opens", off_on},
         {"resume", &extra.resume, 0, 1, "Game", "Resume where you quit", "Skips the title. Separate from saving", off_on},
         {"rewind", &extra.rewind, 0, 1, "Game", "Rewind", "Hold Backspace, or Back + left trigger", off_on},
