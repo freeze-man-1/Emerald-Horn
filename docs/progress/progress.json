@@ -438,19 +438,34 @@
      "With widescreen, a soft glow instead of black borders."
     ],
     [
-     "part",
+     "done",
      "Field guide",
-     "A map of each area and the enemies met."
+     "A map of the place you are in with ways out and chests, and every enemy you have met."
     ],
     [
-     "part",
-     "Less flashing, colour filters, statistics, jukebox",
-     "Being made."
+     "done",
+     "Randomizer",
+     "Chests, gifts, shops and enemies by seed. Things the story needs never move."
+    ],
+    [
+     "done",
+     "Less flashing, colour help, colour packs",
+     "Fainter full-screen flashes, help for three kinds of colour blindness, and looks modders can add."
+    ],
+    [
+     "done",
+     "Statistics, play timer and jukebox",
+     "Counts battles, steps and money, and plays the music on the disc."
     ],
     [
      "todo",
-     "Randomizer",
-     "Shuffled chests, shops and enemies."
+     "Mouse, item descriptions, party changes, smoother motion, read-aloud text, launcher with settings",
+     "Next on the list."
+    ],
+    [
+     "todo",
+     "Archipelago, RetroAchievements, Android",
+     "Each needs a decision or an account first."
     ]
    ]
   },
@@ -494,7 +509,7 @@
  "next": [
   [
    "Needs you",
-   "Play build 17 on Windows",
+   "Play build 18 on Windows",
    "A few hours of normal play would show whether the story works in order. Only separate scenes were tested here."
   ],
   [
@@ -505,7 +520,7 @@
   [
    "Being made",
    "New features",
-   "Next: the field guide, less flashing, statistics and a jukebox, then a randomizer."
+   "Next: mouse support, item descriptions, party changes, smoother motion and a launcher with all settings."
   ],
   [
    "Needs you",

@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, build 17: enemy HP, faster battles, save slots, rewind, shop comparison)
+EMERALD DRAGON - PC PORT (static recompilation, build 18: field guide, randomizer, colours, statistics, jukebox)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
