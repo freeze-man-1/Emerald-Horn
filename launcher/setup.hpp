@@ -2,7 +2,7 @@
 // the English translation. Everything goes into the folder data/.
 #pragma once
 #include "../src/rules/disc_difference.hpp"
-#include "process.hpp"
+#include "patch.hpp"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -127,18 +127,13 @@ inline void each_file(const fs::path& root, const std::function<void(const fs::p
 }
 
 inline constexpr u64 image_size = SECTORS * SECT;
-struct Files { fs::path image, patch, tool, card; };                 // card: the System Card, which nobody needs
+struct Files { fs::path image, patch, card; };                 // card: the System Card, which nobody needs
 // What is there already, in the folder of the game.
 inline Files look_for_files(const fs::path& root) {
     Files found;
     each_file(root, [&](const fs::path& p, u64 size) {
         if (size == image_size && found.image.empty()) found.image = p;
         if (p.extension() == ".xdelta" && found.patch.empty() && file_sha(p) == PATCH_SHA) found.patch = p;
-#ifdef _WIN32
-        if (found.tool.empty() && p.filename() == "xdelta3.exe") found.tool = p;
-#else
-        if (found.tool.empty() && p.filename() == "xdelta3") found.tool = p;
-#endif
         if (size == 262144 && found.card.empty()) {
             std::ifstream f(p, std::ios::binary); std::vector<char> b(size); f.read(b.data(), std::streamsize(size));
             for (int pass = 0; pass < 2; ++pass) {                   // some copies have the bits of every byte turned round
@@ -182,7 +177,7 @@ inline bool done(const fs::path& data) { std::error_code none; return fs::exists
 
 inline void run(const Files& files, const fs::path& data, const Report& report) {
     if (files.image.empty()) fail("Choose your disc image first.");
-    if (files.patch.empty() || files.tool.empty()) fail("The English translation was not found.");
+    if (files.patch.empty()) fail("The English translation was not found.");
     fs::create_directories(data);
     std::ifstream in(files.image, std::ios::binary); const auto jp = data / "japanese.tmp", en = data / "english.tmp"; std::error_code e;
     struct Leftovers { fs::path a, b; ~Leftovers() { std::error_code none; fs::remove(a, none); fs::remove(b, none); } } leftovers{jp, en};      // if something goes wrong
@@ -190,8 +185,8 @@ inline void run(const Files& files, const fs::path& data, const Report& report) 
     if (file_sha(jp, [&](double p) { report("Checking it", 0.12 + p * 0.06); }) != JP_SHA) fail("This isn't Emerald Dragon (Japan) (Rev 1), which this port needs.");
     report("Putting in the English translation", 0.18);
     fs::remove(en, e); in.clear();
-    const int problem = process::run(files.tool, {"-d", "-f", "-s", jp, files.patch, en}, data / "patch-log.txt");
-    if (problem || !fs::exists(en) || file_sha(en, [&](double p) { report("Checking the translation", 0.35 + p * 0.06); }) != EN_SHA) fail("The translation could not be put in. Details are in data/patch-log.txt.");
+    patch::apply(files.patch, jp, en, [&](double p) { report("Putting in the English translation", 0.18 + p * 0.17); });
+    if (!fs::exists(en) || file_sha(en, [&](double p) { report("Checking the translation", 0.35 + p * 0.06); }) != EN_SHA) fail("The translation was put in, but the result isn't right. Please copy its .xdelta file again.");
     copy_range(in, 0, DATA0 * SECT, data / "ed_en_01.bin");
     copy_range(in, AUDIO * SECT, SECTORS * SECT, data / "ed_en_audio.bin", [&](double p) { report("Copying the music and the voices", 0.41 + p * 0.5); });
     report("Keeping the Japanese version too", 0.92);

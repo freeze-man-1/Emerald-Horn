@@ -5,6 +5,7 @@
 #include "../src/port/language.hpp"
 #include "../src/port/settings.hpp"
 #include "../src/window/pages.hpp"
+#include "languages.hpp"
 #include "process.hpp"
 #include "setup.hpp"
 #include <SDL3/SDL.h>
@@ -90,7 +91,7 @@ public:
     int run() {
         const bool ready = setup::done(data_), at_once = ready && choices_.get("launcher_skip") && !shift_held();
         if (at_once && fs::exists(data_ / "japanese.dif")) { start_game(); if (!shown_) return result_; }
-        open(); find_what_is_missing(); refresh();
+        open(); find_what_is_missing(); speak(); refresh();
         while (!quit_) {
             SDL_Event e; bool any = SDL_WaitEventTimeout(&e, working_ ? 30 : 250); while (any) { event(e); any = SDL_PollEvent(&e); }
             if (working_) look_at_work();
@@ -101,11 +102,11 @@ public:
 
 private:
     struct Entry { Line line; std::string help; std::function<void(int)> change; };         // -1: left, 1: right, 0: Enter
-    enum class Screen { menu, setup, working, problem };
+    enum class Screen { menu, setup, working, problem, told };
 
     fs::path root_, data_; std::vector<fs::path> more_; Choices choices_; window::Letters letters_; window::MenuWindow menu_; std::optional<window::SavedParty> saved_;
     SDL_Window* window_ = nullptr; SDL_Renderer* renderer_ = nullptr; SDL_Texture* texture_ = nullptr; std::vector<SDL_Gamepad*> pads_;
-    Screen screen_ = Screen::menu; int tab_ = window::play, selected_ = 0; std::vector<Entry> entries_; std::string problem_;
+    Screen screen_ = Screen::menu; int tab_ = window::play, selected_ = 0; std::vector<Entry> entries_; std::string problem_; languages::Lines told_; int told_line_ = 0;
     bool quit_ = false, dirty_ = true, shown_ = false, pad_used_ = false; int result_ = 0; std::optional<std::pair<bool, int>> waiting_;      // for a key or button: on the pad?, which
     setup::Files files_; std::thread work_; bool working_ = false; std::mutex lock_; std::string doing_, went_wrong_, picked_; double part_ = 0; bool finished_ = false; int stick_ = 0;
 
@@ -131,7 +132,7 @@ private:
     }
     void look_at_data() { menu_.art = window::read_art(data_ / "ed_en_02.iso"); saved_ = window::newest_save(data_ / "ed_en_02.iso", data_ / "save.bram"); }
     void find_what_is_missing() {
-        if (!setup::done(data_)) { screen_ = Screen::setup; if (!files_.image.empty() && !files_.patch.empty() && !files_.tool.empty()) selected_ = 2; return; }
+        if (!setup::done(data_)) { screen_ = Screen::setup; if (!files_.image.empty() && !files_.patch.empty()) selected_ = 2; return; }
         look_at_data(); std::error_code none; if (fs::exists(data_ / "japanese.dif", none)) return;
         fs::path image; setup::each_file(root_, [&](const fs::path& p, setup::u64 size) { if (size == setup::image_size && image.empty()) image = p; });
         if (!image.empty()) begin([this, image](const setup::Report& report) { setup::add_japanese(image, data_, report); });
@@ -151,8 +152,10 @@ private:
     void look_at_work() {
         std::string wrong; { const std::lock_guard hold(lock_); if (!finished_) return; wrong = went_wrong_; }
         work_.join(); working_ = false; look_at_data(); selected_ = 0;
-        if (!wrong.empty()) show_problem(wrong); else { screen_ = setup::done(data_) ? Screen::menu : Screen::setup; tab_ = window::play; refresh(); }
+        if (!wrong.empty()) show_problem(wrong); else if (!told_.empty()) { screen_ = Screen::told; told_line_ = 0; refresh(); } else { screen_ = setup::done(data_) ? Screen::menu : Screen::setup; tab_ = window::play; refresh(); }
     }
+    template <class F> void tell(F what) { try { told_ = what(); screen_ = Screen::told; told_line_ = selected_; selected_ = 0; refresh(); } catch (const std::exception& e) { show_problem(e.what()); } }
+    void speak() { ed::language::use(root_ / "languages", unsigned(std::max(0L, choices_.get("language")))); window::in_other_words = &ed::language::say; look_at_data(); }
     void show_problem(std::string what) { problem_ = std::move(what); screen_ = Screen::problem; selected_ = 0; refresh(); }
 
     // --- the game
@@ -198,7 +201,7 @@ private:
             }
         } catch (const std::exception& e) { wrong = e.what(); }
         if (!code) { quit_ = true; return; }
-        open(); SDL_ShowWindow(window_); SDL_RaiseWindow(window_); choices_.read(); look_at_data(); open_pads(); tab_ = window::play; selected_ = 0; screen_ = Screen::menu;
+        open(); SDL_ShowWindow(window_); SDL_RaiseWindow(window_); choices_.read(); speak(); open_pads(); tab_ = window::play; selected_ = 0; screen_ = Screen::menu;
         if (code != ed::language::to_launcher_code) { result_ = code; show_problem(!wrong.empty() ? wrong : "The game stopped with an error (code " + std::to_string(code) + "). Details are in data/last-run.txt."); } else refresh();
     }
 
@@ -216,18 +219,18 @@ private:
         entries_.clear(); dirty_ = true;
         if (screen_ == Screen::setup) setup_lines();
         else if (screen_ == Screen::problem) action("", "Back", "", problem_, [this] { screen_ = setup::done(data_) ? Screen::menu : Screen::setup; refresh(); });
-        else if (screen_ == Screen::menu) { if (tab_ == window::play) play_lines(); else if (tab_ == window::controls) control_lines(); else setting_lines(); }
+        else if (screen_ == Screen::told) {
+            action("", "Back", "", "", [this] { screen_ = Screen::menu; told_.clear(); selected_ = told_line_; refresh(); });
+            action("", "Open the folder", "", "", [this] { open_folder(root_ / "languages"); });
+            for (const auto& t : told_) { Line l; l.kind = Line::note; l.heading = " "; l.label = t; add(std::move(l), "", [](int) {}); }
+        } else if (screen_ == Screen::menu) { if (tab_ == window::play) play_lines(); else if (tab_ == window::controls) control_lines(); else setting_lines(); }
         selected_ = std::clamp(selected_, 0, std::max(0, int(entries_.size()) - 1));
     }
     void setup_lines() {
-        const bool english = !files_.patch.empty() && !files_.tool.empty();
+        const bool english = !files_.patch.empty();
         action("First, once", "Disc image", files_.image.empty() ? "Choose..." : utf8(files_.image.filename()), files_.image.empty() ? "Your Emerald Dragon (Japan) (Rev 1), the whole .bin file. You can also drop it on this window." : "Enter: choose another one", [this] { choose_image(); });
-#ifdef PUBLIC_EDITION
-        const char* where = "Copy the folder auto_patch from the translation's zip (version 1.0 by Stargood Translations) into this game's folder. Enter: open that folder";
-#else
-        const char* where = "The folder patch is missing from this game's folder. Enter: open that folder";
-#endif
-        action("First, once", "English translation", english ? "Found" : "Missing", english ? "By Stargood Translations. It is put in during setup" : where, [this] { open_folder(root_); });
+        const char* where = "The .xdelta file of version 1.0 by Stargood Translations, out of its zip. Enter: choose it. You can also drop it on this window";
+        action("First, once", "English translation", english ? "Found" : "Choose...", english ? "By Stargood Translations. It is put in during setup" : where, [this] { choose_patch(); });
         Line begin_line; begin_line.heading = "Then"; begin_line.label = "Set up the game"; begin_line.off = files_.image.empty() || !english;
         add(begin_line, "Takes a minute and about 1 GB. Your disc image isn't changed, and isn't needed afterwards.", [this, english](int by) { if (!by && !files_.image.empty() && english) begin([this](const setup::Report& report) { setup::run(files_, data_, report); }); });
         action("Then", "Quit", "", "", [this] { quit_ = true; });
@@ -236,14 +239,20 @@ private:
         std::string newest; if (saved_ && saved_->files) { char time[16]; std::snprintf(time, sizeof time, "  %d:%02d", saved_->minutes / 60, saved_->minutes % 60); newest = saved_->place + time; }
         action("", "Play", newest, newest.empty() ? "Starts the game" : "Starts the game. At the right is your newest save", [this] { start_game(); });
         const bool both = fs::exists(data_ / "japanese.dif"); const window::Standing start{window::play, 0, "Start"};
-        if (both) setting(start, "Language", {"English", "Japanese"}, int(std::clamp(choices_.get("language"), 0L, 1L)), "Your saves work in both", [this](int to) { choices_.set("language", to); refresh(); });
-        else action("Start", "Language", "English", "For Japanese, copy your disc image (.bin) into this game's folder and open this window again", [this] { open_folder(root_); });
+        std::vector<std::string> names{"English"}; std::vector<long> numbers{0}; if (both) { names.push_back("Japanese"); numbers.push_back(1); }
+        for (const auto& f : ed::language::files_in(root_ / "languages")) { names.push_back(f.name); numbers.push_back(long(f.number)); }
+        const auto chosen = std::find(numbers.begin(), numbers.end(), choices_.get("language")); const int language = chosen == numbers.end() ? 0 : int(chosen - numbers.begin());
+        setting(start, "Language", names, language, both ? "Your saves work in all of them. More can be added: see below" : "For Japanese, copy your disc image (.bin) into this game's folder and open this window again", [this, numbers](int to) { choices_.set("language", numbers[std::size_t(to)]); speak(); refresh(); });
         const long resume = choices_.get("resume"); setting(start, "Resume where you quit", {"Off", "On"}, resume != 0, "Goes on at the very moment you left the game", [this](int to) { choices_.set("resume", to); refresh(); });
         setting(start, "Skip this window", {"Off", "On"}, choices_.get("launcher_skip") != 0, "Starts the game at once. Hold Shift while it starts, or choose Back to the launcher in the game's menu (F1), to see this again", [this](int to) { choices_.set("launcher_skip", to); refresh(); });
         action("Folders", "Screenshots", "", "Opens the folder with your pictures", [this] { open_folder(root_ / "screenshots"); });
         action("Folders", "Mods", "", "Opens the folder with the mods. README.txt in it says how to make one", [this] { open_folder(root_ / "mods"); });
         action("Folders", "Save editor", "", "Opens a page in your browser that changes save files", [this] { open_folder(root_ / "save-editor.html"); });
         action("Folders", "Read me", "", "Keys, features and how things work", [this] { open_folder(root_ / "README.txt"); });
+        action("Add a language", "Write out all texts", "", "For translators: writes every text of the game into one file, from your own disc", [this] { begin([this](const setup::Report& report) { const auto lines = languages::write_all_texts(root_ / "languages", data_, report); const std::lock_guard hold(lock_); told_ = lines; }); });
+        action("Add a language", "Check the languages", "", "How far each language in the folder is, and what the game can't show", [this] { tell([this] { return languages::check(root_ / "languages"); }); });
+        action("Add a language", "Make copies for sharing", "", "Copies of the languages that have none of the original's words in them", [this] { tell([this] { return languages::share(root_ / "languages"); }); });
+        action("Add a language", "Open the folder", "", "Every .po file in there is a language. README.txt says how to make one", [this] { open_folder(root_ / "languages"); });
         action(" ", "Quit", "", "", [this] { quit_ = true; });
     }
     void control_lines() {
@@ -276,9 +285,14 @@ private:
 
     static void SDLCALL chosen(void* self, const char* const* files, int) { if (!files || !*files) return; auto* l = static_cast<Launcher*>(self); const std::lock_guard hold(l->lock_); l->picked_ = *files; }
     void choose_image() { static constexpr SDL_DialogFileFilter kinds[] = {{"Disc image", "bin;img"}, {"All files", "*"}}; SDL_ShowOpenFileDialog(&chosen, this, window_, kinds, 2, utf8(root_).c_str(), false); }
+    void choose_patch() { static constexpr SDL_DialogFileFilter kinds[] = {{"Patch", "xdelta"}, {"All files", "*"}}; SDL_ShowOpenFileDialog(&chosen, this, window_, kinds, 2, utf8(root_).c_str(), false); }
     void take(const fs::path& file) {
         std::error_code none; const auto size = fs::file_size(file, none);
         if (screen_ != Screen::setup && !(screen_ == Screen::problem && !setup::done(data_))) return;
+        if (!none && (file.extension() == ".xdelta" || (size < 64u << 20 && size > 4 && std::ifstream(file, std::ios::binary).get() == 0xD6))) {
+            if (setup::file_sha(file) != setup::PATCH_SHA) { show_problem("\"" + utf8(file.filename()) + "\" is another patch. This port needs version 1.0 of the English translation, the one for Rev 1 of the disc."); return; }
+            files_.patch = file; screen_ = Screen::setup; selected_ = files_.image.empty() ? 0 : 2; refresh(); return;
+        }
         if (none || size != setup::image_size) { show_problem("\"" + utf8(file.filename()) + "\" isn't the whole disc image. It needs to be the .bin file of Emerald Dragon (Japan) (Rev 1), about 740 MB."); return; }
         files_.image = file; screen_ = Screen::setup; selected_ = 2; refresh();
     }
@@ -287,9 +301,9 @@ private:
 
     void open_pads() { int count = 0; if (auto* ids = SDL_GetGamepads(&count)) { for (int i = 0; i < count; ++i) if (std::none_of(pads_.begin(), pads_.end(), [&](auto* p) { return SDL_GetGamepadID(p) == ids[i]; })) if (auto* p = SDL_OpenGamepad(ids[i])) pads_.push_back(p); SDL_free(ids); } }
     void show_tab(int tab) { if (screen_ != Screen::menu || tab == tab_) return; tab_ = tab; selected_ = 0; refresh(); }
-    void move(int by) { if (entries_.empty()) return; const int n = int(entries_.size()); selected_ = (selected_ + by + n) % n; dirty_ = true; }
+    void move(int by) { if (entries_.empty()) return; const int n = int(entries_.size()); int tries = n; do selected_ = (selected_ + by + n) % n; while (--tries > 0 && entries_[std::size_t(selected_)].line.kind == Line::note); dirty_ = true; }
     void change(int by) { if (selected_ < int(entries_.size())) { const auto what = entries_[std::size_t(selected_)].change; what(by); } dirty_ = true; }
-    void back() { if (screen_ == Screen::problem) change(0); else if (screen_ == Screen::menu && tab_ != window::play) show_tab(window::play); else if (!working_) quit_ = true; }
+    void back() { if (screen_ == Screen::problem) change(0); else if (screen_ == Screen::told) { selected_ = 0; change(0); } else if (screen_ == Screen::menu && tab_ != window::play) show_tab(window::play); else if (!working_) quit_ = true; }
     void next(int by) { constexpr int tabs = window::mods + 1; show_tab((tab_ + by + tabs) % tabs); }
     void bind(bool pad, int control) {
         const auto [on_pad, button] = *waiting_; if (!pad && control == SDL_SCANCODE_ESCAPE) { waiting_.reset(); refresh(); return; }
@@ -300,7 +314,7 @@ private:
         switch (e.type) {
         case SDL_EVENT_QUIT: if (!working_) quit_ = true; break;
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: case SDL_EVENT_WINDOW_EXPOSED: dirty_ = true; break;
-        case SDL_EVENT_WINDOW_FOCUS_GAINED: if (screen_ == Screen::setup) { const auto image = files_.image; files_ = setup::look_for_files(root_); if (!image.empty()) files_.image = image; refresh(); } break;
+        case SDL_EVENT_WINDOW_FOCUS_GAINED: if (screen_ == Screen::setup) { const auto before = files_; files_ = setup::look_for_files(root_); if (!before.image.empty()) files_.image = before.image; if (files_.patch.empty()) files_.patch = before.patch; refresh(); } break;
         case SDL_EVENT_DROP_FILE: if (e.drop.data) take(from_utf8(e.drop.data)); break;
         case SDL_EVENT_GAMEPAD_ADDED: case SDL_EVENT_GAMEPAD_REMOVED: std::erase_if(pads_, [](auto* p) { if (SDL_GamepadConnected(p)) return false; SDL_CloseGamepad(p); return true; }); open_pads(); break;
         case SDL_EVENT_KEY_DOWN:
@@ -340,7 +354,7 @@ private:
         int w = 0, h = 0; SDL_GetRenderOutputSize(renderer_, &w, &h); if (w < 64 || h < 64) return;
         window::Page page; page.pattern = &menu_.art.marble; page.selected = selected_; for (const auto& e : entries_) page.lines.push_back(e.line);
         if (screen_ == Screen::menu) { page.tabs = window::tab_names; page.tab = tab_; }
-        else if (screen_ == Screen::setup) page.title = "Welcome"; else if (screen_ == Screen::problem) page.title = "Something is in the way";
+        else if (screen_ == Screen::setup) page.title = "Welcome"; else if (screen_ == Screen::problem) page.title = "Something is in the way"; else if (screen_ == Screen::told) page.title = "Languages";
         else { const std::lock_guard hold(lock_); page.title = "One moment"; page.progress = float(part_); page.help = doing_; }
         if (selected_ < int(entries_.size())) page.help = entries_[std::size_t(selected_)].help;
         if (screen_ != Screen::working) page.keys = pad_used_ ? "D-pad: choose and change    A: change    " + std::string(screen_ == Screen::menu ? "LB / RB: page    Start: play" : "B: back") : "Arrows: choose and change    " + std::string(screen_ == Screen::menu ? (tab_ == window::play ? "Q / E: page    Esc: quit" : "Q / E: page    Esc: back") : "Enter: choose    Esc: back");
