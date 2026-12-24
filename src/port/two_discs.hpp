@@ -34,15 +34,27 @@ private:
 };
 
 namespace language {
+inline Language language_of(pce::SectorProvider& disc) {
+    try { if (disc.read(OverlaidDisc::data_track(disc) + std::uint32_t(telling_byte / 2048))[std::size_t(telling_byte % 2048)] == byte_in_japanese) return japanese; }
+    catch (const pce::SectorReadError&) {}                           // not this game's disc
+    return english;
+}
+inline void keep_names(pce::SectorProvider& disc) {
+    constexpr std::uint32_t sector = 0x53000 / 2048, place = 0x71 * 0x2000;
+    english_names.clear(); if (language_of(disc) != english) return;
+    std::vector<std::uint8_t> memory(0x100 * 0x2000);
+    try { for (std::uint32_t i = 0; i < 4; ++i) { const auto piece = disc.read(OverlaidDisc::data_track(disc) + sector + i); for (std::size_t b = 0; b < 2048; ++b) memory[place + i * 2048 + b] = std::uint8_t(piece[b]); } }
+    catch (const pce::SectorReadError&) { return; }
+    english_names = std::move(memory);
+}
 // The disc in the wanted language, as far as its data is there. Sets `now` to what it really is.
 inline std::shared_ptr<pce::SectorProvider> disc_in(std::shared_ptr<pce::SectorProvider> disc, Language wanted, const std::filesystem::path& other_data) {
     if (wanted == japanese && !other_data.empty()) {
+        keep_names(*disc);
         std::ifstream file(other_data, std::ios::binary);
         if (auto difference = file ? DiscDifference::read(file) : std::nullopt) disc = std::make_shared<OverlaidDisc>(std::move(disc), std::move(*difference));
     }
-    now = english;
-    try { if (disc->read(OverlaidDisc::data_track(*disc) + std::uint32_t(telling_byte / 2048))[std::size_t(telling_byte % 2048)] == byte_in_japanese) now = japanese; }
-    catch (const pce::SectorReadError&) {}                           // not this game's disc
+    now = language_of(*disc);
     return disc;
 }
 } // namespace language

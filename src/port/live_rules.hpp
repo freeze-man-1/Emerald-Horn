@@ -224,11 +224,7 @@ public:
     static std::string place_name(const pce::Bus& bus) { return place_name(view(bus)); }
     static std::string place_name(std::span<const std::uint8_t> game) {
         const int number = game[memory::work(0x348D)];
-        auto at = memory::in_code(0x71, number >= 0xFD ? 0x6595 : 0x6BCF);
-        for (int skip = number >= 0xFD ? number - 0xFD : number < 0x52 ? number : 0; skip > 0;) if (!game[at++]) --skip;
-        std::string packed; while (game[at] && packed.size() < 40) packed += char(game[at++]);
-        const auto name = story::AreaText(game).plain(packed);
-        return !name.empty() && name.size() <= 40 && std::all_of(name.begin(), name.end(), [](char c) { return c >= ' ' && c < 0x7F; }) ? name : std::string();
+        return number >= 0xFD ? story::listed_name(game, 0x6595, number - 0xFD) : story::listed_name(game, 0x6BCF, number < 0x52 ? number : 0);
     }
     // Minutes played; nothing before a game has begun.
     std::optional<int> time_played(const pce::Bus& bus) const {
@@ -327,7 +323,7 @@ private:
             if (done == 64) cpu.pc = 0x6073;
             return true;
         }
-        const auto text = story::prepare(game, cpu.a, cpu.pc == story::prepare_checked, check ? TextChanges{} : text_changes_);
+        const auto text = story::prepare(game, cpu.a, cpu.pc == story::prepare_checked, check || language::is_japanese() ? TextChanges{} : text_changes_);
         if (!text) return false;
         ++calls_[text_index];
         Effects effects; for (const auto& [at, value] : text->writes) effects.writes.push_back({at, value});

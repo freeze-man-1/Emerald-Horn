@@ -6,14 +6,23 @@
 // docs/battle-map.md, "Two languages".
 #pragma once
 #include <algorithm>
+#include <cstdint>
 #include <iterator>
+#include <span>
 #include <string_view>
+#include <vector>
 
 namespace ed::language {
 
 enum Language : unsigned { english = 0, japanese = 1 };
 inline Language now = english;                                       // set once, when the disc is opened
 inline bool is_japanese() { return now == japanese; }
+
+// The port's own pages are in English. In Japanese they take the names of items,
+// places and magic from the English disc: here is the piece of it that has them,
+// at the place in memory where it would be. Empty if there is no English disc.
+inline std::vector<std::uint8_t> english_names;
+inline std::span<const std::uint8_t> with_names(std::span<const std::uint8_t> ram) { return is_japanese() ? std::span<const std::uint8_t>(english_names) : ram; }
 
 inline constexpr int start_again_code = 77;                       // the game ends with it when the launcher shall start it again
 
@@ -29,7 +38,7 @@ inline constexpr std::string_view only_english[] = {
     // the menus and lists: other words, other places
     "main menu*", "equip*", "items*", "info*", "party", "party: *", "system*", "status*", "numbers*", "item list*", "item details*", "whose*", "panel*",
     "text", "text at",
-    "shop: goods", "shop: money", "shop: sell", "shop: belongings", "store: contents", "store: bag*", "inn: sleep", "name for the message",
+    "shop: goods", "shop: money", "shop: sell", "shop: belongings", "shop: whose", "shop: for whom", "store: contents", "store: shown", "store: bag*", "inn: sleep", "name for the message",
     "load list*", "save list*",
     "victory*", "who grows", "more levels", "level up: *", "party recovers", "next one recovers",
 };

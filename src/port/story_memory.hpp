@@ -3,6 +3,7 @@
 #include "../rules/script.hpp"
 #include "../rules/text.hpp"
 #include "battle_memory.hpp"
+#include "language.hpp"
 #include "party_memory.hpp"
 #include "../rules/turns.hpp"
 #include "pce/runtime.hpp"
@@ -104,6 +105,15 @@ private:
     std::uint8_t at(int offset) const { return byte(area + offset); }
     std::uint32_t group_start(int group) const { return base + (byte(table + group * 2) | byte(table + group * 2 + 1) << 8); }
 };
+
+// The nth name of a list in bank $71, in letters: as the English game has it.
+inline std::string listed_name(std::span<const std::uint8_t> game, std::uint32_t list, int number) {
+    const auto ram = language::with_names(game); if (ram.empty()) return {};
+    auto at = memory::in_code(0x71, list); std::string packed;
+    for (int skip = number, guard = 0; skip > 0 && guard < 0x1000; ++guard) if (!ram[at++]) --skip;
+    while (ram[at] && packed.size() < 40) packed += char(ram[at++]);
+    auto text = AreaText(ram).plain(packed); std::erase_if(text, [](char c) { return c < ' ' || c > '~'; }); return text;
+}
 
 // What the original's text routine writes: the text at the pointer in $7E, which
 // ends up at the closing zero. Nothing if the message buffer couldn't hold it.
