@@ -45,7 +45,7 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
         {"rewind", &extra.rewind, 0, 1, "Game", "Rewind", "Hold Backspace, or Back + left trigger", off_on},
         {"debug_menu", &extra.debug_menu, 0, 1, "Game", "Developers' menu", "Hold Run, press Select while walking", off_on},
         {"battle_speed", &extra.battle_speed, 1, 4, "Battle", "Battle speed", "The music and your own decisions keep their pace", {{"Original", 1}, {"2x", 2}, {"3x", 3}, {"4x", 4}}},
-        {"enemy_hp", &extra.enemy_hp, 0, 3, "Battle", "Show enemy HP", "Above every enemy", {{"Off", 0}, {"Bars", 1}, {"Numbers", 2}, {"Both", 3}}},
+        {"enemy_hp", &extra.enemy_hp, 0, 3, "Battle", "Show enemy HP", "Under every enemy", {{"Off", 0}, {"Bars", 1}, {"Numbers", 2}, {"Both", 3}}},
         {"party_damage_percent", &tuning.battle.party_damage_percent, 0, 10000, "Battle", "Your damage", "", damage},
         {"party_magic_damage_percent", &tuning.actions.party_magic_damage_percent, 0, 10000, "Battle", "Your magic", "Also techniques and items", damage},
         {"party_action_points_percent", &tuning.turns.party_action_points_percent, 1, 1000, "Battle", "Your action points", "Steps and attacks each turn", percent({50, 75, 100, 150, 200, 300})},

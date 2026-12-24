@@ -201,7 +201,7 @@ void ed::draw_collision_boxes(const pce::DesktopFrameInput& input, pce::VideoFra
     map.source.byte = {};
 }
 
-// Hit points over every enemy in a fight, as bars, numbers or both.
+// Hit points under every enemy in a fight, as bars, numbers or both.
 void ed::draw_enemy_hp(const pce::DesktopFrameInput& input, pce::VideoFrame& frame, unsigned how) {
     const auto work = [&](int at) { return int(input.peek(memory::work(std::uint32_t(at))).value_or(0)); };
     const auto of = [&](int column, int who) { return int(input.peek(memory::stats(std::uint32_t(column + who))).value_or(0)); };
