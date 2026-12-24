@@ -128,7 +128,8 @@ public:
             box(x - w, y - unit / 2, x + w, y - unit / 2 + unit, black); if (!c.open) box(x - unit, y - unit, x + unit, y + unit, white);
         }
         for (std::size_t i = 0; i < marks_.exits.size(); ++i) {
-            const auto p = middle(marks_.exits[i].exit); label(at_x(p.first), at_y(p.second), std::to_string(i + 1), green);
+            const auto p = middle(marks_.exits[i].exit); const int px = at_x(p.first), py = at_y(p.second);
+            if (px >= 0 && py >= 0 && px <= wide_ && py <= high_) label(px, py, std::to_string(i + 1), green);      // not those beyond the edge when closer
         }
         const int x = at_x(leader_x_ * 8 + 8), y = at_y(leader_y_ * 8 + 8), r = 3 * unit;
         for (int dy = -r - unit; dy <= r + unit; ++dy) for (int dx = -r - unit; dx <= r + unit; ++dx) if (const int d = dx * dx + dy * dy; d <= (r + unit) * (r + unit)) box(x + dx, y + dy, x + dx + 1, y + dy + 1, d > r * r ? white : red);
