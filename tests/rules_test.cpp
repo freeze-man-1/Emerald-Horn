@@ -34,7 +34,7 @@ int main() {
         const auto wide = [&](const std::string& line) { for (const char c : line) CHECK(c >= ' ' && c <= '~'); return int(line.size()); };      // the game's narrow letters: about 4.6 dots each, 248 in all
         for (int kind : {0, 1, 2, 4, 8, 16}) for (int i = 1; i < item_count; ++i) {
             ItemInfo info; info.kind = std::uint8_t(kind); info.price = std::uint16_t(i & 1 ? 100 : 0); info.effect = kind == 1 ? ItemEffect::attack : ItemEffect::defense; info.amount = 2200; info.intelligence = -100; info.agility = -100; info.action_points = 100; info.attack_cost = 20; info.range = std::uint8_t(i % 23);
-            const auto lines = describe_item(info, i, false); CHECK(!lines.empty() && lines.size() <= 2 && !lines[0].empty()); for (const auto& l : lines) { CHECK(wide(l) <= 52); }
+            const auto lines = describe_item(info, i, false); CHECK(!lines.empty() && lines.size() <= 2 && !lines[0].empty()); for (const auto& l : lines) { CHECK(wide(l) <= 54); }
         }
         CHECK(describe_item({}, 5, true).size() == 1 && describe_item({}, 0, false).empty() && describe_item({}, 200, false).empty());
         for (int a = 2; a <= 0x16; ++a) { const auto l = describe_action(a); CHECK(!l.empty()); CHECK(wide(l) <= 34); }

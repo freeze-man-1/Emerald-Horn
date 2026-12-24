@@ -41,7 +41,7 @@ std::vector<std::string> describe_item(const ItemInfo& i, int number, bool of_th
     if (number <= 0 || number >= item_count) return {};
     if (auto lines = use(number); !lines.empty()) return lines;
     if (!(i.kind & 15)) return {i.price ? "Can't be used. Sell it, or give it to" : "Can't be used or sold.", i.price ? "somebody who asks for it." : ""};
-    std::string first = i.kind & item_kind::weapon ? "Weapon" : i.kind & item_kind::armor ? "Armor" : i.kind & item_kind::shield ? "Shield, ring or bracelet" : "Helmet", more;
+    std::string first = i.kind & item_kind::weapon ? "Weapon" : i.kind & item_kind::armor ? "Armor" : i.kind & item_kind::shield ? "Shield" : "Helmet", more;
     const auto add = [&](const char* what, int by) { if (by) more += (more.empty() ? "" : ", ") + std::string(what) + " " + plus(by); };
     if (i.effect == ItemEffect::attack) add("STR", i.amount);
     if (i.effect == ItemEffect::defense) add("DEF", i.amount);
