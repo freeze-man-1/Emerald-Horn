@@ -1,5 +1,5 @@
 {
- "updated": "23 December 2026",
+ "updated": "24 December 2026",
  "status": {
   "done": "Done",
   "part": "Partly done",
@@ -488,8 +488,18 @@
      "In-between pictures on fast screens while walking, twelve display styles, and very wide windows."
     ],
     [
+     "done",
+     "Launcher",
+     "A window in the style of the game's own menu: setup, every setting, the keys, mods, and your newest save."
+    ],
+    [
+     "done",
+     "In-game menu in the same style",
+     "The same pages while you play (F1), with keyboard, mouse or gamepad."
+    ],
+    [
      "todo",
-     "Read-aloud text, launcher with settings",
+     "Read-aloud text",
      "Next on the list."
     ],
     [
@@ -539,7 +549,7 @@
  "next": [
   [
    "Needs you",
-   "Play build 19 on Windows",
+   "Play build 20 on Windows",
    "A few hours of normal play would show whether the story works in order. Only separate scenes were tested here."
   ],
   [
@@ -550,7 +560,7 @@
   [
    "Being made",
    "New features",
-   "Next: text read aloud, then a launcher with all settings."
+   "Next: text read aloud."
   ],
   [
    "Needs you",
