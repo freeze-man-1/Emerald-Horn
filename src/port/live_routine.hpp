@@ -2,6 +2,7 @@
 // can't be described as a list of changed bytes, unlike those in
 // rewritten_routines.hpp. It runs on the live machine and returns by itself.
 #pragma once
+#include "language.hpp"
 #include "pce/runtime.hpp"
 #include <algorithm>
 #include <cstdint>

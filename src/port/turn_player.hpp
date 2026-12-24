@@ -181,7 +181,7 @@ private:
             const auto& shot = script_[next_++]; const auto [cue, value, who] = shot.event;
             put_state(shot.state, put);
             // Holding the button hurries repeated shots along: no pauses, one sound.
-            const bool hurry = work(0x2228) & 1;
+            const bool hurry = !language::is_japanese() && work(0x2228) & 1;
             if (cue == Cue::wait && hurry) continue;
             if (hurry && (cue == Cue::sound || (cue == Cue::projectile && value == 0x24)) && next_ >= 4 && script_[next_ - 4].event == shot.event) continue;
             cpu.a = std::uint8_t(value); cpu.x = 0; cpu.y = std::uint8_t(who);

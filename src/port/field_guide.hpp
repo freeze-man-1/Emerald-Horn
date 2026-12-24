@@ -219,10 +219,7 @@ private:
     }
     std::string contents(Ram ram, const guide::Chest& c) const {
         if (!c.item) return std::to_string(c.gold) + " Pulse";
-        auto at = memory::in_code(0x71, 0x65C8); std::string packed;
-        for (int skip = story::gift_here(ram, *c.item), guard = 0; skip > 0 && guard < 0x1000; ++guard) if (!ram[at++]) --skip;
-        while (ram[at] && packed.size() < 40) packed += char(ram[at++]);
-        return tidy(story::AreaText(ram).plain(packed));
+        return story::listed_name(ram, 0x65C8, story::gift_here(ram, *c.item));
     }
     static std::string tidy(std::string text) { std::erase_if(text, [](char c) { return c < ' ' || c > '~'; }); return text; }
     void show_all() { centre_x_ = (left_ + right_) / 2; centre_y_ = (top_ + bottom_) / 2; }
@@ -250,9 +247,12 @@ private:
     void meet(Ram ram, int who, int type) {
         auto& e = notes.enemies[type]; ++e.met; changed_ = true;
         const auto of = [&](int column) { return int(ram[memory::stats(std::uint32_t(column + who))]); }; const auto word = [&](int low, int high) { return of(low) | of(high) << 8; };
-        const story::AreaText text(ram); auto name = text.plain(text.prepare(ram[memory::work(0x2640)], of(0xE9D1)));
-        if (wording && !wording->empty()) if (const auto* other = wording->find(name)) name = text.plain(*other);
-        if (name = tidy(name); !name.empty() && name.size() <= 24) e.name = name; else if (e.name.empty()) e.name = "Unnamed";
+        if (language::is_japanese()) { if (e.name.empty()) e.name = "Enemy " + std::to_string(type); }      // until met in English
+        else {
+            const story::AreaText text(ram); auto name = text.plain(text.prepare(ram[memory::work(0x2640)], of(0xE9D1)));
+            if (wording && !wording->empty()) if (const auto* other = wording->find(name)) name = text.plain(*other);
+            if (name = tidy(name); !name.empty() && name.size() <= 24) e.name = name; else if (e.name.empty()) e.name = "Unnamed";
+        }
         guide::EnemyNumbers n{type, of(0xE831), of(0xE899), of(0xE8B3), word(0xE84B, 0xE858), word(0xE865, 0xE872), word(0xEABB, 0xEAC8), -1, -1};      // as they stand there
         for (const auto& known : scripts(ram).enemies()) if (known.type == type) {
             n = known; if (!data) break;

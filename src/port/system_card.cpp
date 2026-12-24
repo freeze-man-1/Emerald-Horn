@@ -93,12 +93,27 @@ void format_backup(Guest& g) {
     if (asked) { std::array<std::uint8_t, 0x800> memory{}; std::copy(empty_backup.begin(), empty_backup.end(), memory.begin()); g.bus.load(0xF7u << 13, memory.data(), memory.size()); }
     g.result(asked ? 0 : 1); g.spend(20000); g.go_back();
 }
-// ex_getfnt: the card's Japanese letters aren't here. The English text never
-// asks for them; anything that does gets an empty frame.
+// The twelve rows of a Japanese letter, or nothing if there is no such letter.
+constexpr char kanji[] =
+#include "kanji.inc"
+    ;
+std::array<int, 12> kanji_rows(int code) {
+    const int high = code >> 8, low = code & 0xFF, lead = high - (high < 0xA0 ? 0x81 : 0xC1);
+    if (lead < 0 || lead > 0x2E || low < 0x40 || low == 0x7F || low > 0xFC) return {};
+    const int cell = low - (low < 0x7F ? 0x40 : 0x41), row = lead * 2 + (cell >= 94) + 1;      // Shift-JIS puts two rows of 94 letters into one
+    if ((row > 8 && row < 16) || row > 84) return {};
+    const auto bits = [](char c) { return c >= 'a' ? c - 'a' + 26 : c >= 'A' ? c - 'A' : c >= '0' ? c - '0' + 52 : c == '+' ? 62 : 63; };
+    const int at = ((row < 9 ? row - 1 : row - 8) * 94 + cell % 94) * 24; std::array<int, 12> rows{};
+    for (int i = 0; i < 12; ++i) rows[std::size_t(i)] = bits(kanji[at + i * 2]) << 6 | bits(kanji[at + i * 2 + 1]);
+    return rows;
+}
+// ex_getfnt: a Japanese letter as a picture. Letters that don't exist are an empty frame.
 void letter(Guest& g) {
-    const int at = g.word(bx), code = g.word(ax), high = g.get(dx + 1) & 1 ? 12 : 16;
+    const int at = g.word(bx), code = g.word(ax), high = g.get(dx + 1) & 1 ? 12 : 16; const auto rows = kanji_rows(code);
+    const bool known = code == 0x8140 || std::ranges::any_of(rows, [](int row) { return row != 0; });
     for (int row = 0; row < 16; ++row) {
-        const int line = code == 0x8140 || row >= high ? 0 : row == 1 || row == high - 2 ? 0x7FFF << (16 - high + 1) & 0x7FFF : row > 1 && row < high - 2 ? 0x4000 | 1 << (17 - high) : 0;
+        const int in = row - (high - 12) / 2, frame = in == 1 || in == 10 ? 0x3FF : in > 1 && in < 10 ? 0x201 : 0;
+        const int line = in < 0 || in > 11 ? 0 : (known ? rows[std::size_t(in)] : frame) << (high == 12 ? 4 : 2);
         g.put(at + row * 2, line >> 8); g.put(at + row * 2 + 1, line);
     }
     g.spend(1500); g.result(0); g.go_back();

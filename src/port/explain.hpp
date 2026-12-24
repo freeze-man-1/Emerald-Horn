@@ -16,14 +16,6 @@ struct Note { What what = nothing; int number = 0, pictures = 0; };
 inline Note note;
 inline void on(What what, int number) { note = {what, number, 4}; }  // said again in every picture while it lasts
 
-// The nth of the game's names, spelled out.
-inline std::string name(std::span<const std::uint8_t> ram, int bank, int list, int number) {
-    auto at = memory::in_code(std::uint8_t(bank), std::uint32_t(list)); std::string packed;
-    for (int skip = number, guard = 0; skip > 0 && guard < 0x1000; ++guard) if (!ram[at++]) --skip;
-    while (ram[at] && packed.size() < 40) packed += char(ram[at++]);
-    auto text = story::AreaText(ram).plain(packed); std::erase_if(text, [](char c) { return c < ' ' || c > '~'; }); return text;
-}
-
 // For the next picture: nothing if no menu asked lately.
 inline std::vector<std::string> lines(std::span<const std::uint8_t> ram, const Tuning& tuning) {
     if (note.pictures <= 0) return {};
@@ -33,7 +25,7 @@ inline std::vector<std::string> lines(std::span<const std::uint8_t> ram, const T
     std::vector<std::string> out;
     if (note.what == magic && note.number < party_slots) for (const auto action : memory::read_party(ram).members[std::size_t(note.number)].actions)
         if (const auto what = describe_action(action, tuning.data); !what.empty()) {
-            const auto line = name(ram, 0x71, 0x7090, action + 0x6C) + " (" + std::to_string(action_cost(action, tuning.data)) + "): " + what;
+            const auto line = story::listed_name(ram, 0x7090, action + 0x6C) + " (" + std::to_string(action_cost(action, tuning.data)) + "): " + what;
             if (std::find(out.begin(), out.end(), line) == out.end()) out.push_back(line);
         }
     return out;

@@ -222,7 +222,7 @@ public:
         if (turns_.watching() && cpu.mpr[3] == 0x6B && cpu.pc >= 0x6F00 && cpu.pc < 0x7090) return false;      // covered by checking the whole turn
         for (std::size_t i = here - 1; i < routine_count && routine(i).address == cpu.pc; ++i)
             // A film's program and the ordinary one share banks, so the code decides.
-            if (cpu.mpr[cpu.pc >> 13] == routine(i).bank && code_matches(routine(i), view(bus))) return enter(i, bus, cpu);
+            if (cpu.mpr[cpu.pc >> 13] == routine(i).bank && right_here(routine_right(), i) && code_matches(routine(i), view(bus))) return enter(i, bus, cpu);
         return false;
     }
 public:
@@ -237,11 +237,7 @@ public:
     static std::string place_name(const pce::Bus& bus) { return place_name(view(bus)); }
     static std::string place_name(std::span<const std::uint8_t> game) {
         const int number = game[memory::work(0x348D)];
-        auto at = memory::in_code(0x71, number >= 0xFD ? 0x6595 : 0x6BCF);
-        for (int skip = number >= 0xFD ? number - 0xFD : number < 0x52 ? number : 0; skip > 0;) if (!game[at++]) --skip;
-        std::string packed; while (game[at] && packed.size() < 40) packed += char(game[at++]);
-        const auto name = story::AreaText(game).plain(packed);
-        return !name.empty() && name.size() <= 40 && std::all_of(name.begin(), name.end(), [](char c) { return c >= ' ' && c < 0x7F; }) ? name : std::string();
+        return number >= 0xFD ? story::listed_name(game, 0x6595, number - 0xFD) : story::listed_name(game, 0x6BCF, number < 0x52 ? number : 0);
     }
     // Minutes played; nothing before a game has begun.
     std::optional<int> time_played(const pce::Bus& bus) const {
@@ -287,9 +283,18 @@ private:
         }();
         return places[pc & 0x3FFF];
     }
+    // ED_ORIGINAL="name,other*": leaves these to the original code, to find a wrong one. In Japanese only.
+    static bool left_out(std::string_view name) {
+        static const std::string names = std::getenv("ED_ORIGINAL") ? std::getenv("ED_ORIGINAL") : ""; std::istringstream in(names);
+        for (std::string n; std::getline(in, n, ',');) if (language::matches(name, n)) return true;
+        return false;
+    }
+    // Which routines are right in both languages. English uses all of them.
+    template <std::size_t n> static bool right_here(const std::bitset<n>& both, std::size_t i) { static const bool try_all = std::getenv("ED_TRY_ALL"); return !language::is_japanese() || both[i] || try_all; }      // ED_TRY_ALL: for the search for what is right
+    static const std::bitset<live_count>& live_right() { static const auto t = [] { std::bitset<live_count> b; for (std::size_t i = 0; i < live_count; ++i) b[i] = language::in_both(live(i).name) && !left_out(live(i).name); return b; }(); return t; }
     static bool fits(std::size_t i, const pce::Bus& bus, const pce::Cpu& cpu) {
         const auto& r = live(i);
-        return cpu.pc == r.address && cpu.mpr[cpu.pc >> 13] == r.bank && (cpu.mpr[7] == 0x87 || (r.anywhere && !cpu.mpr[7])) && code_matches(r, bus.bytes->data());
+        return cpu.pc == r.address && cpu.mpr[cpu.pc >> 13] == r.bank && right_here(live_right(), i) && (cpu.mpr[7] == 0x87 || (r.anywhere && !cpu.mpr[7])) && code_matches(r, bus.bytes->data());
     }
     bool draw_and_move(pce::Bus& bus, pce::Cpu& cpu) {
         if (cpu.pc >= 0x8000 || cpu.mpr[1] != 0xF8) return false;
@@ -337,7 +342,7 @@ private:
             if (done == 64) cpu.pc = 0x6073;
             return true;
         }
-        const auto text = story::prepare(game, cpu.a, cpu.pc == story::prepare_checked, check ? TextChanges{} : text_changes_);
+        const auto text = story::prepare(game, cpu.a, cpu.pc == story::prepare_checked, check || language::is_japanese() ? TextChanges{} : text_changes_);
         if (!text) return false;
         ++calls_[text_index];
         Effects effects; for (const auto& [at, value] : text->writes) effects.writes.push_back({at, value});
@@ -385,6 +390,7 @@ private:
         }();
         return all[i];
     }
+    static const std::bitset<routine_count>& routine_right() { static const auto t = [] { std::bitset<routine_count> b; for (std::size_t i = 0; i < routine_count; ++i) b[i] = language::in_both(routine(i).name) && !left_out(routine(i).name); return b; }(); return t; }
     static const std::vector<std::uint16_t>& lookup() {           // address -> first routine there, plus one
         static const auto table = [] {
             std::vector<std::uint16_t> t(0x4000);

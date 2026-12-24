@@ -119,3 +119,10 @@ named per-frame memory blocks, a preceding-frame mismatch history, explicit
 recording-core settings and instruction/I/O divergence diagnostics. Their
 calibration constants and permissive diagnostic comparisons are not adopted as
 hardware truths or qualification rules.
+
+## Japanese letters
+
+`src/port/kanji.inc` has the 12 x 12 characters of the Shinonome font (Yasuyuki
+Furukawa and others), which is in the public domain. They were taken from
+[plan9port](https://github.com/9fans/plan9port/tree/master/font/shinonome) with
+`tools/make_kanji.py`. The game uses them in Japanese when there is no System Card.

@@ -1,4 +1,5 @@
 // Emerald Dragon PC port launcher: one-time setup from the player's own files, then play.
+#include "../src/rules/disc_difference.hpp"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -139,6 +140,29 @@ void copy_range(std::ifstream& in,u64 from,u64 to,const fs::path& out){
     for(u64 n=to-from;n;){auto c=std::min<u64>(n,b.size());if(!in.read(b.data(),std::streamsize(c)))fail("your disc image could not be read to the end");o.write(b.data(),std::streamsize(c));n-=c;}
     o.flush();if(!o)fail("could not write "+out.filename().string()+" (is the drive full? setup needs about 1 GB free)");
 }
+// The game data out of the whole disc image: 2048 bytes of each of its sectors.
+void take_data(std::ifstream& in,const fs::path& out){
+    in.clear();in.seekg(std::streamoff(DATA1*SECT));std::ofstream o(out,std::ios::binary|std::ios::trunc);std::vector<char> s(SECT);
+    for(u64 i=DATA1;i<AUDIO;i++){if(!in.read(s.data(),SECT))fail("disc image ended early");o.write(s.data()+16,2048);}
+    o.flush();if(!o)fail("could not write game data (is the drive full? setup needs about 1 GB free)");
+}
+// What the Japanese original has that the English data has not, for the language choice.
+void keep_japanese(const fs::path& english,const fs::path& japanese,const fs::path& out){
+    std::ifstream e(english,std::ios::binary),j(japanese,std::ios::binary);const auto d=ed::DiscDifference::between(e,j);
+    if(!d)return;                                        // the game still works, in English only
+    auto fresh=out;fresh+=".new";{std::ofstream o(fresh,std::ios::binary|std::ios::trunc);d->write(o);if(!o.flush())return;}
+    std::error_code x;fs::rename(fresh,out,x);
+}
+// Installed before there was a choice: if the disc image is in the folder again, take the Japanese data now.
+void add_japanese(const fs::path& root,const fs::path& data){
+    fs::path bin;each_file(root,[&](const fs::path& p,u64 n){if(n==SECTORS*SECT&&bin.empty())bin=p;});
+    if(bin.empty())return;
+    std::cout<<"Taking the Japanese game data from "<<bin.filename().string()<<"...\n"<<std::flush;
+    std::ifstream in(bin,std::ios::binary);const auto jp=data/"japanese.tmp";take_data(in,jp);
+    if(file_sha(jp)==JP_SHA)keep_japanese(data/"ed_en_02.iso",jp,data/"japanese.dif");
+    std::error_code e;fs::remove(jp,e);
+    std::cout<<(fs::exists(data/"japanese.dif")?"Done. The language can be chosen in the menu (F1).\n\n":"This isn't Emerald Dragon Rev 1, so there is no Japanese.\n\n");
+}
 void setup(const fs::path& root,const fs::path& data){
     std::cout<<"First-time setup. This is done once and takes a minute.\n\n";
     fs::create_directories(data);
@@ -161,15 +185,14 @@ void setup(const fs::path& root,const fs::path& data){
     std::cout<<"  Disc image:  "<<bin.filename().string()<<"\n  Reading game data...\n"<<std::flush;
     std::ifstream in(bin,std::ios::binary);
     const auto jp=data/"japanese.tmp",en=data/"english.tmp";
-    {in.seekg(std::streamoff(DATA1*SECT));std::ofstream o(jp,std::ios::binary|std::ios::trunc);std::vector<char> s(SECT);
-        for(u64 i=DATA1;i<AUDIO;i++){if(!in.read(s.data(),SECT))fail("disc image ended early");o.write(s.data()+16,2048);}
-        o.flush();if(!o)fail("could not write game data (is the drive full? setup needs about 1 GB free)");}
+    take_data(in,jp);
     if(file_sha(jp)!=JP_SHA)fail("This disc image's game data is not Emerald Dragon Rev 1, which this port needs.");
     std::cout<<"  Applying the English translation...\n"<<std::flush;
     std::error_code e;fs::remove(en,e);
     if(run(tool,{"-d","-f","-s",jp,patch,en},data/"patch-log.txt")||!fs::exists(en)||file_sha(en)!=EN_SHA)fail("The English patch did not apply. Details are in data\\patch-log.txt.");
     std::cout<<"  Copying the soundtrack...\n"<<std::flush;
     copy_range(in,0,DATA0*SECT,data/"ed_en_01.bin");copy_range(in,AUDIO*SECT,SECTORS*SECT,data/"ed_en_audio.bin");
+    keep_japanese(en,jp,data/"japanese.dif");
     fs::rename(en,data/"ed_en_02.iso");fs::remove(jp,e);
     if(!bios.empty()){std::ofstream(data/"syscard.pce",std::ios::binary).write(bios.data(),std::streamsize(bios.size()));}
     if(!fs::exists(data/"save.bram")){std::array<char,2048> b{'H','U','B','M',0,char(0x88),0x10,char(0x80)};std::ofstream(data/"save.bram",std::ios::binary).write(b.data(),2048);}
@@ -188,6 +211,7 @@ int main(int argc,char** argv){
         const auto data=root/"data";
         std::cout<<"EMERALD DRAGON - PC port (static recompilation)\n\n";
         if(!fs::exists(data/"ed_en.cue"))setup(root,data);
+        else if(!fs::exists(data/"japanese.dif"))add_japanese(root,data);
         for(auto d:{"quicksave","marks"})fs::create_directories(data/d);
         fs::create_directories(root/"screenshots");
 #ifndef PUBLIC_EDITION
@@ -198,7 +222,7 @@ int main(int argc,char** argv){
             "--disc",data/"ed_en.cue","--bram",data/"save.bram","--bram-live",data/"save.bram","--joypad","2","--joypad-region","usa",
             "--video-output","continuous","--audio-output","on","--cd-unknown-status","gear-good",
             "--input-profile",root/"input.json","--quick-state-dir",data/"quicksave","--screenshot-dir",root/"screenshots",
-            "--marks-dir",data/"marks"};
+            "--marks-dir",data/"marks","--language-data",data/"japanese.dif"};
 #ifndef PUBLIC_EDITION
         a.push_back("--residual-log");a.push_back(root/"playlogs"/name);
 #endif
@@ -208,7 +232,8 @@ int main(int argc,char** argv){
         for(int i=1;i<argc;i++)a.push_back(argv[i]);
         std::cout<<"Starting. Arrows move, Z = I (talk/confirm), X = II (menu/cancel), Enter = Run, Shift = Select.\n"
                    "F5/F9 quick save/load, Backspace go back in time, Tab fast-forward, F1 settings, F8 mark a problem, F11 fullscreen, Esc quit.\n"<<std::flush;
-        int c=run(game,a,data/"last-run.txt");
+        constexpr int start_again=77;                    // the language was changed; see src/port/language.hpp
+        int c;do c=run(game,a,data/"last-run.txt");while(c==start_again);
         // Some graphics drivers can't do the sharp shader. The plain picture always works.
         if(c){
             std::ifstream log(data/"last-run.txt");const std::string why((std::istreambuf_iterator<char>(log)),{});

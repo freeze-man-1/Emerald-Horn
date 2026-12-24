@@ -25,7 +25,8 @@ struct ExtraSettings { unsigned sort_bags = 0, debug_menu = 0, disc_speed = 1, m
     resume = 0, rewind = 1, shop_compare = 0, instant_text = 0, always_run = 0,
     less_flashing = 0, colour_filter = 0, colours = 0, play_timer = 0, guide_map = 0, explain = 0, sharp_letters = 0,
     smooth_motion = 0, filter_strength = 100,
-    mouse = 1; };
+    mouse = 1,
+    language = 0; };
 
 // For the parts of the port that have no way to LiveRules, which sets it.
 inline const ExtraSettings* chosen_extras = nullptr;
@@ -93,7 +94,8 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
         {"random_enemies", &tuning.random.enemies, 0, 1, "Randomizer", "Enemies", "Up to a third stronger or weaker", off_on},
         {"fix_confuse_spell", &tuning.actions.fix_confuse_spell, 0, 1, "Original mistakes", "Fix confusion spell", "It works when it should fail", off_on},
         {"fix_bow_beam", &tuning.actions.fix_bow_beam, 0, 1, "Original mistakes", "Fix piercing arrow", "It was meant to widen as it flies", off_on},
-        // Only in the files.
+        // Only in the files; the menu has a page of its own for the language.
+        {"language", &extra.language, 0, 1, "", "", "", {}},
         {"critical_start", &tuning.battle.critical_start, 0, 255, "", "", "", {}},
         {"hit_roll", &tuning.battle.hit_roll, 1, 255, "", "", "", {}},
     };

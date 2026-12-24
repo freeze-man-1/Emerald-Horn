@@ -69,7 +69,7 @@ private:
     }
     static bool playing(Ram ram) { return (ram[memory::work(0x2635)] | ram[memory::work(0x2636)] << 8) != 0xFFFF && ram[memory::stats(0xE80A)] == atrushan && ram[memory::work(0x263A)] == ram[memory::work(0x2643)]; }
     GameTables tables(Ram ram) const { auto t = memory::read_tables(ram); if (tuning) apply_changes(t, tuning->data); return t; }
-    static std::string person(Ram ram, int type) { return explain::name(ram, 0x71, 0x6AF6, type < 16 ? type : 0); }
+    static std::string person(Ram ram, int type) { return story::listed_name(ram, 0x6AF6, type < 16 ? type : 0); }
 };
 
 } // namespace ed

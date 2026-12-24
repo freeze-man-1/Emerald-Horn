@@ -168,7 +168,7 @@ inline bool after_colours(Core& m) {
     read_pads(m); join_buttons(m); const bool reset = wants_reset(m); m.spend(1390);
     if (reset) { m.come_back_to(0x40F0); return m.jump(0xE000, 0); }
     m.put(at::collected, m.get(at::pressed) | m.get(at::collected)); count_time(m); show_scroll(m); m.add(at::frames, 1);
-    if (m.get(at::song_playing)) { m.come_back_to(0x4105); return m.jump(0x5EA4, 0); }       // music made by the game itself
+    if (!language::is_japanese() && m.get(at::song_playing)) { m.come_back_to(0x4105); return m.jump(0x5EA4, 0); }       // music made by the game itself
     m.add(at::song_clock, 1); m.spend(190);
     return screen_interrupt_ends(m);
 }
@@ -322,14 +322,14 @@ inline bool answer_and_end(Core& m) { m.cpu.y = m.get(at::task_partner + m.get(a
 
 // The new sprite table is written beside the one on show.
 inline bool begin_sprites(Core& m) {
-    if (m.get(at::song_playing + 1)) return false;                   // the game's own music wants its turn there
+    if (!language::is_japanese() && m.get(at::song_playing + 1)) return false;                   // the game's own music wants its turn there
     m.put(at::bank_stack + m.get(at::call_depth), m.cpu.mpr[3]); m.put(at::sprite_count, 0); m.select(0); m.video(1, m.get(at::sprite_table)); m.put(at::sprite_table + 1, m.get(at::sprite_table + 1) ^ 1); m.video(2, m.get(at::sprite_table + 1));
-    m.select(2); m.put(0x5EC5, 0xFF); return m.jump(0x5C5A, 100);
+    m.select(2); if (!language::is_japanese()) m.put(0x5EC5, 0xFF); return m.jump(0x5C5A, 100);
 }
 inline bool finish_sprites(Core& m) {
     m.put(at::bank_stack + m.get(at::call_depth), m.cpu.mpr[3]);
     m.put(at::latched_x, m.get(at::scroll_x)); m.put(at::latched_x_high, m.get(at::scroll_x + 1)); m.put(at::latched_y, m.get(at::scroll_y)); m.put(at::scroll_latched, 1);
-    m.select(0x13); m.video(1, m.get(at::sprite_table)); m.put(0x5EC5, 0); m.result(m.get(at::sprite_table + 1)); m.video(2, m.cpu.a);
+    m.select(0x13); m.video(1, m.get(at::sprite_table)); if (!language::is_japanese()) m.put(0x5EC5, 0); m.result(m.get(at::sprite_table + 1)); m.video(2, m.cpu.a);
     m.flag(pce::I, false); return m.done(100);
 }
 

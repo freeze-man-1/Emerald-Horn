@@ -435,3 +435,28 @@ Seven typical scenes ran 250 million original instructions before this step and 
 - Transitions 69:685c, twice the kind plus 1 for coming back: 0 black, 1 white, 2 at once, 3 and 4 only the scenery, 5 and 6 half dark. $29b2/$29d8 keep the caller's address. $20ad counts running fades.
 - Disc: area n begins at sector n * 128 + 2; $3c28 has the number of sectors. The first 80 go to bank $73 on, the rest into the voice chip's memory.
 - Sets of tiles and figures may have numbers up to 255.
+
+## Two languages
+
+The Japanese original and the English translation differ in 1,599 of the 49,304
+sectors of the data track. The music and voices are the same. The launcher keeps
+the Japanese version of those sectors in `data/japanese.dif` (`src/rules/disc_difference.hpp`),
+made on the player's machine, and `src/port/two_discs.hpp` lays it over the English disc.
+Which language runs is read off the disc itself: byte $41102 of the data track.
+
+Most of the code is the same. What the translation changed:
+- letters: its own fonts, letter pairs and widths (banks $69, $6B, $6C), the printing at 68:51xx;
+- menus, lists, shops and the victory text, laid out for those letters (6A, 6C, 6D, 6E, 6F, 70);
+- names and messages (71);
+- subtitles, with a call in the frame interrupt (68:40xx) and in the sprite list;
+- button I hurries effects along in fights (6C:7F3F).
+
+How the C++ routines were sorted: the original played in Japanese (and in English, as
+the measure) with `--battle-rules verify`, `ED_CHECK=all` and `ED_TRY_ALL=1`, so that every
+routine was compared with the original code it stands for. Those that were wrong only in
+Japanese are in the table `only_english` of `src/port/language.hpp`; the original code
+does their work there. A few routines have a small branch of their own. `ED_ORIGINAL="name,other*"`
+leaves more of them to the original code, to find one that is wrong.
+
+In-game saves have the same layout and the same meaning in both languages. Quick saves
+belong to one language.

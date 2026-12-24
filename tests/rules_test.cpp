@@ -3,6 +3,8 @@
 #include "../src/rules/companions.hpp"
 #include <set>
 #include "../src/rules/letters.hpp"
+#include "../src/port/language.hpp"
+#include "../src/rules/disc_difference.hpp"
 #include "../src/rules/describe.hpp"
 #include "../src/rules/between.hpp"
 #include "../src/rules/pointer.hpp"
@@ -68,6 +70,14 @@ int main() {
         CHECK(unicode_of(letter('A')) == U'A' && unicode_of(letter('^')) == 0x2026 && unicode_of(letter(' ')) == 0 && unicode_of({LetterName::small, '^', false}) == U'^');
         CHECK(unicode_of({LetterName::full, 0x82A0, false}) == 0x3042);
         CHECK(unicode_of({LetterName::full, 0x889F, false}) == 0x4E9C && unicode_of({LetterName::full, 0x8340, false}) == 0x30A1 && unicode_of({LetterName::full, 0x8180, false}) == 0x00F7 && unicode_of({LetterName::full, 0x817F, false}) == 0);
+    }
+    {   // Two languages: what differs between two discs, out and back in; damaged files are refused.
+        std::string have(2048 * 5, 'a'), wanted = have; wanted[2048 * 3 + 7] = 'x'; wanted[2048 * 4] = 'y';
+        std::istringstream a(have), b(wanted); const auto d = DiscDifference::between(a, b); CHECK(d && d->pieces.size() == 2 && d->pieces.count(3) && d->pieces.at(4)[0] == 'y');
+        std::ostringstream out; d->write(out); std::istringstream in(out.str()); const auto back = DiscDifference::read(in); CHECK(back && back->pieces == d->pieces);
+        std::istringstream cut(out.str().substr(0, out.str().size() - 1)), more(out.str() + "z"), other("EDDIFF2\n...."); CHECK(!DiscDifference::read(cut) && !DiscDifference::read(more) && !DiscDifference::read(other));
+        std::istringstream c(have), shorter(wanted.substr(0, 2048 * 4)); CHECK(!DiscDifference::between(c, shorter));
+        CHECK(language::matches("equip: whose", "equip*") && !language::matches("text goes on", "text") && language::in_both("list sprites") && !language::in_both("item list: cursor"));
     }
     {   // Explanations: something for every item and spell, and every line fits below the menus.
         const auto wide = [&](const std::string& line) { for (const char c : line) CHECK(c >= ' ' && c <= '~'); return int(line.size()); };      // the game's narrow letters: about 4.6 dots each, 248 in all

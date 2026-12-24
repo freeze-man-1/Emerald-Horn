@@ -99,6 +99,15 @@ IN-GAME MENU (F1)
   Lines with a voice keep their pace.
   Always run: you run without holding the button. Holding it walks.
 
+LANGUAGE
+  F1 > Language... changes between English and Japanese. The game starts again,
+  so save in the game first. In-game saves work in both; quick saves only in the
+  language they were made in. The menu (F1) itself stays in English.
+  Installed before build 19? Copy the Japanese disc image (.bin) into this folder
+  again and start once. It isn't needed after that.
+  In Japanese a few extras are missing: Compare in shops, changed texts from
+  mods\text.txt, and hurrying fights along with button I.
+
 SAVES
   In-game saves (Menu > System > Save) are in data\save.bram, written about a
   second after the game saves. The previous version is data\save.bram.bak.

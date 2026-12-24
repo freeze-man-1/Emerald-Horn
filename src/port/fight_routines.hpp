@@ -23,7 +23,8 @@ inline constexpr std::uint32_t
     pixels_a_frame = in_code(0x70, 0x6D89), step_length = in_code(0x70, 0x6D36), step_pixels = work(0x2FEA), fading_row = in_code(0x70, 0x7006),
     shake_x_low = in_code(0x70, 0x714C), shake_x_high = in_code(0x70, 0x7158), fade_pause = in_code(0x70, 0x71ED);
 
-inline bool hurried(Ram ram) { return ram[buttons] & 1; }        // button I held: no pauses, fewer pictures
+inline bool hurried(Ram ram) { return !language::is_japanese() && ram[buttons] & 1; }        // button I held: no pauses, fewer pictures
+inline bool kept_hurrying(Ram ram) { return !language::is_japanese() && ram[in_code(0x6C, 0x7F3F)] & 1; }
 inline std::uint8_t& fighter(Memory ram, std::uint32_t column, int who) { return ram[stats(column) + std::uint32_t(who)]; }
 inline std::uint8_t status_of(Ram ram, int who) { return ram[stats(0xE95C) + std::uint32_t(who)]; }
 
@@ -275,7 +276,7 @@ template <bool down> bool effect_flies(Machine m) {
         go(slope.quotient, down); flight.turn = slope.rest;
         go(flight.rise(ram[in_code(0x70, 0x7BB1)]), down); cycles += 1500;
         if (!--flight.moves_left) return effect_ends(m, cycles + 1200);
-    } while ((ram[buttons] | ram[in_code(0x6C, 0x7F3F)]) & 1);
+    } while (hurried(ram) || kept_hurrying(ram));
     return rest(m, down ? down_the_field : along_the_field, cycles);
 }
 // The figure is there (its number in A): puts it into place.
@@ -300,7 +301,7 @@ inline bool effect_starts(Machine m) {
     auto [to_x, to_y] = middle_of(e, beam ? e.from : e.to);
     if (beam) to_y = e.from < party_slots ? 0 : 17;
     auto flight = e.flight(); const bool down = flight.aim(to_x - x, to_y - y, ram[in_code(0x70, 0x7BA5)]);
-    if (hurried(ram) || ram[in_code(0x6C, 0x7F3F)] & 1) { m.cpu.x = std::uint8_t(e.task); m.cpu.pc = std::uint16_t(down ? down_the_field : along_the_field); m.spend(2000); return true; }
+    if (hurried(ram) || kept_hurrying(ram)) { m.cpu.x = std::uint8_t(e.task); m.cpu.pc = std::uint16_t(down ? down_the_field : along_the_field); m.spend(2000); return true; }
     return rest(m, down ? down_the_field : along_the_field, 2000);
 }
 

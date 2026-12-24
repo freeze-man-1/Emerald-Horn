@@ -75,6 +75,7 @@ public:
     Text nth(Text list, int number) const { while (number-- > 0) while (get(memory::in_code(list.bank, list.at++))) {} return list; }
     // Fills in the text that the code 1a of the next string stands for.
     void fill_in(Text text) {
+        if (language::is_japanese()) { give_up(); return; }
         constexpr int buffer = 0xE200; int to = buffer, c;
         do { c = get(memory::in_code(text.bank, text.at++)); set(to++, c); } while (c && to < buffer + 0x100);
         set(0xEDDE, buffer); set(0xEDE4, buffer >> 8); set(0x20AC, 1); set(0x68, 0x527A, to); set(0x68, 0x5281, to >> 8);
@@ -214,7 +215,7 @@ private:
         return c;
     }
     bool print(Source from, int who, int style) {
-        if (bit(0x2084, 3) || get(memory::only_measuring) || style < 0) return give_up();
+        if (language::is_japanese() || bit(0x2084, 3) || get(memory::only_measuring) || style < 0) return give_up();      // the lists and letters here are the English ones
         Printing p{std::move(from), who, style, 0, 0, {}};
         set(0x2B81, who); set(0x2B57, 0); set(0x2B56, 0); set(0x2B5C, 0); set(0x2B58, 0x10);
         for (int guard = 0; guard < 4000; ++guard) {
