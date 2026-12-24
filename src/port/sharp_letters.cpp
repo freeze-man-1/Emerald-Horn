@@ -234,6 +234,11 @@ static void learn_small_letters(const pce::DesktopFrameInput& input) {
     constexpr int digits = 0x69D5, kana = 0x6B90;
     const auto rows = [&](int at) { std::array<std::uint8_t, 12> r{}; for (std::size_t i = 0; i < 12; ++i) r[i] = input.peek(memory::in_code(0x6C, std::uint32_t(at) + std::uint32_t(i))).value_or(0); return r; };
     if (rows(digits + 12 * 17)[0] != 0x42 || rows(digits + 12 * 21)[0] != 0x40) return;      // H and L, or it isn't there yet
+    // It comes from the disc in pieces: wait until all of it has stayed the same for a while.
+    static std::vector<std::uint8_t> before; static int same = 0; std::vector<std::uint8_t> all;
+    for (int i = 0; i < 87; ++i) { const auto r = rows(kana + 12 * i); all.insert(all.end(), r.begin(), r.end()); }
+    if (all != before || rows(kana + 12 * 16)[2] != 0xFE) { before = std::move(all); same = 0; return; }      // row 2 of the A
+    if (++same < 30) return;
     for (int i = 0; i < 36; ++i) letter_finder.learn_narrow(std::uint16_t(i < 10 ? 0x824F + i : 0x8260 + i - 10), rows(digits + 12 * i));
     static constexpr std::uint16_t order[] = {                       // as in the old one-byte katakana, then those with marks
         0x8142, 0x8175, 0x8176, 0x8141, 0x8145, 0x8392, 0x8340, 0x8342, 0x8344, 0x8346, 0x8348, 0x8383, 0x8385, 0x8387, 0x8362, 0x815B,
