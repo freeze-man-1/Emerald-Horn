@@ -2,6 +2,7 @@
 // any width is painted into the tiles it touches. Tiles for text are taken from
 // a pool when a letter first needs them and given back when the text goes away.
 #pragma once
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <unordered_map>
@@ -39,10 +40,13 @@ struct LetterShape {
 
 // Which letter it was, for a renderer that wants to draw it in its own way.
 struct LetterName {
-    enum Font : std::uint8_t { normal, narrow, small } font = normal;
-    std::uint8_t code = 0;                                       // as in ASCII, for nearly all of them
+    // full: the System Card's Japanese letters, as large as the shape is high; the code is Shift-JIS.
+    enum Font : std::uint8_t { normal, narrow, small, full } font = normal;
+    std::uint16_t code = 0;                                      // as in ASCII, for nearly all of them
     bool bold = false;
 };
+// As Unicode, or 0 if an outline font can't have it: then its dots are shown.
+char32_t unicode_of(const LetterName&);
 
 // Dots of the letter get colour 1 + 2 * number, and the paper colour 1. On
 // see-through paper the paper is colour 0, so the picture behind stays visible.
@@ -64,6 +68,7 @@ public:
     virtual void set_tile(int number, const Tile&) = 0;
     // Only for renderers, see TextNotes: tile `number` starts empty (from = -1), as
     // a copy, or goes on as it was (from = number); and which letter is where in it.
+    // Both come before the tile itself.
     virtual void note_tile(int /*number*/, int /*from*/) {}
     virtual void note_letter(int /*number*/, int /*x*/, int /*y*/) {}
 };
@@ -85,23 +90,37 @@ bool draw_letter(TextScreen&, TilePool&, const LetterShape&, int x, int y, const
 // tile's edges. Without an answer, or if it is mixed, the tile's own dots are right.
 class TextNotes {
 public:
-    struct Piece { LetterName letter; std::uint8_t number; bool see_through; int x, y; };     // colour as in Ink; the letter's upper left corner, seen from the tile's
-    struct Note { Tile dots; std::vector<Piece> pieces; bool mixed = false; };               // mixed: also holds a piece of a picture or a frame
+    struct Piece { LetterName letter; std::uint8_t number; bool see_through; int x, y, width = 8, height = 12; };     // colour as in Ink; the letter's upper left corner, seen from the tile's
+    struct Note { Tile dots; std::vector<Piece> pieces; bool mixed = false, finished = false; };                       // mixed: also holds a piece of a picture or a frame
     void start(int tile, int from) {
-        Note fresh; const auto old = notes_.find(from);
-        if (old != notes_.end()) fresh = old->second;
-        fresh.mixed = from >= 0;
-        notes_[tile] = std::move(fresh);
+        Note fresh; if (from >= 0) if (const auto* old = latest(from)) fresh = *old;
+        fresh.mixed = from >= 0; fresh.finished = false; push(tile, std::move(fresh));
     }
     // Something else drew in the tile: its note is no longer true.
-    void check(int tile, const Tile& now) { if (const auto it = notes_.find(tile); it != notes_.end() && it->second.dots != now) notes_.erase(it); }
-    void add(int tile, const Piece& piece) { if (const auto it = notes_.find(tile); it != notes_.end()) it->second.pieces.push_back(piece); }
-    void finish(int tile, const Tile& dots) { if (const auto it = notes_.find(tile); it != notes_.end()) it->second.dots = dots; }
+    void check(int tile, const Tile& now) { if (const auto* n = latest(tile); n && n->dots != now) notes_.erase(tile); }
+    void add(int tile, const Piece& piece) {
+        const auto it = notes_.find(tile); if (it == notes_.end() || it->second.empty()) return;
+        if (it->second.back().finished) { Note next = it->second.back(); next.finished = false; push(tile, std::move(next)); }
+        auto& pieces = notes_[tile].back().pieces;
+        // A new letter wipes its place first. What it mostly covers is gone.
+        std::erase_if(pieces, [&](const Piece& p) { return shared(p.x, p.width, piece.x, piece.width) * 2 >= p.width && shared(p.y, p.height, piece.y, piece.height) * 2 >= p.height; });
+        pieces.push_back(piece);
+    }
+    void finish(int tile, const Tile& dots) { if (const auto it = notes_.find(tile); it != notes_.end() && !it->second.empty()) { it->second.back().dots = dots; it->second.back().finished = true; } }
     // `now` is what the tile looks like: nothing is found once something else was drawn there.
-    const Note* find(int tile, const Tile& now) const { const auto it = notes_.find(tile); return it != notes_.end() && !it->second.pieces.empty() && it->second.dots == now ? &it->second : nullptr; }
-    void clear() { notes_.clear(); }                             // after loading a saved state
+    // The picture shown is a little older than the memory, so earlier states are kept too.
+    const Note* find(int tile, const Tile& now) const {
+        const auto it = notes_.find(tile); if (it == notes_.end()) return nullptr;
+        for (auto n = it->second.rbegin(); n != it->second.rend(); ++n) if (n->finished && n->dots == now) return n->pieces.empty() ? nullptr : &*n;
+        return nullptr;
+    }
+    void clear() { notes_.clear(); }
 private:
-    std::unordered_map<int, Note> notes_;
+    static constexpr std::size_t kept = 24;
+    std::unordered_map<int, std::vector<Note>> notes_;           // the newest last
+    static int shared(int a, int size_a, int b, int size_b) { return std::max(0, std::min(a + size_a, b + size_b) - std::max(a, b)); }
+    const Note* latest(int tile) const { const auto it = notes_.find(tile); return it == notes_.end() || it->second.empty() ? nullptr : &it->second.back(); }
+    void push(int tile, Note note) { auto& all = notes_[tile]; if (!all.empty() && !all.back().finished) { all.back() = std::move(note); return; } if (all.size() == kept) all.erase(all.begin()); all.push_back(std::move(note)); }
 };
 
 // Whether a word still fits on the line; `x` and `width` in dots, the window in tiles.

@@ -1,5 +1,6 @@
 #include "letters.hpp"
 #include <algorithm>
+#include <iterator>
 
 namespace ed {
 
@@ -66,6 +67,25 @@ bool TilePool::give_back(int tile) {
     return true;
 }
 
+char32_t unicode_of(const LetterName& name) {
+    static constexpr std::uint16_t jis[] = {
+#include "jis_letters.inc"
+    };
+    if (name.code >= 0x100) {                                    // Shift-JIS
+        const int high = name.code >> 8, low = name.code & 0xFF; if (high < 0x81 || low < 0x40 || low == 0x7F || low > 0xFC) return 0;
+        const int row = (high - (high >= 0xE0 ? 0xC1 : 0x81)) * 2 + (low >= 0x9F), cell = low >= 0x9F ? low - 0x9F : low - 0x40 - (low > 0x7F);
+        const auto at = std::size_t(row * 94 + cell); return at < std::size(jis) ? jis[at] : 0;
+    }
+    if (name.code >= 0xA1 && name.code <= 0xDF) return char32_t(0xFF61 + name.code - 0xA1);      // half-width kana
+    if (name.code <= 0x20 || name.code >= 0x7F) return 0;
+    if (name.font == LetterName::normal || name.font == LetterName::narrow) switch (name.code) {   // the translation's fonts have their own signs here
+        case '%': return 0x203B; case '\'': return 0x2019; case '`': return 0x2018; case '{': return 0x201C; case '}': return 0x201D;
+        case '^': return 0x2026; case '_': return 0x2014; case '\\': return 0x2014; case '[': return '<'; case ']': return '>'; case '*': return 0;
+        case '"': case '#': case '$': case '+': case '<': case '>': case '@': case '|': case '~': return 0;
+    }
+    return name.code;
+}
+
 LetterShape thicken(const LetterShape& letter, const Thickening& how) {
     auto out = letter;
     for (auto& row : out.rows) {
@@ -101,9 +121,9 @@ bool draw_letter(TextScreen& screen, TilePool& pool, const LetterShape& letter, 
                 first = std::uint16_t((ink.see_through ? part(first & 0xFF, true) : (first & 0xFF) | here) | part(first >> 8, ink.number & 1) << 8);
                 second = std::uint16_t(part(second & 0xFF, ink.number & 2) | part(second >> 8, ink.number & 4) << 8);
             }
+            screen.note_letter(number, (x & 7) - across * 8, top - row);
             screen.set_tile(number, tile);
             screen.set_place(column, line, std::uint16_t(number | ink.look));
-            screen.note_letter(number, (x & 7) - across * 8, top - row);
         }
     }
     return true;

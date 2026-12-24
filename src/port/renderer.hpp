@@ -8,7 +8,11 @@
 #include <functional>
 #include <string>
 #include <vector>
+#include "../rules/letters.hpp"
 #include "../rules/smooth.hpp"
+#include "pce/text_layer.hpp"
+#include <filesystem>
+#include <memory>
 #include "pce/desktop_view.hpp"
 
 namespace ed {
@@ -43,6 +47,18 @@ void draw_area_map(const pce::Bus& bus, const std::array<std::uint16_t, 512>& pa
 
 inline constexpr std::uint16_t small_digits[10] = {0b111101101101111, 0b010110010010111, 0b111001111100111, 0b111001111001111, 0b101101111001001, 0b111100111001111, 0b111100111101111, 0b111001001010010, 0b111101111101111, 0b111101111001111};      // 3 x 5 dots
 
+// "Letters: smooth outlines": takes the letters out of the picture's dots and hands
+// them to the window, which draws them from an outline font (see sharp_letters.cpp).
+class SharpLetters {
+public:
+    // `plain` is the picture before its colours were changed, `coloured` afterwards.
+    const pce::VideoFrame& of(const pce::DesktopFrameInput& input, const pce::VideoFrame& plain, const pce::VideoFrame& coloured, const TextNotes& notes);
+private:
+    pce::VideoFrame shown_; std::shared_ptr<const pce::TextLayer> last_;
+};
+// The font in the program, or the player's own if the file can be used.
+std::shared_ptr<pce::LetterPainter> outline_letters(const std::filesystem::path& own);
+
 // The finished picture as the player wants it: `smooth` is the setting, below 2 the
 // picture stays exactly what it is. Keeps its own frame, so little is drawn twice.
 class FinalPicture {
@@ -51,7 +67,7 @@ public:
         if (smooth < unsigned(SmoothPicture::least) || !frame.width || !frame.height || frame.pixel_scale != 1) return frame;
         const unsigned scale = std::min(smooth, unsigned(SmoothPicture::most));
         smoother_.draw(frame.rgb, int(frame.width), int(frame.height), int(scale), shown_.rgb);
-        shown_.width = frame.width * scale; shown_.height = frame.height * scale; shown_.pixel_scale = scale; shown_.display_aspect = frame.display_aspect;
+        shown_.width = frame.width * scale; shown_.height = frame.height * scale; shown_.pixel_scale = scale; shown_.display_aspect = frame.display_aspect; shown_.text = frame.text;
         return shown_;
     }
 private:

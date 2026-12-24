@@ -1,5 +1,6 @@
 // Checks that need no game data, so they can run anywhere. Everything else is
 // compared with the original code; see the other tests.
+#include "../src/rules/letters.hpp"
 #include "../src/rules/describe.hpp"
 #include "../src/rules/field_guide.hpp"
 #include "../src/port/quick_slots.hpp"
@@ -30,6 +31,18 @@ struct Room : Ground {                                  // a room with a pillar,
 };
 
 int main() {
+    {   // Which letter is where, for outlines: earlier states of a tile are still known, a new letter replaces the one below it.
+        TextNotes notes; Tile a{}, b{}, c{}; a[0] = 1; b[0] = 2; c[0] = 3; const auto letter = [](int code) { return LetterName{LetterName::normal, std::uint16_t(code), false}; };
+        notes.start(5, -1); notes.add(5, {letter('H'), 7, false, 0, 0, 6, 12}); notes.finish(5, a);
+        CHECK(notes.find(5, a) && notes.find(5, a)->pieces.size() == 1 && !notes.find(5, b) && !notes.find(6, a));
+        notes.add(5, {letter('i'), 7, false, 6, 0, 3, 12}); notes.finish(5, b); CHECK(notes.find(5, b)->pieces.size() == 2 && notes.find(5, a)->pieces.size() == 1);
+        notes.add(5, {letter('N'), 7, false, 0, 0, 6, 12}); notes.finish(5, c); CHECK(notes.find(5, c)->pieces.size() == 2 && notes.find(5, c)->pieces[1].letter.code == 'N');
+        notes.start(6, 5); notes.add(6, {letter('x'), 1, true, 0, 12, 5, 12}); notes.finish(6, a); CHECK(notes.find(6, a)->mixed && notes.find(6, a)->pieces.size() == 3);
+        notes.check(5, a); CHECK(!notes.find(5, c));
+        CHECK(unicode_of(letter('A')) == U'A' && unicode_of(letter('^')) == 0x2026 && unicode_of(letter(' ')) == 0 && unicode_of({LetterName::small, '^', false}) == U'^');
+        CHECK(unicode_of({LetterName::full, 0x82A0, false}) == 0x3042);
+        CHECK(unicode_of({LetterName::full, 0x889F, false}) == 0x4E9C && unicode_of({LetterName::full, 0x8340, false}) == 0x30A1 && unicode_of({LetterName::full, 0x8180, false}) == 0x00F7 && unicode_of({LetterName::full, 0x817F, false}) == 0);
+    }
     {   // Explanations: something for every item and spell, and every line fits below the menus.
         static const std::uint8_t letters[] = {
 #include "../src/port/small_letters.inc"

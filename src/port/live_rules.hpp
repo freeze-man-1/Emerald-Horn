@@ -87,7 +87,7 @@ public:
     // player chose in the menu. Returns an error message or "".
     std::string load(const std::filesystem::path& path) {
         if (!std::ifstream(path)) return "cannot open rules file";
-        const auto folder = path.parent_path();
+        const auto folder = path.parent_path(); folder_ = folder;
         if (auto problem = load_folder(folder, path); !problem.empty()) return problem;
         mods.load(folder);
         if (!mods.problem.empty()) return mods.problem;
@@ -98,6 +98,13 @@ public:
         for (const auto& setting : settings) if (const auto found = choices.values.find(setting.name); found != choices.values.end())
             *setting.value = unsigned(std::clamp(found->second, setting.low, setting.high));
         return {};
+    }
+    // A font for "Letters: smooth outlines" and the menus: of the last mod that is on, or in mods/ itself.
+    std::filesystem::path own_letters() const {
+        std::filesystem::path found; std::error_code none; if (folder_.empty()) return found;
+        const auto look = [&](const std::filesystem::path& in) { for (const char* name : {"letters.ttf", "letters.otf"}) if (std::filesystem::is_regular_file(in / name, none)) found = in / name; };
+        look(folder_); for (const auto& mod : mods.mods) if (mod.on) look(mods.folder(mod.name));
+        return found;
     }
     std::string load_folder(const std::filesystem::path& folder, const std::filesystem::path& rules) {
         for (const auto& problem : {load_rules(rules), load_data(folder / "game-data.txt"), load_text(folder / "text.txt"), load_looks(folder / "colours.txt"), music.add(folder)}) if (!problem.empty()) return problem;
@@ -218,7 +225,7 @@ public:
     // the game's memory. Saving waits for it to finish.
     bool busy() const { return turns_.playing(); }
     // After loading a saved state.
-    void reset() { shop_compare::shown = -1; turns_.reset(); work_time_.clear(); pending_.clear(); text_notes.clear(); watcher.forget(); guide.reset(); }
+    void reset() { shop_compare::shown = -1; turns_.reset(); work_time_.clear(); pending_.clear(); watcher.forget(); guide.reset(); }
 
     // For the list of quick saves: where the party is, as the game's own save list says it.
     static std::string place_name(const pce::Bus& bus) { return place_name(view(bus)); }
@@ -381,6 +388,7 @@ private:
         return table;
     }
 
+    std::filesystem::path folder_;
     TurnPlayer turns_;
 
     static std::span<const std::uint8_t> view(const pce::Bus& bus) { return {bus.bytes->data(), bus.bytes->size()}; }
