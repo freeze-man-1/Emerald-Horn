@@ -200,3 +200,44 @@ void ed::draw_collision_boxes(const pce::DesktopFrameInput& input, pce::VideoFra
     }
     map.source.byte = {};
 }
+
+// Hit points over every enemy in a fight, as bars, numbers or both.
+void ed::draw_enemy_hp(const pce::DesktopFrameInput& input, pce::VideoFrame& frame, unsigned how) {
+    const auto work = [&](int at) { return int(input.peek(memory::work(std::uint32_t(at))).value_or(0)); };
+    const auto of = [&](int column, int who) { return int(input.peek(memory::stats(std::uint32_t(column + who))).value_or(0)); };
+    if (!how || !(work(0x2083) & 1) || (work(0x20F3) & 0xC0) != 0xC0 || input.guest.height < 200 || frame.height != input.guest.height) return;      // no fight, or not to be seen
+    const int left = (int(frame.width) - int(input.guest.width)) / 2;
+    // Windows over the field: the two lowest are the party's panels and the messages.
+    struct Box { int x0, y0, x1, y1; }; std::vector<Box> windows; const int open = work(0x3121); if (open < 2 || open > 7) return;
+    for (int i = 2; i < open; ++i) {
+        const auto part = [&](int k) { return i == open - 1 ? work(0x2077 + k) : int(input.peek(memory::in_code(0x6C, std::uint32_t(0x77C2 + 8 * k + i))).value_or(0)); };
+        windows.push_back({part(0) * 8, part(1) * 8, (part(0) + part(2)) * 8, (part(1) + part(3)) * 8});
+    }
+    const auto dot = [&](int x, int y, Colour c) {
+        if (x < 0 || y < 0 || x >= int(input.guest.width) || y >= int(frame.height)) return;
+        auto* to = &frame.rgb[(std::size_t(y) * frame.width + std::size_t(x + left)) * 3]; to[0] = c.r; to[1] = c.g; to[2] = c.b;
+    };
+    constexpr Colour black{0, 0, 0}, white{255, 255, 255}, empty{72, 24, 24};
+    constexpr std::uint16_t digits[10] = {0b111101101101111, 0b010110010010111, 0b111001111100111, 0b111001111001111, 0b101101111001001, 0b111100111001111, 0b111100111101111, 0b111001001010010, 0b111101111101111, 0b111101111001111};
+    for (int who = party_slots; who < combatant_count; ++who) {
+        const int type = of(0xE80A, who), task = of(0xEB4A, who); if (!type || type == 0x7F || of(0xE95C, who) & 0x80 || task >= 38) continue;       // nobody, a trap, defeated
+        const int figure = work(0x298C + task); if (figure >= 0x20 || work(0x2CC1 + figure) & 0x10) continue;
+        const int now = of(0xE87F, who) | of(0xE88C, who) << 8, most = std::max(of(0xEABB, who) | of(0xEAC8, who) << 8, 1); if (!now) continue;
+        const int wide = std::max(of(0xE983, who) * 8, 16), x = std::int16_t(work(0x2D01 + figure) | work(0x2D21 + figure) << 8), y = std::int16_t(work(0x2D41 + figure) | work(0x2D61 + figure) << 8) + of(0xE990, who) * 8;
+        const Box mine{x, y, x + wide, y + 9};
+        if (std::any_of(windows.begin(), windows.end(), [&](const Box& w) { return mine.x0 < w.x1 && w.x0 < mine.x1 && mine.y0 < w.y1 && w.y0 < mine.y1; })) continue;
+        int line = y;
+        if (how & 1) {
+            const int full = std::clamp(now * (wide - 2) / most, 1, wide - 2); const Colour c = now * 2 > most ? Colour{48, 224, 72} : now * 4 > most ? Colour{248, 208, 40} : Colour{248, 64, 48};
+            for (int dy = 0; dy < 4; ++dy) for (int dx = 0; dx < wide; ++dx) dot(x + dx, line + dy, !dy || dy == 3 || !dx || dx == wide - 1 ? black : dx <= full ? c : empty);
+            line += 3;
+        }
+        if (how & 2) {
+            const std::string text = std::to_string(now); const int start = x + (wide - int(text.size()) * 4 + 1) / 2;
+            for (int pass = 0; pass < 2; ++pass) for (std::size_t i = 0; i < text.size(); ++i) for (int k = 0; k < 15; ++k) if (digits[text[i] - '0'] >> (14 - k) & 1) {
+                const int px = start + int(i) * 4 + k % 3, py = line + 1 + k / 3;
+                if (pass) dot(px, py, white); else for (int dy = -1; dy <= 1; ++dy) for (int dx = -1; dx <= 1; ++dx) dot(px + dx, py + dy, black);
+            }
+        }
+    }
+}

@@ -224,7 +224,24 @@ inline bool frame_since_last(Core& m) { m.result(m.get(at::seen_frame)); return 
 
 // --- the main loop
 
-inline bool pass_begins(Core& m) { m.come_back_to(0x40A4); return m.jump(0x4194, 7); }
+// Battle speed: everything a fight does counts passes, one for each picture. The
+// music counts by a timer of its own. So a faster fight is simply several passes
+// for a picture, except while the player has something to decide.
+inline int battle_speed = 1;                                         // the setting
+inline bool fight_plays_itself(Core& m) {
+    if (!(m.get(0x2083) & 1) || !(m.get(0x20F3) & 0xC0) || m.get(0x3121) != 2) return false;       // in a fight, visible, and no menu over the panels and the messages
+    for (int task = m.get(0x266A), guard = 0; task < 38 && guard < 38; task = m.get(at::next_task + task), ++guard) {
+        const int bank = m.get(at::task_bank + task), goes_on = m.word((task & 1 ? at::task_odd : at::task_even) + task);
+        if ((bank == 0x6F && (goes_on == 0x6447 || goes_on == 0x64AB || goes_on == 0x6A37 || goes_on == 0x6D22)) || (bank == 0x70 && (goes_on == 0x72AA || goes_on == 0x72EA))) return false;     // walking with the pad, the pointer
+    }
+    return true;
+}
+inline bool pass_begins(Core& m) {
+    static int extra = 0;                                            // passes left for this picture
+    if (battle_speed > 1 && extra > 0) { --extra; if (fight_plays_itself(m)) return m.jump(0x40A4, 7); }
+    extra = battle_speed - 1;
+    m.come_back_to(0x40A4); return m.jump(0x4194, 7);
+}
 // Buttons held down count as pressed again and again, first after 20 passes, then every 10.
 inline void repeat_directions(Core& m) {
     const int held = m.get(at::buttons) & 0xF0; auto& wait = m.ram(repeat_wait); auto& before = m.ram(repeat_buttons); const bool same = held == before;

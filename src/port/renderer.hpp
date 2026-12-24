@@ -7,6 +7,7 @@
 
 namespace ed {
 void draw_collision_boxes(const pce::DesktopFrameInput& input, pce::VideoFrame& frame);
+void draw_enemy_hp(const pce::DesktopFrameInput& input, pce::VideoFrame& frame, unsigned how);       // 1 bars, 2 numbers, 3 both
 
 // The finished picture as the player wants it: `smooth` is the setting, below 2 the
 // picture stays exactly what it is. Keeps its own frame, so little is drawn twice.

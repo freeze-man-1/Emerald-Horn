@@ -155,6 +155,7 @@ public:
     // Returns whether anything ran.
     bool before_instruction(pce::Bus& bus, pce::Cpu& cpu) {
         if (mode != Mode::native) { one_piece(bus, cpu); return false; }
+        kernel::battle_speed = int(extra_.battle_speed);
         const auto start = cpu.ticks, frame = bus.vdc.video.sequence(); bool any = false;
         for (int i = 0; i < 1000 || work_time_.waiting(cpu); ++i) {
             const auto pc = cpu.pc; const auto sp = cpu.sp; const auto ticks = cpu.ticks;
