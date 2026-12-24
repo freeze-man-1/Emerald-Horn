@@ -459,7 +459,7 @@ inline bool leader_blocked(Core& m) {
     m.cpu.a = 0x27; return far(m, 0x68E4, 0x6E);
 }
 // @6d:68e2 scripts for a wall
-inline bool wall_scripts(Core& m) { m.cpu.a = 0x27; return far(m, 0x68E4, 0x6E, 14); }
+inline bool wall_scripts(Core& m) { m.cpu.a = 0x27; return far(m, 0x68E4, 0x6E); }
 // @6d:6ec8 idle, next time
 inline bool idle_next_time(Core& m) { return m.jump(0x6DEA, 4); }
 
