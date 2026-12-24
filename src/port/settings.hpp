@@ -23,7 +23,7 @@ struct Setting {
 // Settings that are not about the rules of the game.
 struct ExtraSettings { unsigned sort_bags = 0, debug_menu = 0, disc_speed = 1, music_volume = 100, voice_volume = 100, effects_volume = 100, show_fps = 0, show_boxes = 0, battle_speed = 1, enemy_hp = 0, smooth_picture = 0, fill_sides = 0,
     resume = 0, rewind = 1, shop_compare = 0, instant_text = 0, always_run = 0,
-    less_flashing = 0, colour_filter = 0, colours = 0, play_timer = 0; };
+    less_flashing = 0, colour_filter = 0, colours = 0, play_timer = 0, guide_map = 0; };
 
 // For the parts of the port that have no way to LiveRules, which sets it.
 inline const ExtraSettings* chosen_extras = nullptr;
@@ -58,6 +58,7 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
         {"sort_bags", &extra.sort_bags, 0, 1, "Game", "Keep bags sorted", "Sorted whenever the main menu opens", off_on},
         {"resume", &extra.resume, 0, 1, "Game", "Resume where you quit", "Skips the title. Separate from saving", off_on},
         {"rewind", &extra.rewind, 0, 1, "Game", "Rewind", "Hold Backspace, or Back + left trigger", off_on},
+        {"guide_map", &extra.guide_map, 0, 1, "Game", "Field guide shows", "On its map, and what is in the chests", {{"What you saw", 0}, {"Everything", 1}}},
         {"debug_menu", &extra.debug_menu, 0, 1, "Game", "Developers' menu", "Hold Run, press Select while walking", off_on},
         {"battle_speed", &extra.battle_speed, 1, 4, "Battle", "Battle speed", "The music and your own decisions keep their pace", {{"Original", 1}, {"2x", 2}, {"3x", 3}, {"4x", 4}}},
         {"control_allies", &tuning.turns.control_allies, 0, 1, "Battle", "Move your allies yourself", "Select: this one decides alone, magic too", off_on},

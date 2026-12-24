@@ -7,6 +7,7 @@
 #include "pce/port_render.hpp"
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdio>
 #include <map>
 #include <optional>
@@ -232,6 +233,29 @@ void ed::fill_sides(pce::VideoFrame& frame, unsigned guest_width) {
     }
 }
 
+void ed::draw_area_map(const pce::Bus& bus, const std::array<std::uint16_t, 512>& palette, const AreaMapView& view, std::vector<std::uint8_t>& rgb) {
+    WideMap map; map.source = map_in_memory([&](std::uint32_t at) { return bus.peek(at).value_or(0); });
+    const auto& video = *bus.vdc.vram; const auto work = [&](int at) { return int(bus.peek(memory::work(std::uint32_t(at))).value_or(0)); };
+    const int base = work(0x2054), base_high = work(0x2055), wide = map.source.width * 128, high = map.source.height * 128;
+    std::array<Colour, 256> colours; for (std::size_t i = 0; i < 256; ++i) colours[i] = colour(palette[i & 15 ? i : 0]);
+    // The average of a few dots when the map is made smaller, the nearest one otherwise.
+    const int samples = std::clamp(int(view.scale + 0.99), 1, 3); int tx = -1, ty = -1; const MapTile* tile = nullptr; bool shown = false;
+    for (int y = 0; y < view.height; ++y) for (int x = 0; x < view.width; ++x) {
+        int sum[3] = {};
+        for (int k = 0; k < samples * samples; ++k) {
+            const int wx = int(std::floor(view.left + (x + (k % samples + 0.5) / samples) * view.scale)), wy = int(std::floor(view.top + (y + (k / samples + 0.5) / samples) * view.scale));
+            if (wx < 0 || wy < 0 || wx >= wide || wy >= high) continue;
+            if (wx >> 3 != tx || wy >> 3 != ty) { tx = wx >> 3; ty = wy >> 3; shown = !view.seen || view.seen(tx, ty); if (shown) tile = &map.at(tx, ty); }
+            if (!shown) { for (const int i : {0, 1}) sum[i] += 14; sum[2] += 24; continue; }
+            const int low = tile->number + base, name = (low & 0xFF) | ((tile->look & 0xF1) + base_high + (low >> 8)) << 8;
+            const auto pattern = std::size_t((name & 0x7FF) * 16 + (wy & 7)); const int bit = 7 - (wx & 7), planes = video[pattern], more = video[pattern + 8];
+            const auto& c = colours[std::size_t((name >> 8 & 0xF0) | (planes >> bit & 1) | (planes >> (bit + 8) & 1) << 1 | (more >> bit & 1) << 2 | (more >> (bit + 8) & 1) << 3)];
+            sum[0] += c.r; sum[1] += c.g; sum[2] += c.b;
+        }
+        for (int i = 0; i < 3; ++i) rgb[std::size_t((y * view.width + x) * 3 + i)] = std::uint8_t(sum[i] / (samples * samples));
+    }
+}
+
 // Hit points under every enemy in a fight, as bars, numbers or both.
 void ed::draw_enemy_hp(const pce::DesktopFrameInput& input, pce::VideoFrame& frame, unsigned how) {
     const auto work = [&](int at) { return int(input.peek(memory::work(std::uint32_t(at))).value_or(0)); };
@@ -249,7 +273,6 @@ void ed::draw_enemy_hp(const pce::DesktopFrameInput& input, pce::VideoFrame& fra
         auto* to = &frame.rgb[(std::size_t(y) * frame.width + std::size_t(x + left)) * 3]; to[0] = c.r; to[1] = c.g; to[2] = c.b;
     };
     constexpr Colour black{0, 0, 0}, white{255, 255, 255}, empty{72, 24, 24};
-    constexpr std::uint16_t digits[10] = {0b111101101101111, 0b010110010010111, 0b111001111100111, 0b111001111001111, 0b101101111001001, 0b111100111001111, 0b111100111101111, 0b111001001010010, 0b111101111101111, 0b111101111001111};
     for (int who = party_slots; who < combatant_count; ++who) {
         const int type = of(0xE80A, who), task = of(0xEB4A, who); if (!type || type == 0x7F || of(0xE95C, who) & 0x80 || task >= 38) continue;       // nobody, a trap, defeated
         const int figure = work(0x298C + task); if (figure >= 0x20 || work(0x2CC1 + figure) & 0x10) continue;
@@ -265,7 +288,7 @@ void ed::draw_enemy_hp(const pce::DesktopFrameInput& input, pce::VideoFrame& fra
         }
         if (how & 2) {
             const std::string text = std::to_string(now); const int start = x + (wide - int(text.size()) * 4 + 1) / 2;
-            for (int pass = 0; pass < 2; ++pass) for (std::size_t i = 0; i < text.size(); ++i) for (int k = 0; k < 15; ++k) if (digits[text[i] - '0'] >> (14 - k) & 1) {
+            for (int pass = 0; pass < 2; ++pass) for (std::size_t i = 0; i < text.size(); ++i) for (int k = 0; k < 15; ++k) if (small_digits[text[i] - '0'] >> (14 - k) & 1) {
                 const int px = start + int(i) * 4 + k % 3, py = line + 1 + k / 3;
                 if (pass) dot(px, py, white); else for (int dy = -1; dy <= 1; ++dy) for (int dx = -1; dx <= 1; ++dx) dot(px + dx, py + dy, black);
             }

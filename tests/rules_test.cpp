@@ -1,5 +1,6 @@
 // Checks that need no game data, so they can run anywhere. Everything else is
 // compared with the original code; see the other tests.
+#include "../src/rules/field_guide.hpp"
 #include "../src/port/quick_slots.hpp"
 #include "../src/port/settings.hpp"
 #include "../src/rules/backup_memory.hpp"
@@ -176,6 +177,35 @@ int main() {
         g.fighting = true; w.look(g); g.outcome = 2; w.look(g); g.fighting = false; g.outcome = 0; g.gold = 9; w.look(g); CHECK(w.so_far.lost == 1 && w.so_far.earned == 120);
         const auto path = std::filesystem::temp_directory_path() / "ed_stats_test.txt"; CHECK(w.so_far.save(path)); Statistics back; CHECK(back.load(path) && back == w.so_far); CHECK(back.lines().size() == 9);
         std::ofstream(path) << "steps = x\nbattles_won = 7\nnonsense\n"; CHECK(back.load(path) && back.won == 7 && back.steps == 0); std::filesystem::remove(path); CHECK(!back.load(path)); CHECK(clock_text(3723) == "1:02:03");
+    }
+    {   // The field guide: exits, chests and enemies out of event scripts, along every way they could go.
+        std::vector<std::uint8_t> code(0x400); std::map<int, std::uint8_t> memory; int end = 0x100;
+        const auto word = [&](int at, int v) { code[std::size_t(at)] = std::uint8_t(v); code[std::size_t(at + 1)] = std::uint8_t(v >> 8); };
+        const auto script = [&](std::initializer_list<int> bytes) { const int at = end; for (const int b : bytes) code[std::size_t(end++)] = std::uint8_t(b); return at; };
+        const auto table = [&](std::initializer_list<std::pair<int, int>> entries) { const int at = end; for (const auto& [id, to] : entries) { code[std::size_t(end)] = std::uint8_t(id); word(end + 1, to); end += 3; } ++end; return at; };
+        // if (leader_at(5, 6) and flag 9) to area 4, room 20; if (on row 30 from 2, 4 wide or x > 99) to room 7
+        const int step = script({0x03, 5, 6, 0xAC, 9, 0xE7, 0xB3, 10, 0xC4, 0xD5, 1, 0xCE, 20, 0xD5, 2, 0x02,  0x05, 30, 0, 2, 0, 4, 0xD8, 0, 0xCE, 99, 0xEF, 0xE8, 0xB3, 6, 0xC7, 0xD5, 2, 0x02, 0xB0});
+        const int place = script({0xCF, 40, 1, 0xDD, 1, 0xE0, 0xCE, 50, 0xDD, 2, 0xE0, 0xCE, 21, 0xD5, 3, 0xE0, 0xB0}), look = script({0xAC, 17, 0xB3, 3, 0xB0, 0xCE, 69, 0xD5, 4, 0xE0, 0xA4, 17, 0xB0});
+        const int foe = script({0xCE, 44, 0xD5, 5, 0xE0, 0x81, 88, 60, 29, 100, 0, 132, 3, 44, 1, 0x82, 31, 31, 31, 31, 0xCE, 112, 0xDD, 6, 0xE0, 0xC9, 0xDD, 7, 0xE0, 0xB0});
+        const int room = table({{0x01, step}, {0x27, step}}), chest = table({{0x28, place}, {0x2A, look}}), enemy = table({{0x39, foe}});
+        word(2 * 20, 0x80); word(0x80, room); word(0x82, chest); word(2 * 0x12, 0x90); word(0x90, enemy);
+        const guide::ScriptReader reader({[&](int at) { return at >= 0 && at < 0x400 ? code[std::size_t(at)] : std::uint8_t(0); }, [&](int at) { return memory[at]; },
+            [](int n, bool wide) { constexpr int bytes[] = {0, 0x263A, 0x263B, 0x3238, 0x3261, 0x322F}, words[] = {0x2068, 0x3231, 0x3233, 0, 0, 0, 0x3487, 0x3489}; return wide ? words[n] : bytes[n]; }, 0});
+        memory[0x263A] = 3; memory[0x263B] = 20;
+        auto ways = reader.exits(20); CHECK(ways.size() == 2);       // the flag isn't set: only the second, in two places
+        for (const auto& w : ways) CHECK(w.area == 3 && w.room == 7);
+        CHECK(ways.size() == 2 && ways[1].places == std::vector<guide::Area>({{2, 30, 4, 1}}) && ways[0].places[0].x == 100);
+        memory[0xECF4 + 1] = 2; ways = reader.exits(20); CHECK(ways.size() == 3 && std::any_of(ways.begin(), ways.end(), [](const auto& w) { return w.area == 4 && w.room == 20 && w.places == std::vector<guide::Area>({{5, 6, 1, 1}}); }));
+        auto boxes = reader.chests(20); CHECK(boxes.size() == 1 && boxes[0].x == 296 && boxes[0].y == 50 && boxes[0].item == 69 && !boxes[0].open);
+        memory[0xECF4 + 2] = 2; CHECK(reader.chests(20)[0].open && reader.chests(21).empty() && reader.exits(21).empty());
+        const auto foes = reader.enemies(); CHECK(foes.size() == 1 && foes[0].type == 44 && foes[0].hp == 300 && foes[0].defense == 900 && foes[0].exp == 112 && foes[0].gold == 9);
+
+        guide::Notebook n; CHECK(n.see(3, 20, 2, 1, 5, -3, 37, 9) && !n.see(3, 20, 2, 1, 8, 0, 20, 4)); auto& r = n.rooms.at({3, 20}); r.name = "Town of Trees";
+        CHECK(r.width == 8 && r.height == 4 && r.look(1, 0) && !r.look(0, 0) && r.look(7, 2) && !r.look(7, 3) && !r.look(8, 0) && !r.look(-1, 0));
+        n.enemies[44] = {"Dark Knight", 3, 2, foes[0]}; std::stringstream file; n.write(file); file << "room 3 zz\nenemy\nroom 1 2 4 4 abc short\nroom 1 2 4 4 ff0f\r\nnonsense\n";
+        guide::Notebook back; back.read(file); CHECK(back.rooms.size() == 2 && back.rooms.at({3, 20}).seen == r.seen && back.rooms.at({3, 20}).name == "Town of Trees" && back.rooms.at({1, 2}).name.empty() && !back.rooms.at({1, 2}).look(0, 2));
+        CHECK(back.enemies.size() == 1 && back.enemies.at(44).name == "Dark Knight" && back.enemies.at(44).beaten == 2 && back.enemies.at(44).numbers.defense == 900);
+        const auto lines = guide::enemy_lines(back.enemies.at(44)); CHECK(lines[0] == "HP           300"); for (const auto& l : lines) CHECK(l.size() <= 16);
     }
     std::puts(failures ? "some checks failed" : "all checks passed");
     return failures != 0;

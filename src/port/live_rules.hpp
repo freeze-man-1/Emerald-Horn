@@ -20,6 +20,7 @@
 #include "fight_routines.hpp"
 #include "fight_flow.hpp"
 #include "area_loading.hpp"
+#include "field_guide.hpp"
 #include "glue_routines.hpp"
 #include "live_check.hpp"
 #include "story_memory.hpp"
@@ -50,14 +51,19 @@ public:
     std::vector<Setting> settings = all_settings(tuning, extra_);
     MenuChoices choices;
     ModFolders mods;
-    LiveRules() { glue::text_changes = &text_changes_; saves::tuning = &tuning; story::tuning = &tuning; chosen_extras = &extra_; }
+    LiveRules() {
+        glue::text_changes = &text_changes_; saves::tuning = &tuning; story::tuning = &tuning; chosen_extras = &extra_;
+        guide.wording = &text_changes_; guide.data = &tuning.data; guide.place_name = [](FieldGuide::Ram ram) { return place_name(ram); };
+    }
     LiveRules(const LiveRules&) = delete;                    // settings point into this object
     // Films keep the original's speed: their speech runs along with the loading.
-    unsigned disc_speed(const pce::Bus& bus) const {
-        if (extra_.disc_speed == 1) return 1;
+    unsigned disc_speed(const pce::Bus& bus) const { return extra_.disc_speed == 1 || film(bus) ? 1 : extra_.disc_speed; }
+    static bool film(const pce::Bus& bus) {
         static const auto& field = *std::find_if(std::begin(direction_table), std::end(direction_table), [](const Routine& r) { return std::string_view(r.name) == "sort figures"; });
-        return code_matches(field, view(bus)) ? extra_.disc_speed : 1;
+        return !code_matches(field, view(bus));
     }
+    FieldGuide guide;
+    void look_around(const pce::Bus& bus) { if (const auto now = bus.vdc.video.sequence(); now != looked_) { looked_ = now; if (!film(bus)) guide.watch(view(bus), bus.vce.palette); } }
     const ExtraSettings& extra() const { return extra_; }
     OwnMusic music;
     std::vector<Look> looks;                                 // from colours.txt, besides the built-in ones
@@ -87,7 +93,7 @@ public:
         for (const auto& mod : mods.mods) if (mod.on)
             if (auto problem = load_folder(mods.folder(mod.name), mods.folder(mod.name) / "battle-rules.txt"); !problem.empty()) return "mod " + mod.name + ", " + problem;
         for (auto& setting : settings) if (std::string_view(setting.name) == "colours") for (const auto& l : looks) setting.choices.push_back({l.name, look_number(l.name)});
-        choices.load(folder / MenuChoices::file_name);
+        choices.load(folder / MenuChoices::file_name); guide.load(folder / FieldGuide::file_name);
         for (const auto& setting : settings) if (const auto found = choices.values.find(setting.name); found != choices.values.end())
             *setting.value = unsigned(std::clamp(found->second, setting.low, setting.high));
         return {};
@@ -211,11 +217,12 @@ public:
     // the game's memory. Saving waits for it to finish.
     bool busy() const { return turns_.playing(); }
     // After loading a saved state.
-    void reset() { shop_compare::shown = -1; turns_.reset(); work_time_.clear(); pending_.clear(); text_notes.clear(); watcher.forget(); }
+    void reset() { shop_compare::shown = -1; turns_.reset(); work_time_.clear(); pending_.clear(); text_notes.clear(); watcher.forget(); guide.reset(); }
 
     // For the list of quick saves: where the party is, as the game's own save list says it.
-    std::string place_name(const pce::Bus& bus) const {
-        const auto game = view(bus); const int number = game[memory::work(0x348D)];
+    static std::string place_name(const pce::Bus& bus) { return place_name(view(bus)); }
+    static std::string place_name(std::span<const std::uint8_t> game) {
+        const int number = game[memory::work(0x348D)];
         auto at = memory::in_code(0x71, number >= 0xFD ? 0x6595 : 0x6BCF);
         for (int skip = number >= 0xFD ? number - 0xFD : number < 0x52 ? number : 0; skip > 0;) if (!game[at++]) --skip;
         std::string packed; while (game[at] && packed.size() < 40) packed += char(game[at++]);
@@ -344,7 +351,7 @@ private:
         if (pending_.size() >= 16) { pending_.erase(pending_.begin()); ++dropped_; }
         pending_.push_back({index, pc, sp, std::move(effects)});
     }
-    TextChanges text_changes_;
+    TextChanges text_changes_; std::uint64_t looked_ = 0;
 
     struct Pending { std::size_t routine; std::uint16_t return_pc; std::uint8_t return_sp; Effects effects; };
     std::vector<Pending> pending_;

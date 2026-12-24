@@ -58,6 +58,10 @@ IN-GAME MENU (F1)
   kept in data\play-stats.txt; delete it to start again.
   Jukebox plays the music on the disc and the sounds of the place you are in.
   Enter starts and stops. Your game waits and its music goes on afterwards.
+  Field guide has a map of the place you are in, with you, the ways out and the
+  chests, and a list of the enemies you have met. Arrows move the map, Enter
+  shows it closer. It shows what you have seen; "Field guide shows" can switch
+  that to everything. Its notes are in mods\field-guide.txt.
   Widescreen shows more of the map to the left and right while walking about.
   Battles, menus and cutscenes keep the original picture. "Light up the
   sides" fills the black borders there with a soft glow.
