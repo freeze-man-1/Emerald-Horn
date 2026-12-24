@@ -40,6 +40,13 @@ IN-GAME MENU (F1)
   you play. Mods are switched on here too and count from the next start.
   Gamepad: Back + Start.
   Your choices are kept in mods\menu-choices.txt. Delete it to forget them.
+  Smooth motion is for screens faster than 60 Hz. While you walk about, pictures
+  between two steps are shown. Battles, menus and films stay as they were, and
+  the picture comes about 1/60 second later. On a 60 Hz screen it does nothing.
+  Shader has old screens to choose from: fine lines, an old television with a
+  bent screen, a handheld, an arcade screen, soft, and more. Shader strength
+  makes the lines and grids weaker or stronger. They need a graphics card that
+  can do it; otherwise the plain picture is shown.
   Smooth picture (2x to 4x) draws slanted lines instead of staircases. Off is
   the original look.
   Show enemy HP puts a bar, the number, or both under every enemy.

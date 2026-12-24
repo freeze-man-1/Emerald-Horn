@@ -1,5 +1,6 @@
 // Checks that need no game data, so they can run anywhere. Everything else is
 // compared with the original code; see the other tests.
+#include "../src/rules/between.hpp"
 #include "../src/rules/field_guide.hpp"
 #include "../src/port/quick_slots.hpp"
 #include "../src/port/settings.hpp"
@@ -29,6 +30,17 @@ struct Room : Ground {                                  // a room with a pillar,
 };
 
 int main() {
+    {   // Pictures between two others: who has moved how far.
+        std::array<std::uint16_t, 256> before{}, now{}; const auto put = [](auto& list, int i, int x, int y, int pattern, int look) { list[std::size_t(i * 4)] = std::uint16_t(y); list[std::size_t(i * 4 + 1)] = std::uint16_t(x); list[std::size_t(i * 4 + 2)] = std::uint16_t(pattern); list[std::size_t(i * 4 + 3)] = std::uint16_t(look); };
+        put(before, 0, 100, 100, 8, 0x81); put(before, 1, 100, 116, 16, 0x81); put(before, 2, 200, 150, 32, 0x82); put(before, 3, 60, 200, 40, 0x83);
+        put(now, 0, 200, 148, 32, 0x82);                             // sorted differently, two up
+        put(now, 1, 103, 100, 8, 0x81); put(now, 2, 103, 116, 24, 0x81);       // two halves, the lower one drawn anew
+        put(now, 3, 160, 200, 40, 0x83);                             // far away: put there, not walked
+        const auto steps = sprite_steps(before, now, {-2, 1});
+        CHECK((steps[0] == Step{0, -2})); CHECK((steps[1] == Step{3, 0})); CHECK((steps[2] == Step{3, 0})); CHECK((steps[3] == Step{-2, 1})); CHECK((steps[40] == Step{-2, 1}));
+        CHECK(scroll_step(510, 2, 512) == 4 && scroll_step(2, 510, 512) == -4 && scroll_step(7, 7, 256) == 0);
+        CHECK((sprite_steps({}, now, {1, 1})[0] == Step{1, 1}));
+    }
     {   // The randomizer: the same seed gives the same game, nothing that matters to the story moves.
         GameTables t; for (int i = 1; i < item_count; ++i) { t.items[std::size_t(i)].price = std::uint16_t(i % 7 ? 50 * i : 0); t.items[std::size_t(i)].kind = i < 60 ? item_kind::weapon : 16; }
         int moved = 0;
