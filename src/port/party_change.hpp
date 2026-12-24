@@ -60,6 +60,14 @@ public:
         kept->set("party_guests", long((guests() | (companions::here(p) & ~before)) & companions::here(p))); routines::invited = guests();
         return {};
     }
+    // For the panels of the menu. Nobody before a game has begun.
+    struct Walker { std::string name; int level, hp, max_hp; };
+    static std::vector<Walker> walkers(Ram ram) {
+        std::vector<Walker> all; if (!playing(ram)) return all;
+        const auto p = memory::read_party(ram);
+        for (const int slot : p.order) if (slot < party_slots) if (const auto& m = p.members[std::size_t(slot)]; m.active()) all.push_back({person(ram, m.type & 0x7F), slot < 2 ? m.level : 0, m.hp, m.stats.max_hp});
+        return all;
+    }
 private:
     companions::People last_ = 0;
     static bool shown(Ram ram) { return (ram[memory::work(0x20F3)] & 0xC0) == 0xC0 && !(ram[memory::work(0x2082)] & 0x10); }

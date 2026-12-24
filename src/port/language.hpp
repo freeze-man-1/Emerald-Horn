@@ -24,7 +24,7 @@ inline bool is_japanese() { return now == japanese; }
 inline std::vector<std::uint8_t> english_names;
 inline std::span<const std::uint8_t> with_names(std::span<const std::uint8_t> ram) { return is_japanese() ? std::span<const std::uint8_t>(english_names) : ram; }
 
-inline constexpr int start_again_code = 77;                       // the game ends with it when the launcher shall start it again
+inline constexpr int start_again_code = 77, to_launcher_code = 78;                       // the game ends with it when the launcher shall start it again
 
 // Where the two differ on the disc: this byte of the data track is part of the code
 // that runs in every frame. The translation put a call there.

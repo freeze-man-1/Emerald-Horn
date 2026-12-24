@@ -1,0 +1,56 @@
+// The window of the launcher and of the in-game menu (F1), which look like the
+// game's own menu: its lettering and the party at the left, a window with the
+// pages, a window with their lines, and one for explanations. What stands in it
+// is up to the caller; this only draws it and says what is under the pointer.
+#pragma once
+#include "canvas.hpp"
+#include "disc_art.hpp"
+#include <functional>
+#include <optional>
+
+namespace ed::window {
+
+struct Line {
+    enum Kind { action, choice, on_off, amount, note };              // amount: a choice shown with a bar
+    Kind kind = action;
+    std::string heading, label, value;                               // a heading that differs from the line above gets a line of its own
+    int at = 0, last = 0;                                            // which of the values it is, counted from 0
+    bool later = false, changed = false, off = false;                // later: from the next start; off: can't be chosen now
+};
+struct Member { std::string name, level, hp; };
+struct Side { Picture picture; std::vector<std::string> lines; bool big = false; };      // big: takes most of the room (the map)
+
+struct Page {
+    std::vector<std::string> tabs; int tab = 0;
+    std::vector<Line> lines; int selected = 0;
+    std::string title, help, keys;                                   // title: of a page behind a tab; keys: which keys do what
+    std::vector<Member> party; std::string party_note;
+    std::optional<Side> side;
+    std::optional<float> progress;                                   // 0 to 1: a bar under the lines
+    // Behind it all: a picture that is laid out again and again, or one that fills the window.
+    const Picture* pattern = nullptr; const std::uint8_t* scene = nullptr; int scene_width = 0, scene_height = 0;
+};
+
+class MenuWindow {
+public:
+    explicit MenuWindow(Letters& letters) : letters(letters) {}
+    Art art;
+    void draw(Canvas&, const Page&);
+    Area room_for_picture(int width, int height, const Page&) const; // where a big picture goes
+    int lines_beside_picture(int width, int height, const Page&) const;
+
+    // What is at this place of the last drawing.
+    struct Spot { int tab = -1, line = -1, step = 0; };              // step: -1 or 1 on the arrows of a value
+    Spot at(int x, int y) const;
+private:
+    struct Layout { float unit = 1; int dot = 1; Area logo, party, tabs, list, help; };
+    Layout lay_out(int width, int height, const Page&) const;
+    void frame(Canvas&, Area, int dot, Colour inside) const;
+    void draw_line(Canvas&, const Layout&, const Line&, Area, bool selected, int index);
+    Letters& letters;
+    struct Place { Area area; Spot spot; };
+    std::vector<Place> places_;
+    float scroll_ = 0;
+};
+
+} // namespace ed::window
