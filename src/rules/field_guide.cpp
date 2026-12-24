@@ -1,0 +1,284 @@
+#include "field_guide.hpp"
+#include <algorithm>
+#include <istream>
+#include <ostream>
+#include <set>
+#include <sstream>
+#include <tuple>
+
+namespace ed::guide {
+namespace {
+
+// Bytes each command takes, itself included; 0: not known, the reader stops there.
+constexpr std::uint8_t lengths[256] = {
+    1,1,1,3,5,6,2,1,1,1,1,4,1,1,5,3,  2,1,2,1,2,1,1,2,2,2,1,1,1,1,2,1,  1,1,3,3,2,2,1,2,2,3,1,1,1,3,1,5,  3,3,4,3,3,2,2,1,1,1,2,3,3,3,4,1,
+    3,5,1,3,3,2,1,1,1,1,3,1,3,5,1,2,  1,6,3,1,2,5,1,1,1,2,1,5,1,1,1,2,  2,1,1,1,1,2,2,3,1,1,1,2,1,1,2,3,  2,2,1,1,1,0,0,0,0,0,0,0,0,0,0,0,
+    1,10,5,0,0,0,0,0,0,0,0,0,0,0,0,0,  0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,  4,2,3,2,2,2,2,2,2,2,2,2,2,2,2,2,  1,3,2,2,2,1,0,1,1,1,3,3,0,0,0,0,
+    1,1,1,1,1,1,1,1,1,1,1,1,1,1,2,3,  2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,  1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,  1,1,
+};
+constexpr int flag_sets[] = {0xECF4, 0xED14, 0xED34};
+enum Memory : int { leader_x = 0x2068, leader_y = 0x206A, area_wanted = 0x263A, room_wanted = 0x263B, person_x = 0x3231, person_y = 0x3233, person_look = 0x3238,
+    item_given = 0x3261, gold_given = 0x3471, enemy_type = 0x322F, enemy_exp = 0x3487, enemy_gold = 0x3489 };
+enum Script : int { usual = 0x39, on_every_step = 0x27, set_up = 0x28, looked_at = 0x2A };
+constexpr int enemy_group = 0x12, chest_look = 21, everywhere = 0x1000;
+
+// What the reader knows about a value: a number, or "true if the leader is there".
+struct Value {
+    enum Kind { unknown, number, place, x, y } kind = unknown; int is = 0; std::vector<Area> where;
+    static Value of(int n) { return {number, n & 0xFFFF, {}}; }
+    bool known() const { return kind == number; }
+};
+std::vector<Area> overlap(const std::vector<Area>& a, const std::vector<Area>& b) {
+    std::vector<Area> out;
+    for (const auto& p : a) for (const auto& q : b) {
+        const int x = std::max(p.x, q.x), y = std::max(p.y, q.y), right = std::min(p.x + p.width, q.x + q.width), bottom = std::min(p.y + p.height, q.y + q.height);
+        if (x < right && y < bottom) out.push_back({x, y, right - x, bottom - y});
+    }
+    return out;
+}
+Value strip(bool across, int from, int to) {                         // from <= x < to, or the same for y
+    from = std::clamp(from, 0, int(everywhere)); to = std::clamp(to, from, int(everywhere));
+    return {Value::place, 0, {across ? Area{from, 0, to - from, everywhere} : Area{0, from, everywhere, to - from}}};
+}
+Value combine(int command, const Value& a, const Value& b) {
+    if (a.known() && b.known()) switch (const int p = a.is, q = b.is; command) {
+        case 0xE3: return Value::of(p * q);  case 0xE4: return q ? Value::of(p / q) : Value{};
+        case 0xE5: return Value::of(p + q);  case 0xE6: return Value::of(p - q);
+        case 0xE7: return Value::of(p && q); case 0xE8: return Value::of(p || q);
+        case 0xE9: return Value::of(p & q);  case 0xEA: return Value::of(p | q);  case 0xEB: return Value::of(p ^ q);
+        case 0xEC: return Value::of(p == q); case 0xED: return Value::of(p != q);
+        case 0xEE: return Value::of(p >= q); case 0xEF: return Value::of(p > q);
+        case 0xF0: return Value::of(p <= q); case 0xF1: return Value::of(p < q);
+    }
+    if (command == 0xE7) {                                           // and
+        if ((a.known() && !a.is) || (b.known() && !b.is)) return Value::of(0);
+        if (a.kind == Value::place && b.kind == Value::place) return {Value::place, 0, overlap(a.where, b.where)};
+        return a.kind == Value::place ? a : b.kind == Value::place ? b : Value{};
+    }
+    if (command == 0xE8) {                                           // or
+        if ((a.known() && a.is) || (b.known() && b.is)) return Value::of(1);
+        if (a.kind == Value::place && b.kind == Value::place) { Value both = a; both.where.insert(both.where.end(), b.where.begin(), b.where.end()); return both; }
+        return a.known() ? b : b.known() ? a : Value{};
+    }
+    if ((a.kind == Value::x || a.kind == Value::y) && b.known()) {
+        const bool across = a.kind == Value::x; const int n = b.is;
+        switch (command) {
+        case 0xEC: return strip(across, n, n + 1);
+        case 0xEE: return strip(across, n, everywhere); case 0xEF: return strip(across, n + 1, everywhere);
+        case 0xF0: return strip(across, 0, n + 1);      case 0xF1: return strip(across, 0, n);
+        }
+    }
+    return {};
+}
+
+} // namespace
+
+struct ScriptReader::Found {
+    std::vector<Exit> exits;
+    std::map<int, int> written;                                      // the first number written to each address
+    std::vector<std::pair<int, int>> flags_set, flags_asked;         // address, bit
+    bool gives_gold = false; std::optional<EnemyNumbers> enemy;
+};
+
+std::vector<int> ScriptReader::tables(int group) const {
+    std::vector<int> out; const int start = word(s.groups + 2 * group); if (!start) return out;
+    int first = 0x6000;
+    for (int at = start; at < first && out.size() < 64; at += 2) {
+        const int table = word(at); if (table <= 0 || table >= 0x6000 || std::find(out.begin(), out.end(), table) != out.end()) break;
+        out.push_back(table); first = std::min(first, table);
+    }
+    return out;
+}
+int ScriptReader::entry(int table, int id) const {
+    for (int i = 0; i < 85 && s.script(table); ++i, table += 3) if (s.script(table) == id) return word(table + 1);
+    return 0;
+}
+
+// Every condition the reader can't answer is followed both ways. With `every_way`,
+// story flags are among those: then it finds what could ever happen.
+void ScriptReader::follow(int start, bool every_way, Found& found) const {
+    struct State { int at; std::vector<Value> stack; std::map<int, int> set; std::vector<Area> where; };
+    std::vector<State> todo{{start, {}, {}, {}}}; std::set<std::tuple<int, std::vector<std::tuple<int, int, int, int>>, int>> been;
+    for (int steps = 0; !todo.empty() && steps < 20000;) {
+        State t = std::move(todo.back()); todo.pop_back();
+        const auto pop = [&] { if (t.stack.empty()) return Value{}; auto v = std::move(t.stack.back()); t.stack.pop_back(); return v; };
+        const auto now = [&](int address, bool wide) { const auto f = t.set.find(address); return f != t.set.end() ? f->second : s.memory(address) | (wide ? s.memory(address + 1) << 8 : 0); };
+        for (;; ++steps) {
+            if (steps >= 20000 || t.at <= 0 || t.at >= 0x8000) break;
+            if (t.stack.empty()) {                                   // been here in the same situation?
+                std::vector<std::tuple<int, int, int, int>> w; for (const auto& a : t.where) w.emplace_back(a.x, a.y, a.width, a.height);
+                const auto to = [&](int at) { const auto f = t.set.find(at); return f == t.set.end() ? 256 : f->second & 0xFF; };
+                if (!been.emplace(t.at, std::move(w), to(area_wanted) * 512 + to(room_wanted)).second) break;
+            }
+            const int command = s.script(t.at), length = lengths[command]; if (!length) break;
+            const auto byte = [&](int n) { return int(s.script(t.at + n)); }; const auto wide = [&](int n) { return word(t.at + n); };
+            int next = t.at + length;
+            if (command == 0xB0) break;                              // the end
+            else if (command == 0xB1) next = wide(1);
+            else if (command == 0xB2) next = t.at + std::int8_t(byte(1));
+            else if (command == 0xB3 || command == 0xB4) {           // go on there if not, or if
+                const auto v = pop(); const int there = t.at + std::int8_t(byte(1));
+                if (v.known()) { if ((v.is != 0) == (command == 0xB4)) next = there; }
+                else {
+                    State other = t; other.at = there; State& yes = command == 0xB4 ? other : t;
+                    if (v.kind == Value::place) yes.where = t.where.empty() ? v.where : overlap(t.where, v.where);
+                    const bool possible = v.kind != Value::place || !yes.where.empty();
+                    if (possible || command == 0xB3) todo.push_back(std::move(other));
+                    if (!possible && command == 0xB3) break;
+                }
+            }
+            else if (command >= 0xC0 && command <= 0xCF) t.stack.push_back(Value::of(command == 0xCF ? wide(1) : command == 0xCE ? byte(1) : command & 15));
+            else if (command >= 0xD0 && command <= 0xDF) {
+                const int address = s.variable(byte(1), command & 8), what = command & 7;
+                if (what == 5) {
+                    const auto v = pop(); if (v.known() && address) { t.set[address] = v.is; found.written.emplace(address, v.is); } else t.set.erase(address);
+                    t.stack.push_back(v);
+                }
+                else if (what) { t.set.erase(address); t.stack.push_back({}); }
+                else if (address == leader_x) t.stack.push_back({Value::x, 0, {}});
+                else if (address == leader_y) t.stack.push_back({Value::y, 0, {}});
+                else if (address && !every_way) t.stack.push_back(Value::of(now(address, command & 8)));
+                else t.stack.push_back({});
+            }
+            else if (command == 0xE0) pop();
+            else if (command == 0xE1) { const auto v = pop(); t.stack.push_back(v.known() ? Value::of(!v.is) : Value{}); }
+            else if (command == 0xE2) { const auto v = pop(); t.stack.push_back(v.known() ? Value::of(-v.is) : Value{}); }
+            else if (command >= 0xE3 && command <= 0xF1) { const auto b = pop(), a = pop(); t.stack.push_back(combine(command, a, b)); }
+            else if (command >= 0xA4 && command <= 0xAF) {
+                const int what = command >> 2 & 3, set = command & 3;
+                if (set == 3) { if (what == 3) t.stack.push_back({}); }
+                else {
+                    const std::pair flag{flag_sets[set] + (byte(1) >> 3), 1 << (byte(1) & 7)};
+                    if (what == 1) found.flags_set.push_back(flag);
+                    if (what == 3) { found.flags_asked.push_back(flag); t.stack.push_back(every_way ? Value{} : Value::of(s.memory(flag.first) & flag.second)); }
+                }
+            }
+            else if (command == 0x03) t.stack.push_back({Value::place, 0, {{byte(1), byte(2), 1, 1}}});
+            else if (command == 0x04) t.stack.push_back({Value::place, 0, {{wide(1), wide(3), 1, 1}}});
+            else if (command == 0x05) t.stack.push_back({Value::place, 0, {{wide(3), wide(1), byte(5), 1}}});
+            else if (command == 0x51) t.stack.push_back({Value::place, 0, {{wide(1), wide(3), 1, byte(5)}}});
+            else if (command == 0x0E || command == 0x0F || command == 0x14 || command == 0x21) t.stack.push_back({});
+            else if (command == 0x2C) found.gives_gold = true;
+            else if (command == 0x81) { EnemyNumbers e; e.intelligence = byte(1); e.agility = byte(2); e.points = byte(3); e.attack = wide(4); e.defense = wide(6); e.hp = wide(8); found.enemy = e; }
+            else if (command == 0x02) {                              // to another place
+                if (!t.where.empty()) found.exits.push_back({t.where, now(area_wanted, false) & 0xFF, now(room_wanted, false) & 0xFF});
+                break;
+            }
+            t.at = next;
+        }
+    }
+}
+
+std::vector<Exit> ScriptReader::exits(int room) const {
+    const auto all = tables(room); if (all.empty()) return {};
+    const int start = entry(all[0], on_every_step); if (!start) return {};
+    Found found; follow(start, false, found);
+    std::vector<Exit> out;                                           // those that lead to the same place and touch are one
+    const auto touch = [](const Area& a, const Area& b) { return a.x <= b.x + b.width && b.x <= a.x + a.width && a.y <= b.y + b.height && b.y <= a.y + a.height; };
+    for (const auto& e : found.exits) for (const auto& p : e.places) {
+        Exit one{{p}, e.area, e.room};
+        for (auto old = out.begin(); old != out.end();) {
+            const bool same = old->area == one.area && old->room == one.room && std::any_of(old->places.begin(), old->places.end(), [&](const Area& q) { return touch(p, q); });
+            if (!same) { ++old; continue; }
+            for (const auto& q : old->places) if (std::find(one.places.begin(), one.places.end(), q) == one.places.end()) one.places.push_back(q);
+            old = out.erase(old);
+        }
+        out.push_back(std::move(one));
+    }
+    std::sort(out.begin(), out.end(), [](const Exit& a, const Exit& b) { return std::pair(a.places[0].y, a.places[0].x) < std::pair(b.places[0].y, b.places[0].x); });
+    return out;
+}
+
+// A chest is a figure that looks like one, and whose script gives something and
+// makes a note of it in a story flag.
+std::vector<Chest> ScriptReader::chests(int room) const {
+    std::vector<Chest> out; const auto all = tables(room);
+    for (std::size_t i = 1; i < all.size(); ++i) {
+        const int setting = entry(all[i], set_up), looking = entry(all[i], looked_at); if (!setting || !looking) continue;
+        Found figure, inside; follow(setting, true, figure);
+        const auto get = [](const Found& f, int at) { const auto w = f.written.find(at); return w == f.written.end() ? -1 : w->second; };
+        if (get(figure, person_look) != chest_look || get(figure, person_x) < 0 || get(figure, person_y) < 0) continue;
+        follow(looking, true, inside);
+        Chest c{get(figure, person_x), get(figure, person_y), std::nullopt, 0, false};
+        if (const int n = get(inside, item_given); n > 0) c.item = n;
+        if (inside.gives_gold) c.gold = std::max(get(inside, gold_given), 0);
+        if ((!c.item && !c.gold) || inside.flags_set.empty()) continue;
+        std::vector<std::pair<int, int>> about;                      // a flag it sets and also asks for says whether it is open
+        for (const auto& f : inside.flags_set) if (std::find(inside.flags_asked.begin(), inside.flags_asked.end(), f) != inside.flags_asked.end()) about.push_back(f);
+        for (const auto& [at, bit] : about.empty() ? inside.flags_set : about) c.open |= (s.memory(at) & bit) != 0;
+        out.push_back(c);
+    }
+    return out;
+}
+
+std::vector<EnemyNumbers> ScriptReader::enemies() const {
+    std::vector<EnemyNumbers> out;
+    for (const int table : tables(enemy_group)) {
+        const int start = entry(table, usual); if (!start) continue;
+        Found found; follow(start, true, found); if (!found.enemy) continue;
+        const auto get = [&](int at) { const auto w = found.written.find(at); return w == found.written.end() ? 0 : w->second; };
+        auto e = *found.enemy; e.type = get(enemy_type); e.exp = get(enemy_exp); e.gold = get(enemy_gold);
+        if (e.type > 0 && e.type != 0x7F && std::none_of(out.begin(), out.end(), [&](const auto& o) { return o.type == e.type; })) out.push_back(e);
+    }
+    return out;
+}
+
+// ---------------------------------------------------------------- the notebook
+
+bool Room::see(int x, int y) {
+    if (x < 0 || y < 0 || x >= width || y >= height || look(x, y)) return false;
+    seen[std::size_t(y * width + x)] = true; return true;
+}
+
+bool Notebook::see(int area, int room, int squares_wide, int squares_high, int left, int top, int right, int bottom) {
+    const int width = squares_wide * cells_in_square, height = squares_high * cells_in_square; if (width < 1 || height < 1) return false;
+    auto& r = rooms[{area, room}]; bool more = false;
+    if (r.width != width || r.height != height) { r.width = width; r.height = height; r.seen.assign(std::size_t(width * height), false); more = true; }
+    for (int y = std::max(top, 0) / cell; y * cell < bottom && y < height; ++y) for (int x = std::max(left, 0) / cell; x * cell < right && x < width; ++x) more |= r.see(x, y);
+    return more;
+}
+
+// Two kinds of lines, with the name at the end:
+//   room 0d 1f 24 16 <a hexadecimal digit for four cells> Castle Druguant
+//   enemy 2c <met> <beaten> <int agi ap atk def hp exp gold> Dark Knight
+void Notebook::write(std::ostream& out) const {
+    out << "# The field guide's notes. Delete this file to begin again.\n";
+    for (const auto& [at, r] : rooms) {
+        out << "room " << std::hex << at.first << ' ' << at.second << std::dec << ' ' << r.width << ' ' << r.height << ' ';
+        for (std::size_t i = 0; i < r.seen.size(); i += 4) { int d = 0; for (std::size_t k = 0; k < 4; ++k) d = d * 2 + (i + k < r.seen.size() && r.seen[i + k]); out << "0123456789abcdef"[d]; }
+        out << ' ' << r.name << '\n';
+    }
+    for (const auto& [type, e] : enemies) {
+        const auto& n = e.numbers;
+        out << "enemy " << std::hex << type << std::dec; for (const int v : {e.met, e.beaten, n.intelligence, n.agility, n.points, n.attack, n.defense, n.hp, n.exp, n.gold}) out << ' ' << v;
+        out << ' ' << e.name << '\n';
+    }
+}
+void Notebook::read(std::istream& in) {
+    rooms.clear(); enemies.clear();
+    for (std::string line; std::getline(in, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        std::istringstream text(line); std::string kind; text >> kind;
+        const auto rest = [&] { std::string name; std::getline(text >> std::ws, name); return name.substr(0, 40); };
+        if (kind == "room") {
+            int area = 0, room = 0; Room r; std::string digits;
+            if (!(text >> std::hex >> area >> room >> std::dec >> r.width >> r.height >> digits) || area < 0 || area > 255 || room < 0 || room > 255 || r.width < 1 || r.height < 1 || r.width > 508 || r.height > 508) continue;
+            const auto size = std::size_t(r.width * r.height); if (digits.size() != (size + 3) / 4 || digits.find_first_not_of("0123456789abcdef") != digits.npos) continue;
+            for (std::size_t i = 0; i < size; ++i) { const char c = digits[i / 4]; r.seen.push_back((c <= '9' ? c - '0' : c - 'a' + 10) >> (3 - i % 4) & 1); }
+            r.name = rest(); rooms[{area, room}] = std::move(r);
+        } else if (kind == "enemy") {
+            Enemy e; auto& n = e.numbers;
+            if (!(text >> std::hex >> n.type >> std::dec >> e.met >> e.beaten >> n.intelligence >> n.agility >> n.points >> n.attack >> n.defense >> n.hp >> n.exp >> n.gold) || n.type < 1 || n.type > 255) continue;
+            e.name = rest(); enemies[n.type] = std::move(e);
+        }
+    }
+}
+
+std::vector<std::string> enemy_lines(const Enemy& e) {
+    const auto line = [](const char* what, int n) { const auto number = n < 0 ? std::string("?") : std::to_string(n); std::string text = what; text.resize(std::max<std::size_t>(16 - std::min<std::size_t>(number.size(), 15), text.size()), ' '); return text + number; };
+    const auto& n = e.numbers;
+    return {line("HP", n.hp), line("Attack", n.attack), line("Defense", n.defense), line("Intellig.", n.intelligence), line("Agility", n.agility), line("Action p.", n.points), "",
+            line("EXP", n.exp), line("Gold", n.gold), "", line("Met", e.met), line("Beaten", e.beaten)};
+}
+
+} // namespace ed::guide
