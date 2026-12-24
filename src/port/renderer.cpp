@@ -222,7 +222,7 @@ void ed::fill_sides(pce::VideoFrame& frame, unsigned guest_width) {
             if (x == left) x = left + middle;
             if (x >= width) break;
             const int fx = std::clamp((x * 2 + 1) * across * 128 / width - 128, 0, (across - 1) * 256), gx = std::min(fx >> 8, across - 2), wx = fx - gx * 256;
-            const int from_picture = x < left ? left - x : x - left - middle + 1, light = 120 - 60 * from_picture / left;       // of 256
+            const int from_picture = x < left ? left - x : x - left - middle + 1, light = 190 - 90 * from_picture / left;       // of 256
             for (int c = 0; c < 3; ++c) {
                 const auto at = [&](int px, int py) { return glow[std::size_t((py * across + px) * 3 + c)]; };
                 const long top = long(at(gx, gy)) * (256 - wx) + long(at(gx + 1, gy)) * wx, bottom = long(at(gx, gy + 1)) * (256 - wx) + long(at(gx + 1, gy + 1)) * wx;
