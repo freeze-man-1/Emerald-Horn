@@ -8,6 +8,8 @@
 // font doesn't have, and every dot under a sprite.
 #include "../rules/subtitles.hpp"
 #include "renderer.hpp"
+#include "language.hpp"
+#include "battle_memory.hpp"
 #include "pce/desktop_view.hpp"
 #include "pce/port_render.hpp"
 #include <algorithm>
@@ -224,6 +226,26 @@ std::shared_ptr<const pce::TextLayer> outline_explanation(const pce::VideoFrame&
     return last = now;
 }
 
+// The Japanese version's own narrow letters, once they are in memory: digits, capitals
+// and katakana, 12 rows each. They are told to the finder by their full-width codes.
+static void learn_small_letters(const pce::DesktopFrameInput& input) {
+    using namespace ed;
+    static bool done = false; if (done) return;
+    constexpr int digits = 0x69D5, kana = 0x6B90;
+    const auto rows = [&](int at) { std::array<std::uint8_t, 12> r{}; for (std::size_t i = 0; i < 12; ++i) r[i] = input.peek(memory::in_code(0x6C, std::uint32_t(at) + std::uint32_t(i))).value_or(0); return r; };
+    if (rows(digits + 12 * 17)[0] != 0x42 || rows(digits + 12 * 21)[0] != 0x40) return;      // H and L, or it isn't there yet
+    for (int i = 0; i < 36; ++i) letter_finder.learn_narrow(std::uint16_t(i < 10 ? 0x824F + i : 0x8260 + i - 10), rows(digits + 12 * i));
+    static constexpr std::uint16_t order[] = {                       // as in the old one-byte katakana, then those with marks
+        0x8142, 0x8175, 0x8176, 0x8141, 0x8145, 0x8392, 0x8340, 0x8342, 0x8344, 0x8346, 0x8348, 0x8383, 0x8385, 0x8387, 0x8362, 0x815B,
+        0x8341, 0x8343, 0x8345, 0x8347, 0x8349, 0x834A, 0x834C, 0x834E, 0x8350, 0x8352, 0x8354, 0x8356, 0x8358, 0x835A, 0x835C, 0x835E, 0x8360, 0x8363, 0x8365, 0x8367,
+        0x8369, 0x836A, 0x836B, 0x836C, 0x836D, 0x836E, 0x8371, 0x8374, 0x8377, 0x837A, 0x837D, 0x837E, 0x8380, 0x8381, 0x8382, 0x8384, 0x8386, 0x8388,
+        0x8389, 0x838A, 0x838B, 0x838C, 0x838D, 0x838F, 0x8393,
+        0x834B, 0x834D, 0x834F, 0x8351, 0x8353, 0x8355, 0x8357, 0x8359, 0x835B, 0x835D, 0x835F, 0x8361, 0x8364, 0x8366, 0x8368,
+        0x836F, 0x8372, 0x8375, 0x8378, 0x837B, 0x8370, 0x8373, 0x8376, 0x8379, 0x837C, 0x8394};
+    for (std::size_t i = 0; i < std::size(order); ++i) letter_finder.learn_narrow(order[i], rows(kana + 12 * int(i)));
+    done = true;
+}
+
 const pce::VideoFrame& SharpLetters::of(const pce::DesktopFrameInput& input, const pce::VideoFrame& plain, const pce::VideoFrame& coloured, const TextNotes& notes, std::span<const std::uint16_t> memory) {
     const auto* video = input.video_state(); const auto& guest = input.guest;
     if (!video || coloured.pixel_scale != 1 || plain.width != coloured.width || plain.height != coloured.height || plain.width < guest.width || plain.height != guest.height || guest.height < 8) return coloured;
@@ -298,6 +320,7 @@ const pce::VideoFrame& SharpLetters::of(const pce::DesktopFrameInput& input, con
             }
         }
     }
+    if (language::is_japanese()) learn_small_letters(input);
     if (letter_finder.knows_any()) {
         // Text without notes: every tile that is only paper and letters, as it was drawn.
         std::vector<std::uint8_t> ink(std::size_t(wide) * std::size_t(high), 0); if (what.empty()) what.assign(std::size_t(width) * std::size_t(high), 0);
@@ -315,7 +338,12 @@ const pce::VideoFrame& SharpLetters::of(const pce::DesktopFrameInput& input, con
         if (ink != ink_ || wide != ink_width_) { found_ = letter_finder.find(ink, wide, high); ink_ = ink; ink_width_ = wide; }      // most pictures show the same words as the last
         for (const auto& f : found_) {
             const auto code = unicode_of({LetterName::full, f.code, false}); if (!code) continue;
-            TextLayer::Letter l; l.code = code; l.x = float(left + f.x - f.cut); l.room = l.capital = float(f.height); l.baseline = float(f.y) + float(f.height) * 0.88f; l.full_width = true; l.shown.push_back({left + f.x - 1, f.y - 1, f.width + 2, f.height + 2});
+            TextLayer::Letter l; l.code = code; l.x = float(left + f.x - f.cut); l.room = l.capital = float(f.height); l.baseline = float(f.y) + float(f.height) * 0.88f; l.full_width = true;
+            if (f.narrow) {
+                l.room = 8;
+                if (code >= 0xFF10 && code <= 0xFF3A) { l.code = code - 0xFF10 + '0'; l.full_width = false; l.capital = 10.5f; l.baseline = float(f.y) + 11; }      // digits and capitals
+            }
+            l.shown.push_back({left + f.x - 1, f.y - 1, f.width + 2, f.height + 2});
             for (int j = 0; j < f.height; ++j) for (int i = 0; i < f.width; ++i) if (ink[std::size_t((f.y + j) * wide + f.x + i)]) { const auto at = std::size_t((f.y + j) * width + left + f.x + i); what[at] = 1; const auto* c = &coloured.rgb[at * 3]; l.r = c[0]; l.g = c[1]; l.b = c[2]; }
             layer.letters.push_back(std::move(l));
         }

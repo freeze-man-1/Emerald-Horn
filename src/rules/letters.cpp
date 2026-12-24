@@ -140,12 +140,20 @@ void LetterFinder::learn(std::uint16_t code, std::span<const std::uint16_t> rows
     Shape s{code, size, 0, {}}; for (int i = 0; i < size; ++i) { s.rows[std::size_t(i)] = rows[std::size_t(i)]; s.dots += std::popcount(rows[std::size_t(i)]); }
     if (s.dots < 3) return;                                          // a full stop is all over the place
     s.width = size; const auto h = mixed(rows.data(), 1, size, size); shapes_[h] = s; likely_[h >> 48] = true; sizes_[size == 16] = true;
-    // The same without its empty sides, as text set tightly has it. Not for the large size.
-    std::uint16_t all = 0; for (int i = 0; i < size; ++i) all |= rows[std::size_t(i)];
-    if (size != 12 || !all) return;
-    const int right = std::countr_zero(all); s.width = std::bit_width(all) - right; s.cut = size - std::bit_width(all); if (s.width < 3 || s.width == size) return;
+    if (size == 12) learn_tight(s);                                  // as text set tightly has it. Not for the large size.
+}
+void LetterFinder::learn_narrow(std::uint16_t code, std::span<const std::uint8_t> rows) {
+    if (rows.size() != 12) return;
+    Shape s{code, 12, 0, {}, 8, 0, true}; for (int i = 0; i < 12; ++i) { s.rows[std::size_t(i)] = rows[std::size_t(i)]; s.dots += std::popcount(rows[std::size_t(i)]); }
+    if (s.dots >= 5) { sizes_[0] = true; learn_tight(s); }
+}
+void LetterFinder::learn_tight(Shape s) {
+    std::uint16_t all = 0; for (int i = 0; i < s.size; ++i) all |= s.rows[std::size_t(i)];
+    if (!all) return;
+    const int cell = s.width, right = std::countr_zero(all); s.width = std::bit_width(all) - right; s.cut = cell - std::bit_width(all); if (s.width < 3 || s.width == s.size) return;
     for (auto& row : s.rows) row = std::uint16_t(row >> right);
-    const auto t = mixed(s.rows.data(), 1, size, s.width); shapes_.try_emplace(t, s); likely_[t >> 48] = true; widths_[s.width] = true;
+    const auto t = mixed(s.rows.data(), 1, s.size, s.width); if (s.narrow) shapes_[t] = s; else shapes_.try_emplace(t, s);
+    likely_[t >> 48] = true; widths_[s.width] = true;
 }
 
 std::vector<LetterFinder::Found> LetterFinder::find(std::span<const std::uint8_t> ink, int width, int height) const {
@@ -164,7 +172,7 @@ std::vector<LetterFinder::Found> LetterFinder::find(std::span<const std::uint8_t
             bool same = true; for (int i = 0; i < size && same; ++i) same = right[at + std::size_t(i * across)] == it->second.rows[std::size_t(i)];
             if (wide < size) for (int i = 0; i < size && same; ++i)      // nothing may touch it at the sides
                 same = (!x || !ink[std::size_t((y + i) * width + x - 1)]) && (x + wide >= width || !ink[std::size_t((y + i) * width + x + wide)]);
-            if (same) hits.push_back({{it->second.code, x, y, size, wide, it->second.cut}, &it->second});
+            if (same) hits.push_back({{it->second.code, x, y, size, wide, it->second.cut, it->second.narrow}, &it->second});
         }
     }
     // Small letters can be found inside large ones: those with more dots come first.
