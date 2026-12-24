@@ -16,6 +16,8 @@ using kernel::Core; namespace at = kernel::at;
 // What the original does with JSR. `from` is the address of the call, `to` what is called.
 inline bool call(Core& m, int from, int to, unsigned cycles = 12) { m.come_back_to(from + 3); return m.jump(to, cycles); }
 // The same for a routine in another bank and for the System Card: the address follows the call.
+// The same for a call in two bytes (BSR): it comes back one byte earlier.
+inline bool short_call(Core& m, int from, int to, int cycles = 8) { return call(m, from - 1, to, cycles); }
 inline bool far(Core& m, int from, int bank) { m.come_back_to(from + 3); return kernel::call_bank(m, bank); }
 inline bool card(Core& m, int from) { m.come_back_to(from + 3); return kernel::call_card<false>(m); }
 inline bool rest(Core& m, int from) { return call(m, from, 0x54C4); }
@@ -321,7 +323,7 @@ inline bool new_area_sounds(Core& m) { return far(m, 0x674F, 0x6C); }
 // @69:6755 new area: its program
 inline bool new_area_program(Core& m) { return far(m, 0x6755, m.get(0x203F)); }
 // @69:675b new area: its music
-inline bool new_area_music(Core& m) { return call(m, 0x675B, 0x6784); }
+inline bool new_area_music(Core& m) { return short_call(m, 0x675B, 0x6784); }
 // @69:675d new area: is button I held?
 inline bool new_area_ready(Core& m) { if ((m.get(0x2086) & 0x80) && !(m.get(0x2020) & 0x80) && !(m.get(at::buttons) & 1)) m.bits(0x2086, 0x80, true); return m.done(20); }
 // @69:6784 music of an area
@@ -335,7 +337,7 @@ inline bool transition_task(Core& m) { m.put(0x6851, m.cpu.a); return call(m, 0x
 // @69:684d transition by a task, wait
 inline bool transition_task_wait(Core& m) { return m.jump(0x4B61, 4); }
 // @69:6850 transition task  ~1
-inline bool transition_task_runs(Core& m) { m.cpu.a = m.get(0x6851); return call(m, 0x6852, 0x685C); }
+inline bool transition_task_runs(Core& m) { m.cpu.a = m.get(0x6851); return short_call(m, 0x6852, 0x685C); }
 // @69:6854 transition task is over
 inline bool transition_task_over(Core& m) { return m.jump(0x4B6C, 4); }
 // The caller's address was kept in the task.
@@ -395,7 +397,7 @@ inline bool ask(Core& m) { return call(m, 0x7A6A, 0x3B24); }
 // @6c:7a6d player was asked
 inline bool asked(Core& m) { m.cpu.y = m.pop(); m.cpu.x = m.pop(); m.cpu.nz(m.cpu.x); return m.done(15); }
 // @6c:7a86 music, unless it plays already
-inline bool music(Core& m) { if (m.cpu.a == m.get(0x3285)) { m.flag(pce::C, true); m.flag(pce::Z, true); m.flag(pce::N, false); return m.done(16); } m.push(m.cpu.a); return call(m, 0x7A8C, 0x7AAF, 14); }
+inline bool music(Core& m) { if (m.cpu.a == m.get(0x3285)) { m.flag(pce::C, true); m.flag(pce::Z, true); m.flag(pce::N, false); return m.done(16); } m.push(m.cpu.a); return short_call(m, 0x7A8C, 0x7AAF, 14); }
 // @6c:7a8e other music
 inline bool other_music(Core& m) {
     const int wanted = m.pop(); m.put(0x3285, wanted); m.cpu.a = std::uint8_t(wanted);
@@ -404,7 +406,7 @@ inline bool other_music(Core& m) {
     m.put(0x3286, wanted); m.cpu.x = 1; return m.jump(0x3B18, 25);
 }
 // @6c:7aaf music off
-inline bool music_off(Core& m) { if (!m.get(0x3285)) return m.done(16, 0); m.cpu.nz(m.get(0x3285)); m.cpu.a = m.get(0x3285); return call(m, 0x7AB4, 0x7ABA); }
+inline bool music_off(Core& m) { if (!m.get(0x3285)) return m.done(16, 0); m.cpu.nz(m.get(0x3285)); m.cpu.a = m.get(0x3285); return short_call(m, 0x7AB4, 0x7ABA); }
 // @6c:7ab6 music is off
 inline bool music_is_off(Core& m) { m.put(0x3285, 0); return m.done(12); }
 // @6c:7aba music fades
