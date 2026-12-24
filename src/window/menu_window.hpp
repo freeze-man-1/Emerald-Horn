@@ -33,7 +33,8 @@ struct Page {
 
 // How everything that is written here reads in the player's language.
 inline std::string (*in_other_words)(const std::string&) = nullptr;
-inline std::string say(const std::string& s) { return in_other_words && !s.empty() ? in_other_words(s) : s; }
+std::string say(const std::string&);
+// With the environment variable ED_WORDS, everything that comes by is written into that file: how words.inc was collected.
 
 class MenuWindow {
 public:

@@ -1,4 +1,6 @@
 #include "menu_window.hpp"
+#include <cstdio>
+#include <cstdlib>
 #include <algorithm>
 #include <cmath>
 
@@ -30,6 +32,12 @@ std::string cut_to(Letters& letters, std::string text, float size, float room) {
 
 // Everything is measured in units that are about a dot of the console: a window as
 // high as a television's picture has 266 of them.
+std::string say(const std::string& s) {
+    static std::FILE* const list = std::getenv("ED_WORDS") ? std::fopen(std::getenv("ED_WORDS"), "a") : nullptr;
+    if (list && !s.empty()) { std::fprintf(list, "%s\n", s.c_str()); std::fflush(list); }
+    return in_other_words && !s.empty() ? in_other_words(s) : s;
+}
+
 MenuWindow::Layout MenuWindow::lay_out(int width, int height, const Page& page) const {
     Layout l; l.unit = std::max(1.0f, std::min(float(height) / 266, float(width) / 330)); l.dot = std::max(1, int(l.unit));
     const auto px = [&](float units) { return int(std::lround(units * l.unit)); };

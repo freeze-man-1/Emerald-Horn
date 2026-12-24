@@ -43,7 +43,7 @@ in the game, but long lines also break by themselves.
     {pause 30}               waits that many sixtieths of a second
     {speed 2}                how fast the letters come; 0 is at once
     {b} {/b}                 bold
-    {c2} ... {/c}            a colour (1 white, 2 yellow, 3 green, 4 grey or red, 5 light
+    {c2} ... {/c}            a colour (1 white, 2 yellow, 3 green, 4 red, 5 light
                              blue, 7 pink), and the one before it again
     {name 1}                 the name of a character; {name 126} is whoever acts
     {text}  {text 2}         something that is filled in, such as an item
