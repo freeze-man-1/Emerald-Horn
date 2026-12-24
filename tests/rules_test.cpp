@@ -5,11 +5,13 @@
 #include "../src/rules/backup_memory.hpp"
 #include "../src/rules/casino.hpp"
 #include "../src/rules/engine.hpp"
+#include "../src/rules/look.hpp"
 #include "../src/rules/map.hpp"
 #include "../src/rules/menu.hpp"
 #include "../src/rules/save_file.hpp"
 #include "../src/rules/script.hpp"
 #include "../src/rules/smooth.hpp"
+#include "../src/rules/statistics.hpp"
 #include "../src/rules/text.hpp"
 #include "../src/rules/walking.hpp"
 #include <cstdio>
@@ -139,6 +141,41 @@ int main() {
         std::ofstream(path) << "nonsense"; CHECK(quick::read_note(path).place.empty()); std::filesystem::remove(path); CHECK(quick::read_note(path).place.empty());
         struct Shown { unsigned width = 256, height = 224; std::vector<std::uint8_t> rgb = std::vector<std::uint8_t>(256 * 224 * 3, 255); } shown;
         for (const int width : {256, 398, 536}) { std::vector<std::uint8_t> screen(std::size_t(width * 224 * 3), 40); quick::draw_strip(screen, width, 224, [&](int i) { return i <= 0 ? &shown : nullptr; }); CHECK(screen[0] == 40 && screen[std::size_t((200 * width + width / 2) * 3)] == 255 && screen[std::size_t((200 * width + width - 5) * 3)] == 10); }
+    }
+    {   // Colours: the original look changes nothing, greys stay grey, and helped colours are further apart.
+        const Look& plain = built_in_look(original_colours); int same = 0;
+        for (int i = 0; i < 4096; ++i) { const Colour3 c{std::uint8_t((i >> 8) * 17), std::uint8_t((i >> 4 & 15) * 17), std::uint8_t((i & 15) * 17)}; same += apply_look(plain, c) == c && help_colours(ColourHelp::off, c) == c; }
+        CHECK(same == 4096);
+        for (unsigned n = 1; n <= 3; ++n) for (int v = 0; v < 256; v += 15) { const auto grey = std::uint8_t(v); for (const auto c : help_colours(ColourHelp(n), {grey, grey, grey})) CHECK(std::abs(int(c) - v) <= 3); }
+        const auto red = help_colours(ColourHelp::green_weak, {200, 60, 40}), green = help_colours(ColourHelp::green_weak, {110, 120, 40}); CHECK(std::abs(red[2] - green[2]) > 30);
+        CHECK(apply_look(built_in_look(warm), {128, 128, 128})[2] < 120); CHECK(apply_look(built_in_look(vivid), {200, 100, 100})[0] > 200);
+        std::istringstream good("# mine\n[Old film]\nsaturation = 0\ncurve = 10 128 240\n[Swapped]\r\nred = 0 0 100\nblue = 100 0 0  # the other way round\n"); std::vector<Look> looks; CHECK(read_looks(good, looks).empty() && looks.size() == 2);
+        CHECK((apply_look(looks[1], {10, 20, 30}) == Colour3{30, 20, 10})); const auto film = apply_look(looks[0], {0, 0, 0}); CHECK(film[0] == 10 && film[0] == film[2]);
+        for (auto bad : {"red = 1 2 3", "[x]\nred = 1 2", "[x]\ngamma = 0", "[x]\nblack = 1", "[]", "[x]\ncurve = 5 x"}) { std::istringstream in(bad); std::vector<Look> none; CHECK(!read_looks(in, none).empty()); }
+        CHECK(look_number("Old film") == look_number("Old film") && look_number("Old film") >= 100 && look_number("Old film") <= last_look_number);
+        std::vector<std::uint8_t> dots, painted; for (int i = 0; i < 5000 * 3; ++i) dots.push_back(std::uint8_t(i * 31 >> 3)); painted.resize(dots.size());
+        Colours all; all.choose(built_in_look(soft), ColourHelp::red_weak); all.paint(dots.data(), painted.data(), 5000); bool right = true;
+        for (std::size_t i = 0; i < dots.size(); i += 3) { const auto c = help_colours(ColourHelp::red_weak, apply_look(built_in_look(soft), {dots[i], dots[i + 1], dots[i + 2]})); right &= std::equal(c.begin(), c.end(), painted.begin() + std::ptrdiff_t(i)); }
+        CHECK(right);
+    }
+    {   // Flashes: short ones stay faint, fades and darkness pass, a steady bright picture arrives.
+        FlashLimiter f; CHECK(f.next(60) == 256); int most = 0;
+        for (int i = 0; i < 60; ++i) { const int b = i / 3 % 2 ? 255 : 60; most = std::max(most, b * f.next(b) / 256); } CHECK(most < 85);
+        FlashLimiter fade; bool whole = true; for (int i = 0; i <= 16; ++i) whole &= fade.next(i * 7) == 256; for (int i = 16; i >= 0; --i) whole &= fade.next(i * 7) == 256; CHECK(whole);
+        FlashLimiter cut; cut.next(0); int n = 0; while (cut.next(200) < 256) ++n; CHECK(n > 20 && n < 30); CHECK(cut.next(10) == 256);
+        const std::uint8_t red[] = {255, 0, 0}, white[] = {255, 255, 255}; CHECK(FlashLimiter::brightness(red, 1) == 127 && FlashLimiter::brightness(white, 1) == 255);
+    }
+    {   // Statistics.
+        Watcher w; Glance g; w.look(g); g.playing = true; g.minutes = 12; g.gold = 500; g.x = 10; w.look(g); CHECK(w.so_far.earned == 0 && w.so_far.steps == 0);
+        g.x = 11; w.look(g); w.look(g); g.x = 40; w.look(g); CHECK(w.so_far.steps == 1);                                  // the jump is a door
+        g.fighting = true; g.enemies[0] = g.enemies[1] = true; w.look(g); g.down[0] = true; w.look(g); w.look(g); g.down[1] = true; w.look(g); g.outcome = 1; w.look(g); w.look(g);
+        g.fighting = false; g.outcome = 0; g.gold = 620; w.look(g); CHECK(w.so_far.won == 1 && w.so_far.defeated == 2 && w.so_far.earned == 120);
+        g.gold = 600; ++g.saves; g.minutes = 13; w.look(g); CHECK(w.so_far.spent == 20 && w.so_far.saves == 1);
+        g.minutes = 300; g.gold = 90000; w.look(g); CHECK(w.so_far.earned == 120);                                          // another game was loaded
+        w.forget(); g.gold = 1; w.look(g); CHECK(w.so_far.spent == 20);
+        g.fighting = true; w.look(g); g.outcome = 2; w.look(g); g.fighting = false; g.outcome = 0; g.gold = 9; w.look(g); CHECK(w.so_far.lost == 1 && w.so_far.earned == 120);
+        const auto path = std::filesystem::temp_directory_path() / "ed_stats_test.txt"; CHECK(w.so_far.save(path)); Statistics back; CHECK(back.load(path) && back == w.so_far); CHECK(back.lines().size() == 9);
+        std::ofstream(path) << "steps = x\nbattles_won = 7\nnonsense\n"; CHECK(back.load(path) && back.won == 7 && back.steps == 0); std::filesystem::remove(path); CHECK(!back.load(path)); CHECK(clock_text(3723) == "1:02:03");
     }
     std::puts(failures ? "some checks failed" : "all checks passed");
     return failures != 0;

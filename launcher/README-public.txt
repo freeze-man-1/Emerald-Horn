@@ -52,9 +52,25 @@ IN-GAME MENU (F1)
   Tamrin gain levels. With this on, the others keep growing once Atrushan has
   passed them.
   Controls (at the end of the menu): choose a button, press its new key.
+  Colours: warm, cool, vivid, soft, or your own (mods\colours.txt).
+  Colour-blind help shifts colours that are hard to tell apart: red-weak,
+  green-weak or blue-weak.
+  Less flashing makes full-screen flashes much fainter. It does not catch
+  every effect and is no promise that the game is safe for people with
+  photosensitive epilepsy. Pictures that appear at once fade in instead.
+  Show play time puts the game's own clock in a corner.
+  Statistics counts time, battles, enemies, steps, money and saves. They are
+  kept in data\play-stats.txt; delete it to start again.
+  Jukebox plays the music on the disc and the sounds of the place you are in.
+  Enter starts and stops. Your game waits and its music goes on afterwards.
   Widescreen shows more of the map to the left and right while walking about.
   Battles, menus and cutscenes keep the original picture. "Light up the
   sides" fills the black borders there with a soft glow.
+  Randomizer: choose a seed, best before a new game. Chests and gifts hold other
+  things of about the same worth, shops sell other goods, and enemies are up to
+  a third stronger or weaker. Things the story needs never change. The same
+  seed always makes the same game; any number up to 999999999 can be set with
+  random_seed in mods\battle-rules.txt.
   Under Game, all off at first:
   Compare in shops: who can use a thing, what it would change against what
   they wear, and how many you have, while you look at the goods.

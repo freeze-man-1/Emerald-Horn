@@ -47,7 +47,7 @@ template <class Track, class Byte, class Word> void each_value(Track& t, int cha
 }
 constexpr int nesting = 0x2456, fades = 0x2488, effects_offset = 0x18B;
 
-inline music::State load(Machine m) {
+template <class From> music::State load(From m) {                      // anything with get and word
     music::State s;
     for (const bool effects : {false, true}) {
         auto& g = effects ? s.effects : s.music; const int offset = effects ? effects_offset : 0;

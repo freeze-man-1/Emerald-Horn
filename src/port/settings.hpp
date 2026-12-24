@@ -1,6 +1,7 @@
 // Every setting a player can change: what it is called in the files, what it is
 // called in the in-game menu, and which values the menu offers.
 #pragma once
+#include "../rules/look.hpp"
 #include "../rules/turns.hpp"
 #include <algorithm>
 #include <filesystem>
@@ -21,7 +22,8 @@ struct Setting {
 
 // Settings that are not about the rules of the game.
 struct ExtraSettings { unsigned sort_bags = 0, debug_menu = 0, disc_speed = 1, music_volume = 100, voice_volume = 100, effects_volume = 100, show_fps = 0, show_boxes = 0, battle_speed = 1, enemy_hp = 0, smooth_picture = 0, fill_sides = 0,
-    resume = 0, rewind = 1, shop_compare = 0, instant_text = 0, always_run = 0; };
+    resume = 0, rewind = 1, shop_compare = 0, instant_text = 0, always_run = 0,
+    less_flashing = 0, colour_filter = 0, colours = 0, play_timer = 0; };
 
 // For the parts of the port that have no way to LiveRules, which sets it.
 inline const ExtraSettings* chosen_extras = nullptr;
@@ -37,6 +39,10 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
     return {
         {"smooth_picture", &extra.smooth_picture, 0, 4, "Video", "Smooth picture", "Slanted lines instead of staircases", {{"Off", 0}, {"2x", 2}, {"3x", 3}, {"4x", 4}}},
         {"fill_sides", &extra.fill_sides, 0, 1, "Video", "Light up the sides", "With widescreen, in battles, menus and films", off_on},
+        {"colours", &extra.colours, 0, last_look_number, "Video", "Colours", "Mods can add more: see mods/README.txt", {{"Original", original_colours}, {"Warm", warm}, {"Cool", cool}, {"Vivid", vivid}, {"Soft", soft}}},
+        {"colour_filter", &extra.colour_filter, 0, 3, "Video", "Colour-blind help", "Shifts colours that are hard to tell apart", {{"Off", 0}, {"Red-weak", 1}, {"Green-weak", 2}, {"Blue-weak", 3}}},
+        {"less_flashing", &extra.less_flashing, 0, 1, "Video", "Less flashing", "Softer full-screen flashes, not none", off_on},
+        {"play_timer", &extra.play_timer, 0, 1, "Video", "Show play time", "The game's own clock, in a corner", off_on},
         {"show_fps", &extra.show_fps, 0, 1, "Video", "Show FPS", "Pictures shown per second, in a corner", off_on},
         {"show_boxes", &extra.show_boxes, 0, 1, "Video", "Show collision boxes", "Red: walls, green: you, blue: others", off_on},
         {"music_volume", &extra.music_volume, 0, 200, "Sound", "Music", "The music on the disc", volume},
