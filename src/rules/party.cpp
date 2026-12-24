@@ -111,11 +111,13 @@ int PartyRules::equal_level(const MemberRecord& who) const {
 Stats PartyRules::growth(const MemberRecord& who, int level) const {
     Stats more; const int equal = equal_level(who), levels = level - equal;
     if (!tuning.allies_grow || levels <= 0 || who.type == atrushan || who.type == tamrin) return more;
-    const auto& hero = tables.records[0];
-    const auto gain = [&](int stat, int start) { return std::uint16_t(std::max(0, stat - start) * levels / (equal - 1)); };
-    more.intelligence = gain(who.intelligence, hero.intelligence); more.attack = gain(who.attack, hero.attack); more.defense = gain(who.defense, hero.defense);
-    more.agility = gain(who.agility, hero.agility);
-    more.max_hp = std::uint16_t(std::min<int>(gain(who.max_hp, hero.max_hp), std::max(0, 999 - who.max_hp)));
+    const auto& hero = tables.records[0]; const auto& gains = tables.gains[0];
+    // Never faster than Atrushan, whose gains are (most + 1) / 2 on average. Intelligence may be twice as fast.
+    const auto gain = [&](int stat, int start, int most) { return std::uint16_t(std::min(std::max(0, stat - start) * levels / (equal - 1), levels * (most + 1) / 2)); };
+    more.intelligence = gain(who.intelligence, hero.intelligence, 2 * gains.intelligence + 1);
+    more.attack = gain(who.attack, hero.attack, gains.attack); more.defense = gain(who.defense, hero.defense, gains.defense);
+    more.agility = gain(who.agility, hero.agility, gains.agility);
+    more.max_hp = std::uint16_t(std::min<int>(gain(who.max_hp, hero.max_hp, gains.max_hp), std::max(0, 999 - who.max_hp)));
     return more;
 }
 

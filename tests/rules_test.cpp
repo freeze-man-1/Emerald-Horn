@@ -26,6 +26,16 @@ struct Room : Ground {                                  // a room with a pillar,
 };
 
 int main() {
+    {   // Allies who grow: nothing in the original, their own pace once Atrushan has passed them.
+        GameTables t; t.gains[0] = {2, 8, 6, 10, 3}; t.records[0] = {1, 2, 5, 12, 25, 10, 60}; t.records[2] = {3, 9, 18, 16, 65, 45, 115};
+        Party p; p.members[0].type = 1; p.roster = {1, 0, 3, 0, 0}; auto& ally = p.members[2]; ally.type = 3; ally.hp = 50; ally.stats.max_hp = 115; ally.stats.attack = 65;
+        PartyRules original(p, t); p.members[0].level = 40; CHECK(original.growth(t.records[2], 40) == Stats{}); original.allies_follow(1); CHECK(ally.stats.attack == 65 && ally.hp == 50);
+        PartyTuning on; on.allies_grow = 1; PartyRules rules(p, t, on); const int equal = rules.equal_level(t.records[2]); CHECK(equal > 7 && equal < 13);
+        CHECK(rules.growth(t.records[2], equal) == Stats{}); CHECK(rules.growth(t.records[2], equal + 10).attack > 20 && rules.growth(t.records[2], equal + 10).attack <= 45); CHECK(rules.growth(t.records[0], 90) == Stats{});
+        for (int level = 1; level < 60; ++level) { p.members[0].level = std::uint8_t(level + 1); rules.allies_follow(level); }      // step by step or at once: the same
+        CHECK(ally.stats.attack == 65 + rules.growth(t.records[2], 60).attack && ally.stats.max_hp == 115 + rules.growth(t.records[2], 60).max_hp && ally.hp == 50 + rules.growth(t.records[2], 60).max_hp);
+        CHECK(rules.growth(t.records[2], 140).max_hp <= 999 - 115);
+    }
     {   // Saves: what goes in comes out, and damage is noticed.
         SaveGame s; s.gold = 123456; s.exp = {50000, 777}; s.hp = {999, 40, 0, 1, 2047}; s.order = {4, 2, 0, 1, 3}; s.x = 300; s.minutes = 1234; s.flags[95] = 0x80; s.bags[4][7] = 100;
         auto bytes = pack_save(s); const auto back = unpack_save(bytes);
