@@ -207,7 +207,7 @@ int main(int argc,char** argv){
         while(opt>>t){if(t[0]=='#'){std::getline(opt,t);continue;}a.push_back(t);}
         for(int i=1;i<argc;i++)a.push_back(argv[i]);
         std::cout<<"Starting. Arrows move, Z = I (talk/confirm), X = II (menu/cancel), Enter = Run, Shift = Select.\n"
-                   "F5/F9 quick save/load, Tab fast-forward, F1 settings, F8 mark a problem, F11 fullscreen, Esc quit.\n"<<std::flush;
+                   "F5/F9 quick save/load, Backspace go back in time, Tab fast-forward, F1 settings, F8 mark a problem, F11 fullscreen, Esc quit.\n"<<std::flush;
         int c=run(game,a,data/"last-run.txt");
         // Some graphics drivers can't do the sharp shader. The plain picture always works.
         if(c){

@@ -20,7 +20,7 @@ struct Setting {
 };
 
 // Settings that are not about the rules of the game.
-struct ExtraSettings { unsigned sort_bags = 0, debug_menu = 0, disc_speed = 1, music_volume = 100, voice_volume = 100, effects_volume = 100, show_fps = 0, show_boxes = 0, smooth_picture = 0; };
+struct ExtraSettings { unsigned sort_bags = 0, debug_menu = 0, disc_speed = 1, music_volume = 100, voice_volume = 100, effects_volume = 100, show_fps = 0, show_boxes = 0, smooth_picture = 0, resume = 0, rewind = 1; };
 
 inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
     using Choices = std::vector<std::pair<std::string, unsigned>>;
@@ -40,6 +40,8 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
         {"skip_weak_encounters", &tuning.walking.skip_weak_encounters, 0, 1, "Game", "Skip weak battles", "The original skips them, so On", off_on},
         {"disc_speed", &extra.disc_speed, 1, 16, "Game", "Loading", "How fast the disc is read. Films stay as they were", {{"Original", 1}, {"2x", 2}, {"4x", 4}, {"8x", 8}}},
         {"sort_bags", &extra.sort_bags, 0, 1, "Game", "Keep bags sorted", "Sorted whenever the main menu opens", off_on},
+        {"resume", &extra.resume, 0, 1, "Game", "Resume where you quit", "Skips the title. Separate from saving", off_on},
+        {"rewind", &extra.rewind, 0, 1, "Game", "Rewind", "Hold Backspace, or Back + left trigger", off_on},
         {"debug_menu", &extra.debug_menu, 0, 1, "Game", "Developers' menu", "Hold Run, press Select while walking", off_on},
         {"party_damage_percent", &tuning.battle.party_damage_percent, 0, 10000, "Battle", "Your damage", "", damage},
         {"party_magic_damage_percent", &tuning.actions.party_magic_damage_percent, 0, 10000, "Battle", "Your magic", "Also techniques and items", damage},
