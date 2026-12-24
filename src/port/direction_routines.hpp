@@ -4,6 +4,7 @@
 // those that wait, look at the picture or draw. One that waits leaves its place
 // in the task, exactly like the original, so a saved game fits both.
 #pragma once
+#include "story_memory.hpp"
 #include "../rules/stage_directions.hpp"
 #include "live_routine.hpp"
 #include "map_memory.hpp"

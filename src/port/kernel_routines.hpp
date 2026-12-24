@@ -3,6 +3,7 @@
 // other banks. State stays where the original keeps it, so that a game saved in
 // the original's code goes on here and the other way round.
 #pragma once
+#include "story_memory.hpp"
 #include "direction_routines.hpp"
 #include "live_routine.hpp"
 #include "rewritten_routines.hpp"
