@@ -52,11 +52,10 @@ inline bool in_engine(const pce::Cpu& cpu, std::span<const std::uint8_t> ram) {
 // The randomizer: chests and people name what they give here, for the text and for the bag.
 inline const Tuning* tuning = nullptr;                               // the player's settings
 inline constexpr std::uint16_t gift = 0x3261; inline constexpr std::uint8_t set_byte = 0xD5;
-inline void change_gift(MappedMemory& m, int place) {
-    if (!tuning || !tuning->random.on(tuning->random.items)) return;
-    const int item = m.read(gift);
-    const auto chance = shuffled(tuning->random.seed, std::uint32_t(m.read(0x263A) << 8 | m.read(0x263B)), std::uint32_t(place), std::uint32_t(item));
-    m.write(gift, std::uint8_t(other_item(memory::read_tables(m.memory()), item, chance, false)));
+inline int gift_here(std::span<const std::uint8_t> ram, int item) {      // what `item` is in this room; the field guide asks too
+    if (!tuning || !tuning->random.on(tuning->random.items)) return item;
+    const auto room = std::uint32_t(ram[memory::work(0x263A)] << 8 | ram[memory::work(0x263B)]);
+    return other_item(memory::read_tables(ram), item, shuffled(tuning->random.seed, room, std::uint32_t(item)), false);
 }
 
 // Runs one command on `m`. The generator's state lives in the game's memory.
@@ -66,7 +65,7 @@ inline bool step(MappedMemory& m) {
     ScriptMachine machine(m, random);
     const int place = m.word(0x2093); const bool gives = m.read(std::uint16_t(place)) == set_byte && m.read(std::uint16_t(place + 1)) == 0x2F;
     if (!machine.step()) return false;
-    if (gives) change_gift(m, place);
+    if (gives) m.write(gift, std::uint8_t(gift_here(m.memory(), m.read(gift))));
     m.show(m.read(std::uint16_t(0x2ABC + m.read(0x2097))));      // the main loop brings the script back into view
     if (random.low != before.low) m.write(0x2249, random.low);
     if (random.high != before.high) m.write(0x224A, random.high);

@@ -220,7 +220,7 @@ private:
     std::string contents(Ram ram, const guide::Chest& c) const {
         if (!c.item) return std::to_string(c.gold) + " Pulse";
         auto at = memory::in_code(0x71, 0x65C8); std::string packed;
-        for (int skip = *c.item, guard = 0; skip > 0 && guard < 0x1000; ++guard) if (!ram[at++]) --skip;
+        for (int skip = story::gift_here(ram, *c.item), guard = 0; skip > 0 && guard < 0x1000; ++guard) if (!ram[at++]) --skip;
         while (ram[at] && packed.size() < 40) packed += char(ram[at++]);
         return tidy(story::AreaText(ram).plain(packed));
     }
@@ -258,7 +258,8 @@ private:
             n = known; if (!data) break;
             EnemyRecord r; r.type = std::uint8_t(type); r.intelligence = std::uint8_t(n.intelligence); r.agility = std::uint8_t(n.agility); r.action_points = std::uint8_t(n.points);
             r.attack = std::uint16_t(n.attack); r.defense = std::uint16_t(n.defense); r.hp = std::uint16_t(n.hp); r.exp = std::uint16_t(n.exp); r.gold = std::uint16_t(n.gold);
-            apply_changes(r, *data); n = {type, r.intelligence, r.agility, r.action_points, r.attack, r.defense, r.hp, r.exp, r.gold};
+            apply_changes(r, *data); if (story::tuning) r = other_enemy(r, story::tuning->random);
+            n = {type, r.intelligence, r.agility, r.action_points, r.attack, r.defense, r.hp, r.exp, r.gold};
         }
         e.numbers = n;
     }
