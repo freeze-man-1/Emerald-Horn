@@ -192,8 +192,7 @@ public:
         const auto start = cpu.ticks, frame = bus.vdc.video.sequence(); ours_before_ = false;
         for (int i = 0; i < 1000 || work_time_.waiting(cpu); ++i) {
             const auto pc = cpu.pc; const auto sp = cpu.sp; const auto ticks = cpu.ticks;
-            one_piece(bus, cpu);
-            if (cpu.pc == pc && cpu.sp == sp && cpu.ticks == ticks) { original.step(bus, cpu, ours_before_); return false; }
+            if (!one_piece(bus, cpu) && cpu.pc == pc && cpu.sp == sp && cpu.ticks == ticks) { original.step(bus, cpu, ours_before_); return false; }
             ours_before_ = true; bus.begin_instruction(cpu); bus.service_interrupt(cpu);
             const bool time_for_host = cpu.ticks - start > 20000 || bus.vdc.video.sequence() != frame;
             if (time_for_host && !work_time_.waiting(cpu) && (cpu.pc == kernel::waiting || cpu.pc == kernel::film_waiting || cpu.ticks - start > 200000)) break;    // best while the game waits: there the original's next instruction is no loss
@@ -255,7 +254,7 @@ public:
         out << " script commands " << calls_[script_index] << ", texts " << calls_[text_index] << ",";
         out << " total " << total << ", turns " << turns_.passes << " (" << turns_.mismatches << " differ, " << turns_.cues_played << " cues played), mismatches " << mismatches_ << ", unchecked " << pending_.size() + dropped_;
         if (std::getenv("ED_SOAK")) { out << "\nactions played:"; for (int i = 0; i < 256; ++i) if (turns_.actions_done[i]) out << ' ' << std::hex << i << 'x' << std::dec << turns_.actions_done[i]; }
-        if (std::getenv("ED_STRICT")) out << "\n" << original.report();
+        if (const char* file = std::getenv("ED_STRICT")) { out << "\n" << original.report(); original.save(file); }
         out << live_check_.report();
         return out.str();
     }
