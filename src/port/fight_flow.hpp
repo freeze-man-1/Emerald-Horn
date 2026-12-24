@@ -164,6 +164,7 @@ inline bool who_grows(Screen& s, int who) {
         s.set(slot, who); const int type = s.look(member_type + who); if (!type || type & 0x80) continue;
         if (apply(s, routines::level_from_exp) == s.look(level + who)) continue;
         s.bit(0x2082, 6, true); s.set(level + who, s.look(level + who) + 1);
+        if (!who && saves::tuning && saves::tuning->party.allies_grow) apply(s, routines::allies_follow, {std::uint8_t(s.look(level) - 1), 0, 0});
         if (!s.look(window_is_open)) { s.set(window_is_open, 1); s.open_window(11, 5, 20, 16); }
         return s.call(0x6B97, next_level, 0, who, 0x6A44);
     }

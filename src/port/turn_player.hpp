@@ -139,6 +139,8 @@ private:
         if (!pass) return false;
         soak(bus, *pass);
         auto state = memory::read(ram(bus));
+        if (pass->kind == Kind::start) memory::decides_alone = -1;
+        state.you_decide = tuning.turns.control_allies && memory::decides_alone != state.actor;
         if (pass->kind == Kind::item) state.item = cpu.a;
         if (!playable(state, pass->kind)) return false;
         script_.clear(); next_ = 0; new_arrival_ = -1;

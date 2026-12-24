@@ -494,6 +494,7 @@ inline bool player_moves(Machine m) {
     if (!(f.order & 0x80)) return rest(m, 0x6447, 80);
     ram[pressed_so_far] = 0;
     if (now_pressed & 2) return go_to(m, 0x64B8, 80);
+    if (now_pressed & 4 && ram[stats(0xE80A) + std::uint32_t(me)] != atrushan) { memory::decides_alone = me; return go_to(m, 0x64CB, 80); }      // only when you move your allies
     const auto way = chosen_way(ram, now_pressed);
     if (way & 0x80) return player_waits(m, 120);
     ram[wanted_way] = way;

@@ -95,6 +95,7 @@ struct Party {
 struct PartyTuning {
     unsigned exp_percent = 100, gold_percent = 100;
     unsigned level_gain_bonus = 0;           // added to every stat gain
+    unsigned allies_grow = 0;                // 1 = the others get stronger too once Atrushan has passed them
 };
 
 // What a level-up gave.
@@ -120,6 +121,11 @@ public:
     std::uint8_t gain_agility(int slot, Random&);
     bool gain_action_point(int slot);                            // every fourth level
     LevelGains level_up(int slot, Random&);
+    // The others have fixed strength in the original. As an extra they keep growing at the pace that
+    // would have made them what they are, from the level at which Atrushan is as strong as they are.
+    int equal_level(const MemberRecord&) const;
+    Stats growth(const MemberRecord&, int level) const;
+    void allies_follow(int old_level);                           // after Atrushan's level has risen
 
     // --- after a battle
     void hand_out_exp();

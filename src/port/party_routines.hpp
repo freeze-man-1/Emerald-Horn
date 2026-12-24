@@ -68,6 +68,7 @@ inline void leave_curve(PartyCall& c, int slot, int level) {     // the original
 }
 inline bool sane_level(const PartyCall& c) { return c.slot_ok() && c.in.a <= top_level; }
 ED_ROUTINE(exp_for_level, sane_level) { const int level = std::max<int>(c.in.a, 1); leave_curve(c, c.slot(), level); c.out.a = std::uint8_t(level); }
+ED_ROUTINE(allies_follow, always) { c.rules.allies_follow(c.in.a); }      // an extra, never called by the original
 ED_ROUTINE(level_from_exp, with_slot) { const int level = c.rules.level_for(c.slot()); leave_curve(c, c.slot(), level); c.out.a = std::uint8_t(level); c.out.x = std::uint8_t(level - 1); c.out.y = std::uint8_t(c.slot()); }
 ED_ROUTINE(refresh_levels, always) { c.rules.refresh_levels(); c.put_slot(1); leave_curve(c, 1, c.party.members[1].level); c.out.y = 2; }
 ED_ROUTINE(learn, always) { c.rules.learn_actions(); }

@@ -144,7 +144,7 @@ Next BattleEngine::party_pass() {
         s.action_cost = 5;
         return walk_or_pass(path_wandering(s.field, s.actor, 5, true, s.random, s.best_cell));
     }
-    if (s.actor_type == atrushan && !s.auto_battle) return Next::manual;
+    if (s.actor_type == atrushan ? !s.auto_battle : s.you_decide) return Next::manual;
 
     // Healing comes first. Tamrin can always heal fully unless she is a fighter.
     int heals[4], heal_count = 0;

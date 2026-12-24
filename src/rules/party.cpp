@@ -101,6 +101,35 @@ LevelGains PartyRules::level_up(int slot, Random& random) {
     return g;
 }
 
+int PartyRules::equal_level(const MemberRecord& who) const {
+    const auto& hero = tables.records[0]; const auto& gains = tables.gains[0];
+    // Half levels, twice: a gain of 1 to n is (n + 1) / 2 on average.
+    const auto like = [](int stat, int start, int most) { return std::max(0, stat - start) * 2 / (most + 1); };
+    return 1 + std::max(1, (like(who.attack, hero.attack, gains.attack) + like(who.defense, hero.defense, gains.defense) + like(who.max_hp, hero.max_hp, gains.max_hp)) / 3);
+}
+
+Stats PartyRules::growth(const MemberRecord& who, int level) const {
+    Stats more; const int equal = equal_level(who), levels = level - equal;
+    if (!tuning.allies_grow || levels <= 0 || who.type == atrushan || who.type == tamrin) return more;
+    const auto& hero = tables.records[0];
+    const auto gain = [&](int stat, int start) { return std::uint16_t(std::max(0, stat - start) * levels / (equal - 1)); };
+    more.intelligence = gain(who.intelligence, hero.intelligence); more.attack = gain(who.attack, hero.attack); more.defense = gain(who.defense, hero.defense);
+    more.agility = gain(who.agility, hero.agility);
+    more.max_hp = std::uint16_t(std::min<int>(gain(who.max_hp, hero.max_hp), std::max(0, 999 - who.max_hp)));
+    return more;
+}
+
+void PartyRules::allies_follow(int old_level) {
+    for (int slot = 2; slot < party_slots; ++slot) {
+        auto& m = at(slot); const int number = party.roster[slot] & ~roster_sitting_out;
+        if (!m.type || !number || number > record_count) continue;
+        const auto before = growth(tables.records[number - 1], old_level), now = growth(tables.records[number - 1], at(0).level);
+        m.stats.intelligence += now.intelligence - before.intelligence; m.stats.attack += now.attack - before.attack;
+        m.stats.defense += now.defense - before.defense; m.stats.agility += now.agility - before.agility;
+        const int hp = now.max_hp - before.max_hp; m.stats.max_hp = plus(m.stats.max_hp, hp); if (m.hp) m.hp = plus(m.hp, hp);
+    }
+}
+
 // ---------------------------------------------------------------- after a battle
 
 // Not shared: the first two members each get all of it, unless they fell.
@@ -122,6 +151,9 @@ void PartyRules::put_stats_back() {
 
 void PartyRules::base_stats(int slot, const MemberRecord& record) {
     at(slot).stats = {record.intelligence, record.attack, record.defense, record.agility, record.max_hp, record.action_points};
+    if (slot < 2) return;
+    auto& s = at(slot).stats; const auto more = growth(record, at(0).level);
+    s.intelligence += more.intelligence; s.attack += more.attack; s.defense += more.defense; s.agility += more.agility; s.max_hp += more.max_hp;
 }
 
 void PartyRules::start_as(int slot, int number) {

@@ -6,6 +6,7 @@
 
 namespace ed::memory {
 
+inline int decides_alone = -1;                                // the ally who was told to decide this turn (Select), when you move them yourself
 inline constexpr std::uint32_t stats_bank = 0x87 << 13;      // mapped at $E000
 inline constexpr std::uint32_t work_ram = 0xF8 << 13;        // mapped at $2000
 constexpr std::uint32_t stats(std::uint32_t address) { return stats_bank | (address & 0x1FFF); }
@@ -71,6 +72,7 @@ inline BattleState read(std::span<const std::uint8_t> ram) {
     BattleState s;
     each_byte(s, Reader{ram});
     s.random.entropy = ram[random_entropy];
+    s.you_decide = false;                                        // see turn_player.hpp
     s.auto_battle = ram[work(0x35B7)] != 0;
     s.piercing_beam = ram[stats(0xECFF)] & 2;                // story flags
     s.second_sprite = ram[work(0x2CC2)];

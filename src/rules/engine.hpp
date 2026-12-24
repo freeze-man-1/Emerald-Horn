@@ -17,6 +17,7 @@ struct BattleState {
     std::uint8_t points = 0;                 // action points left this turn
     std::uint8_t actor_type = 0, actor_range = 0;
     bool auto_battle = false;                // the computer plays Atrushan too
+    bool you_decide = false;                 // an extra: the player also moves the others
     bool piercing_beam = false;              // story flag: weapon $24 hits everyone in its path
     std::uint8_t area_rank = 0;              // how dangerous this area is
 
