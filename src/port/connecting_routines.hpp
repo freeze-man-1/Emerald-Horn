@@ -491,10 +491,10 @@ inline bool over_3(Core& m) { return next_command(m, 3); }
 inline bool command(Core& m) {
     const int number = operand(m, 0); if (number >= 0xA0) return false;
     m.cpu.y = 1; m.cpu.x = std::uint8_t(number * 2); m.cpu.a = m.cpu.x; m.flag(pce::C, number & 0x80);
-    m.come_back_to(0x60C3); return m.jump(m.word((number & 0x80 ? 0x6993 : 0x6894) + m.cpu.x), 60);
+    m.come_back_to(0x60C3); return m.jump(m.word((number & 0x80 ? 0x7A3A : 0x6894) + m.cpu.x), 60);
 }
 // @6e:688a command's routine
-inline bool command_routine(Core& m) { const int number = m.cpu.a; m.cpu.x = std::uint8_t(number * 2); m.cpu.a = m.cpu.x; m.flag(pce::C, number & 0x80); return m.jump(m.word((number & 0x80 ? 0x6993 : 0x6894) + m.cpu.x), 18); }
+inline bool command_routine(Core& m) { const int number = m.cpu.a; m.cpu.x = std::uint8_t(number * 2); m.cpu.a = m.cpu.x; m.flag(pce::C, number & 0x80); return m.jump(m.word((number & 0x80 ? 0x7A3A : 0x6894) + m.cpu.x), 18); }
 // @6e:60e9 script ends: windows close
 inline bool ending_windows(Core& m) { return call(m, 0x60E9, 0x49A0); }
 // @6e:60ec script ends: its task too
