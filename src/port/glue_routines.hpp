@@ -8,6 +8,7 @@
 #include "film_effects.hpp"
 #include "rewritten_routines.hpp"
 #include "../rules/message.hpp"
+#include "settings.hpp"
 #include "story_memory.hpp"
 #include <array>
 
@@ -136,10 +137,13 @@ inline bool tell(Machine m) {
     if (!m.bus.vdc.enabled || m.cpu.mpr[1] != 0xF8 || m.cpu.mpr[7] != 0x87) return false;
     m.bus.sync_now(m.cpu);
     if (m.bus.vdc.has_pending_vram() || m.bus.vdc.vram_dma_pending) return false;     // the original waits by itself
+    // The player's wish. Lines with a voice keep their pace, and so do pauses the writers put in.
+    const bool spoken = (m.get(0x2081) & 0x80) && (m.get(0x2088) & 1);                // voices can be switched off
+    const bool at_once = extras().instant_text && !spoken;
     for (int steps = 0; steps < 300; ++steps) {
         letters::Desk desk(m.bus); MessageDesk world(m, desk); auto telling = world.load();
         Told told = Told::more;
-        if (!(desk.get(place::skipping) & 0x40) && telling.speed) { if (telling.time < 8) told = Told::pause; else telling.time -= 8; }
+        if (!(desk.get(place::skipping) & 0x40) && telling.speed && !at_once) { if (telling.time < 8) told = Told::pause; else telling.time -= 8; }
         if (told != Told::pause) told = Storyteller(world, telling).step();
         if (told != Told::unable) world.save(telling);
         if (told == Told::unable || !desk.finish_work(m.bus)) return steps > 0;      // the original does this step

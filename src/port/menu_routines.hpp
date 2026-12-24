@@ -8,6 +8,8 @@
 #pragma once
 #include "menu_screen.hpp"
 #include "party_routines.hpp"
+#include "settings.hpp"
+#include "shop_compare.hpp"
 #include <array>
 
 namespace ed::menu {
@@ -219,12 +221,15 @@ inline bool begin(Screen& s) {
     if (!length) return s.answers(0x80);
     const int last = std::max(0, length - s.look(rows)), memory_at = s.look16(place) + 1;
     s.set(last_first, last); s.set(first, std::min(s.look(memory_at), last));
+    if (of_goods(s)) shop_compare::open(s);
     if (shows_details(s)) open_details(s, s.look(details_at));
     open_list(s);
     return ask_row(s);
 }
 inline bool show_details(Screen& s) {                                // of the item under the cursor
-    if (shows_details(s)) s.set(0x69, 0x7C49, s.look(list + ((s.look(0x2752 + s.look(0x2091)) + s.look(first)) & 0xFF)));
+    const int number = s.look(list + ((s.look(0x2752 + s.look(0x2091)) + s.look(first)) & 0xFF));
+    if (shows_details(s)) s.set(0x69, 0x7C49, number);
+    if (of_goods(s)) shop_compare::show(s, number);
     return s.wait();
 }
 inline bool scroll(Screen& s, int way) {                             // right and left: a page
@@ -261,6 +266,7 @@ inline bool step(Screen& s) {
     s.set(s.look16(place) + 1, s.look(first));
     s.close_window();
     if (shows_details(s)) { s.close_window(); s.remove_task(s.look(0x69, 0x7BEE)); }
+    shop_compare::close(s);
     s.bit(0x2084, 7, false); s.bit(0x2082, 7, false);
     return s.answers(a);
 }
@@ -386,7 +392,8 @@ inline bool idle(Screen& s) {
     if (s.look(0x20BA) & 2) return s.go(0x6148);
     const int way = s.look(0x421B + ((now | s.look(held)) >> 4));
     if (way & 0x80) return s.wait(0x603B);
-    const int speed = s.look(held) & 1 ? 0x40 : s.look(0x322D);
+    const bool run = bool(s.look(held) & 1) != bool(extras().always_run);
+    const int speed = run ? 0x40 : s.look(0x322D);
     s.set(0x28F4 + leader, way); s.set(0x3274, 0xFF); s.set(0x322E, speed); s.set(0x2940 + leader, speed);
     return s.wait(0x603B);
 }

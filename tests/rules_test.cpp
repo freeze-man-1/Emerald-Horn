@@ -63,6 +63,10 @@ int main() {
     }
     {   // Settings: the menu always offers the original's value, and every choice is allowed.
         Tuning tuning; ExtraSettings extra;
+        for (const auto* name : {"shop_compare", "instant_text", "always_run"}) {               // comforts: the player asks for them
+            int found = 0; for (const auto& s : all_settings(tuning, extra)) if (std::string_view(s.name) == name) { ++found; CHECK(*s.value == 0 && s.choices.size() == 2); }
+            CHECK(found == 1);
+        }
         for (const auto& s : all_settings(tuning, extra)) {
             CHECK(long(*s.value) >= s.low && long(*s.value) <= s.high); bool offered = s.choices.empty(); long before = -1;
             for (const auto& [label, value] : s.choices) { CHECK(!label.empty() && long(value) >= s.low && long(value) <= s.high && long(value) > before); before = value; offered |= value == *s.value; }

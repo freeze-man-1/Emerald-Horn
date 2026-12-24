@@ -38,6 +38,12 @@ IN-GAME MENU (F1)
   the original look.
   Widescreen shows more of the map to the left and right while walking about.
   Battles, menus and cutscenes keep the original picture.
+  Under Game, all off at first:
+  Compare in shops: who can use a thing, what it would change against what
+  they wear, and how many you have, while you look at the goods.
+  Instant text: a page of words appears at once and waits for the button.
+  Lines with a voice keep their pace.
+  Always run: you run without holding the button. Holding it walks.
 
 SAVES
   In-game saves (Menu > System > Save) are in data\save.bram, written about a

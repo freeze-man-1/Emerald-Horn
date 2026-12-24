@@ -49,7 +49,7 @@ public:
     std::vector<Setting> settings = all_settings(tuning, extra_);
     MenuChoices choices;
     ModFolders mods;
-    LiveRules() { glue::text_changes = &text_changes_; saves::tuning = &tuning; }
+    LiveRules() { glue::text_changes = &text_changes_; saves::tuning = &tuning; chosen_extras = &extra_; }
     LiveRules(const LiveRules&) = delete;                    // settings point into this object
     // Films keep the original's speed: their speech runs along with the loading.
     unsigned disc_speed(const pce::Bus& bus) const {
@@ -192,7 +192,7 @@ public:
     // the game's memory. Saving waits for it to finish.
     bool busy() const { return turns_.playing(); }
     // After loading a saved state.
-    void reset() { turns_.reset(); work_time_.clear(); pending_.clear(); text_notes.clear(); }
+    void reset() { shop_compare::shown = -1; turns_.reset(); work_time_.clear(); pending_.clear(); text_notes.clear(); }
 
     std::string report() const {
         std::ostringstream out; std::uint64_t total = 0;
