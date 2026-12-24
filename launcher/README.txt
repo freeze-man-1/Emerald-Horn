@@ -1,12 +1,13 @@
-EMERALD DRAGON - PC PORT (static recompilation, build 19: mouse, Japanese or English, outline letters, party, item help, smooth motion)
+EMERALD DRAGON - PC PORT (static recompilation, build 20: launcher and menu in the game's own style)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
    Setup needs about 1 GB free.
-2. Copy into the same folder:
-     - Emerald Dragon (Japan)(Rev 1).bin   (the whole file, not the halves)
-3. Run EmeraldDragon.exe. It applies the English patch and starts the game.
+2. Run EmeraldDragon.exe, choose your Emerald Dragon (Japan)(Rev 1).bin (the whole
+   file, not the halves; you can also drop it on the window) and press Set up
+   the game.
 Windows may warn about an unknown app, because the program is not signed.
+Updating from an older build: copy your data folder and mods\menu-choices.txt over.
 
 SYSTEM CARD
   Not needed any more. Without one, a few instruments of the sound chip are
@@ -36,12 +37,19 @@ CONTROLS
   In battle hold on a square to walk there, and click an enemy: once you stand
   beside them, each click is one attack.
 
+LAUNCHER
+  EmeraldDragon.exe opens a window in the style of the game's own menu, with your
+  newest save at the left. Play starts the game. Every setting can be changed
+  there, the keys too, and mods switched on. Arrows, Enter, Q and E for the pages,
+  Esc; or the mouse; or a gamepad (LB and RB for the pages, Start plays).
+  Skip this window starts the game at once from then on. To see the launcher
+  again hold Shift while it starts, or use Back to the launcher in the game (F1).
+
 IN-GAME MENU (F1)
-  Widescreen, fullscreen, smooth picture, FPS display, collision boxes,
-  display style, volume of music, voices and effects, loading speed, walking
-  speed, random battles, damage, enemy strength, EXP and more, changed while
-  you play. Mods are switched on here too and count from the next start.
-  Gamepad: Back + Start.
+  The same pages while you play: Play (quick saves, party, field guide,
+  statistics, jukebox, language, back to the launcher), Picture, Sound, Controls,
+  Game, Battle, Extras (randomizer, mistakes of the original) and Mods. Mods and
+  some others say "next start". Gamepad: Back + Start.
   Your choices are kept in mods\menu-choices.txt. Delete it to forget them.
   Smooth motion is for screens faster than 60 Hz. While you walk about, pictures
   between two steps are shown. Battles, menus and films stay as they were, and
@@ -103,9 +111,9 @@ IN-GAME MENU (F1)
   Always run: you run without holding the button. Holding it walks.
 
 LANGUAGE
-  F1 > Language... changes between English and Japanese. The game starts again,
+  The launcher, or F1 > Language..., changes between English and Japanese. The game starts again,
   so save in the game first. In-game saves work in both; quick saves only in the
-  language they were made in. The menu (F1) itself stays in English.
+  language they were made in. The launcher and the menu (F1) stay in English.
   Installed before build 19? Copy the Japanese disc image (.bin) into this folder
   again and start once. It isn't needed after that.
   In Japanese a few extras are missing: Compare in shops, changed texts from

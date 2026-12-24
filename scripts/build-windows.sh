@@ -42,7 +42,10 @@ cmake --build game --target pce-desktop || [ -f game/pce-desktop.exe ]   # its l
 
 bin=$PWD/mingw/bin/x86_64-w64-mingw32
 out=$PWD/EmeraldHorn; rm -rf "$out" EmeraldHorn.zip; mkdir -p "$out"
-"$bin-clang++" -std=c++20 -O2 -static -s -DPUBLIC_EDITION "$here/launcher/launcher.cpp" -o "$out/EmeraldDragon.exe"
+"$bin-windres" -I "$here/launcher" "$here/launcher/icon.rc" -o icon.o
+"$bin-clang++" -std=c++20 -O2 -static -s -mwindows -DPUBLIC_EDITION -DED_FONT_FILE="\"$here/fonts/MPLUS1p-Medium.ttf\"" \
+    -I"$here/src" -Ipcenginerecomp/runtime/include -Isdl3/x86_64-w64-mingw32/include \
+    "$here"/launcher/launcher.cpp "$here"/src/window/*.cpp "$here"/src/rules/*.cpp icon.o sdl3/x86_64-w64-mingw32/lib/libSDL3.dll.a -o "$out/EmeraldDragon.exe"
 cp game/pce-desktop.exe "$out/EmeraldDragonGame.exe"; "$bin-strip" "$out/EmeraldDragonGame.exe"
 cp sdl3/x86_64-w64-mingw32/bin/SDL3.dll mingw/x86_64-w64-mingw32/bin/libc++.dll mingw/x86_64-w64-mingw32/bin/libunwind.dll "$out/"
 cp "$here"/launcher/{input.json,options.txt} "$here/tools/save-editor.html" "$out/"
