@@ -23,7 +23,7 @@ inline constexpr std::uint32_t
     pixels_a_frame = in_code(0x70, 0x6D89), step_length = in_code(0x70, 0x6D36), step_pixels = work(0x2FEA), fading_row = in_code(0x70, 0x7006),
     shake_x_low = in_code(0x70, 0x714C), shake_x_high = in_code(0x70, 0x7158), fade_pause = in_code(0x70, 0x71ED);
 
-inline bool hurried(Ram ram) { return ram[buttons] & 1; }        // button I held: no pauses, fewer pictures
+inline bool hurried(Ram ram) { return !language::is_japanese() && ram[buttons] & 1; }        // button I held: no pauses, fewer pictures
 inline std::uint8_t& fighter(Memory ram, std::uint32_t column, int who) { return ram[stats(column) + std::uint32_t(who)]; }
 inline std::uint8_t status_of(Ram ram, int who) { return ram[stats(0xE95C) + std::uint32_t(who)]; }
 

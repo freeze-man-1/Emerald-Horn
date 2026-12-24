@@ -1,5 +1,7 @@
 // Checks that need no game data, so they can run anywhere. Everything else is
 // compared with the original code; see the other tests.
+#include "../src/port/language.hpp"
+#include "../src/rules/disc_difference.hpp"
 #include "../src/rules/describe.hpp"
 #include "../src/rules/field_guide.hpp"
 #include "../src/port/quick_slots.hpp"
@@ -30,6 +32,14 @@ struct Room : Ground {                                  // a room with a pillar,
 };
 
 int main() {
+    {   // Two languages: what differs between two discs, out and back in; damaged files are refused.
+        std::string have(2048 * 5, 'a'), wanted = have; wanted[2048 * 3 + 7] = 'x'; wanted[2048 * 4] = 'y';
+        std::istringstream a(have), b(wanted); const auto d = DiscDifference::between(a, b); CHECK(d && d->pieces.size() == 2 && d->pieces.count(3) && d->pieces.at(4)[0] == 'y');
+        std::ostringstream out; d->write(out); std::istringstream in(out.str()); const auto back = DiscDifference::read(in); CHECK(back && back->pieces == d->pieces);
+        std::istringstream cut(out.str().substr(0, out.str().size() - 1)), more(out.str() + "z"), other("EDDIFF2\n...."); CHECK(!DiscDifference::read(cut) && !DiscDifference::read(more) && !DiscDifference::read(other));
+        std::istringstream c(have), shorter(wanted.substr(0, 2048 * 4)); CHECK(!DiscDifference::between(c, shorter));
+        CHECK(language::matches("equip: whose", "equip*") && !language::matches("text goes on", "text") && language::in_both("list sprites") && !language::in_both("item list: cursor"));
+    }
     {   // Explanations: something for every item and spell, and every line fits below the menus.
         static const std::uint8_t letters[] = {
 #include "../src/port/small_letters.inc"
