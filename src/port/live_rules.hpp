@@ -4,6 +4,8 @@
 //   verify:   the game's code decides, and the C++ answer is checked against it
 #pragma once
 #include <bitset>
+#include <cstdlib>
+#include <set>
 #include "language_files.hpp"
 #include "../window/menu_window.hpp"
 #include "party_routines.hpp"
@@ -116,7 +118,10 @@ public:
     }
     // Languages that somebody has added lie next to the mods. Any of them can be chosen while the game runs; only Japanese is another disc.
     std::filesystem::path languages() const { return folder_.parent_path() / "languages"; }
-    void speak() { language::use(languages(), extra_.language); window::in_other_words = &language::say; }
+    void speak() { language::use(languages(), extra_.language); window::in_other_words = &language::say;
+        // For translators and for testing: a list of what was told in English.
+        if (const char* list = std::getenv("ED_UNTRANSLATED")) story::untranslated = [file = std::string(list), seen = std::set<std::string>()](const std::string& text) mutable { if (seen.insert(text).second) std::ofstream(file, std::ios::app) << translation::write_po({"", text, "", {}, 0, false}); };
+    }
     std::string load_folder(const std::filesystem::path& folder, const std::filesystem::path& rules) {
         for (const auto& problem : {read_rules_file(rules, settings), load_data(folder / "game-data.txt"), load_text(folder / "text.txt"), load_looks(folder / "colours.txt"), music.add(folder)}) if (!problem.empty()) return problem;
         return {};
