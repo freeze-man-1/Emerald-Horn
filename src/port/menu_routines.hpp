@@ -10,6 +10,7 @@
 #include "party_routines.hpp"
 #include "settings.hpp"
 #include "shop_compare.hpp"
+#include "explain.hpp"
 #include <array>
 
 namespace ed::menu {
@@ -230,6 +231,7 @@ inline bool show_details(Screen& s) {                                // of the i
     const int number = s.look(list + ((s.look(0x2752 + s.look(0x2091)) + s.look(first)) & 0xFF));
     if (shows_details(s)) s.set(0x69, 0x7C49, number);
     if (of_goods(s)) shop_compare::show(s, number);
+    if (!of_actions(s)) explain::on(s.look(owner) & 0x80 && !of_goods(s) ? explain::story_item : explain::item, number);
     return s.wait();
 }
 inline bool scroll(Screen& s, int way) {                             // right and left: a page
@@ -644,6 +646,7 @@ inline bool leave_status(Screen& s) {
     light_panel(s, s.look(place_here), 0); s.bit(0x2080, 7, false); s.close_window(); return s.answers(0x80);
 }
 inline bool numbers_shown(Screen& s) {                               // up and down: another member; to the side or the button: the other page
+    explain::on(explain::magic, slot_at(s, s.look(place_here)));
     const int b = s.look(buttons); if (!b) return s.wait();
     const int way = b & confirm ? 0 : b & back ? -1 : s.look(0x420B + (b >> 4)); s.sound(5);
     if (way >= 0x80) return s.wait(0x77E8);

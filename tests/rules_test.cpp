@@ -1,5 +1,6 @@
 // Checks that need no game data, so they can run anywhere. Everything else is
 // compared with the original code; see the other tests.
+#include "../src/rules/describe.hpp"
 #include "../src/rules/field_guide.hpp"
 #include "../src/port/quick_slots.hpp"
 #include "../src/port/settings.hpp"
@@ -29,6 +30,21 @@ struct Room : Ground {                                  // a room with a pillar,
 };
 
 int main() {
+    {   // Explanations: something for every item and spell, and every line fits below the menus.
+        static const std::uint8_t letters[] = {
+#include "../src/port/small_letters.inc"
+        };
+        const auto wide = [&](const std::string& line) { int x = 3; for (const char c : line) { CHECK(c >= ' ' && c <= '~'); int all = 0; for (int y = 0; y < 8; ++y) all |= letters[(c - ' ') * 8 + y];
+            if (!all) { x += 3; continue; } int first = 0, last = 7; while (!(all & 0x80 >> first)) ++first; while (!(all & 0x80 >> last)) --last; x += last - first + 2; } return x; };
+        for (int kind : {0, 1, 2, 4, 8, 16}) for (int i = 1; i < item_count; ++i) {
+            ItemInfo info; info.kind = std::uint8_t(kind); info.price = std::uint16_t(i & 1 ? 100 : 0); info.effect = kind == 1 ? ItemEffect::attack : ItemEffect::defense; info.amount = 2200; info.intelligence = -100; info.agility = -100; info.action_points = 100; info.attack_cost = 20; info.range = std::uint8_t(i % 23);
+            const auto lines = describe_item(info, i, false); CHECK(!lines.empty() && lines.size() <= 2 && !lines[0].empty()); for (const auto& l : lines) { if (wide(l) > 253) std::printf("%d %s\n", wide(l), l.c_str()); CHECK(wide(l) <= 253); }
+        }
+        CHECK(describe_item({}, 5, true).size() == 1 && describe_item({}, 0, false).empty() && describe_item({}, 200, false).empty());
+        for (int a = 2; a <= 0x16; ++a) { const auto l = describe_action(a); CHECK(!l.empty()); if (wide("Shield of Li (20): " + l) > 253) std::printf("%d %s\n", wide("Shield of Li (20): " + l), l.c_str()); }
+        CHECK(describe_action(1).empty() && describe_action(0x1F).empty() && action_cost(4) == 20);
+        CHECK(describe_action(5, {{DataChange::action, DataChange::amount, 5, 333}}) == "333 damage to one enemy" && action_cost(5, {{DataChange::action, DataChange::cost, 5, 9}}) == 9);
+    }
     {   // The randomizer: the same seed gives the same game, nothing that matters to the story moves.
         GameTables t; for (int i = 1; i < item_count; ++i) { t.items[std::size_t(i)].price = std::uint16_t(i % 7 ? 50 * i : 0); t.items[std::size_t(i)].kind = i < 60 ? item_kind::weapon : 16; }
         int moved = 0;

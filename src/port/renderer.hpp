@@ -6,12 +6,14 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <string>
 #include <vector>
 #include "../rules/smooth.hpp"
 #include "pce/desktop_view.hpp"
 
 namespace ed {
 void draw_collision_boxes(const pce::DesktopFrameInput& input, pce::VideoFrame& frame);
+void draw_explanation(pce::VideoFrame& frame, unsigned guest_width, const std::vector<std::string>& lines);      // at the bottom
 void fill_sides(pce::VideoFrame& frame, unsigned guest_width);
 void draw_enemy_hp(const pce::DesktopFrameInput& input, pce::VideoFrame& frame, unsigned how);       // 1 bars, 2 numbers, 3 both
 
