@@ -37,6 +37,10 @@ IN-GAME MENU (F1)
   Your choices are kept in mods\menu-choices.txt. Delete it to forget them.
   Smooth picture (2x to 4x) draws slanted lines instead of staircases. Off is
   the original look.
+  Field guide has a map of the place you are in, with you, the ways out and the
+  chests, and a list of the enemies you have met. Arrows move the map, Enter
+  shows it closer. It shows what you have seen; "Field guide shows" can switch
+  that to everything. Its notes are in mods\field-guide.txt.
   Widescreen shows more of the map to the left and right while walking about.
   Battles, menus and cutscenes keep the original picture.
 
