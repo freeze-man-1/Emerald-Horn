@@ -7,6 +7,7 @@
 
 namespace ed {
 void draw_collision_boxes(const pce::DesktopFrameInput& input, pce::VideoFrame& frame);
+void fill_sides(pce::VideoFrame& frame, unsigned guest_width);
 void draw_enemy_hp(const pce::DesktopFrameInput& input, pce::VideoFrame& frame, unsigned how);       // 1 bars, 2 numbers, 3 both
 
 // The finished picture as the player wants it: `smooth` is the setting, below 2 the

@@ -105,6 +105,8 @@ Colour colour(std::uint16_t c) { const auto level = [](int v) { return std::uint
 
 } // namespace
 
+static bool sides_empty = false;                         // battles, menus, films: only the middle was drawn
+
 bool pce::render_desktop_frame(const DesktopFrameInput& input, VideoFrame& output) {
     const auto& guest = input.guest; const auto* video = input.video_state();
     if (guest.width < 200 || guest.height < 200) return false;
@@ -116,12 +118,13 @@ bool pce::render_desktop_frame(const DesktopFrameInput& input, VideoFrame& outpu
     output.display_aspect = double(width) / guest.width * 4 / 3;
     output.width = width; output.height = guest.height; output.rgb.assign(std::size_t(width) * guest.height * 3, 0);
     for (unsigned y = 0; y < guest.height; ++y) std::copy_n(guest.rgb.begin() + std::ptrdiff_t(y * guest.width * 3), guest.width * 3, output.rgb.begin() + std::ptrdiff_t((y * width + unsigned(left)) * 3));
-    if (!video) return true;
+    sides_empty = true; if (!video) return true;
 
     WideMap& map = current_map(input); const auto& source = map.source;
     const auto byte = [&](std::uint32_t at) { return input.peek(at).value_or(0); };
     const auto scene = on_the_map(input, *video, map);
     if (!scene) { map.source.byte = {}; return true; }
+    sides_empty = false;
 
     const PortSpritePlane sprites = sample_port_sprites({.satb = video->satb, .vram = video->vram, .width = width, .height = guest.height, .x = -left, .y = 0, .mode = video->vdc_registers[9], .line_limit = 0, .wrap_x = true});
     const auto beside = figures_beside(input);
@@ -199,6 +202,34 @@ void ed::draw_collision_boxes(const pce::DesktopFrameInput& input, pce::VideoFra
         }
     }
     map.source.byte = {};
+}
+
+// The black sides get the picture's own colours, blurred, darker and slow to change.
+void ed::fill_sides(pce::VideoFrame& frame, unsigned guest_width) {
+    constexpr int across = 16, down = 12; static std::array<int, across * down * 3> glow{};
+    const int width = int(frame.width), height = int(frame.height), middle = int(guest_width), left = (width - middle) / 2;
+    if (!sides_empty || left < 4 || height < down) { glow = {}; return; }
+    for (int gy = 0; gy < down; ++gy) for (int gx = 0; gx < across; ++gx) {
+        const int x0 = left + gx * middle / across, x1 = left + (gx + 1) * middle / across, y0 = gy * height / down, y1 = (gy + 1) * height / down;
+        int sum[3]{}, count = 0;
+        for (int y = y0; y < y1; y += 2) for (int x = x0; x < x1; x += 2, ++count) for (int c = 0; c < 3; ++c) sum[c] += frame.rgb[std::size_t(y * width + x) * 3 + std::size_t(c)];
+        for (int c = 0; c < 3; ++c) { auto& g = glow[std::size_t((gy * across + gx) * 3 + c)]; g += (sum[c] * 256 / std::max(count, 1) - g) / 8; }
+    }
+    // The whole blurred picture is stretched behind the real one.
+    for (int y = 0; y < height; ++y) {
+        const int fy = std::clamp((y * 2 + 1) * down * 128 / height - 128, 0, (down - 1) * 256), gy = std::min(fy >> 8, down - 2), wy = fy - gy * 256;
+        for (int x = 0; x < width; ++x) {
+            if (x == left) x = left + middle;
+            if (x >= width) break;
+            const int fx = std::clamp((x * 2 + 1) * across * 128 / width - 128, 0, (across - 1) * 256), gx = std::min(fx >> 8, across - 2), wx = fx - gx * 256;
+            const int from_picture = x < left ? left - x : x - left - middle + 1, light = 120 - 60 * from_picture / left;       // of 256
+            for (int c = 0; c < 3; ++c) {
+                const auto at = [&](int px, int py) { return glow[std::size_t((py * across + px) * 3 + c)]; };
+                const long top = long(at(gx, gy)) * (256 - wx) + long(at(gx + 1, gy)) * wx, bottom = long(at(gx, gy + 1)) * (256 - wx) + long(at(gx + 1, gy + 1)) * wx;
+                frame.rgb[std::size_t(y * width + x) * 3 + std::size_t(c)] = std::uint8_t(((top >> 8) * (256 - wy) + (bottom >> 8) * wy) / 256 * light / 256 / 256);
+            }
+        }
+    }
 }
 
 // Hit points under every enemy in a fight, as bars, numbers or both.
