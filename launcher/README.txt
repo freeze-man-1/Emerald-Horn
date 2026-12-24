@@ -65,6 +65,13 @@ IN-GAME MENU (F1)
   Widescreen shows more of the map to the left and right while walking about.
   Battles, menus and cutscenes keep the original picture. "Light up the
   sides" fills the black borders there with a soft glow.
+  Explain items and magic: a line below the item lists says what a thing does,
+  and the Status page lists a member's spells with their cost.
+  Party (near the end of the menu): choose who walks in places 3 to 5, from
+  those you have met or from everybody in the game. What the one who leaves
+  carries goes to your other bags or the storehouse. If the story brings
+  somebody and there is no place, a guest leaves. Some scenes expect their own
+  people and may look odd, so keep an older save.
   Randomizer: choose a seed, best before a new game. Chests and gifts hold other
   things of about the same worth, shops sell other goods, and enemies are up to
   a third stronger or weaker. Things the story needs never change. The same
