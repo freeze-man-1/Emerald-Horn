@@ -147,7 +147,8 @@ inline bool tell(Machine m) {
     if (!picture_memory_ready(m)) return false;
     // The player's wish. Lines with a voice keep their pace, and so do pauses the writers put in.
     const bool spoken = (m.get(0x2081) & 0x80) && (m.get(0x2088) & 1);                // voices can be switched off
-    const bool at_once = extras().instant_text && !spoken;
+    if (!spoken) speech_cut = false;
+    const bool at_once = (extras().instant_text && !spoken) || speech_cut;
     if (language::is_japanese()) { if (at_once) m.put(0x2B58, 0xF8); return false; }      // the original tells it, letters and all; with time in hand it doesn't stop
     for (int steps = 0; steps < 300; ++steps) {
         letters::Desk desk(m.bus); MessageDesk world(m, desk); auto telling = world.load();

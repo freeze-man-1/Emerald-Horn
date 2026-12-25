@@ -169,7 +169,7 @@ public:
     const Palette& colours(const pce::Bus& bus) const { const Ram ram(bus.bytes->data(), bus.bytes->size()); return coloured_ == here(ram, false) ? colours_ : bus.vce.palette; }
 
 private:
-    friend class LiveMap;
+    friend class LiveMap; friend class LiveGoal;
     using Dot = std::array<std::uint8_t, 3>;
     static constexpr Dot black{0, 0, 0}, white{255, 255, 255}, red{220, 38, 38}, green{74, 222, 128}, gold{250, 204, 21}, grey{120, 113, 108};
     struct Here {

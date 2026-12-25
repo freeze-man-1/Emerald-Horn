@@ -453,9 +453,24 @@
      "A small map in the corner or a see-through one while a button is held, without a pause. Open and closed chests look different and are counted. The atlas keeps every place you have been to."
     ],
     [
+     "done",
+     "Next goal on the maps",
+     "The name of the next place, the way there as dots with a star, or what the party says about it. Each of the 77 steps of the story leads to a place found on the disc, 70 of them to the very person or spot."
+    ],
+    [
+     "done",
+     "Comparison in shops and the Equip menu",
+     "How many you have, what a thing does, and every member's numbers now and with it, up or down."
+    ],
+    [
+     "done",
+     "Skipping voiced lines",
+     "Button I ends a spoken line early and goes to the next one."
+    ],
+    [
      "todo",
-     "Next goal on the map",
-     "Where the story goes on, and a map of the journey."
+     "Map of the journey",
+     "All regions on one page."
     ],
     [
      "done",
@@ -574,7 +589,7 @@
  "next": [
   [
    "Needs you",
-   "Play build 26",
+   "Play build 27",
    "A few hours of normal play would show whether the story works in order. Only separate scenes were tested here."
   ],
   [
@@ -585,7 +600,7 @@
   [
    "Being made",
    "New features",
-   "Next: the next goal on the map, a map of the journey, then text read aloud."
+   "Next: a map of the journey, then text read aloud."
   ],
   [
    "Needs you",

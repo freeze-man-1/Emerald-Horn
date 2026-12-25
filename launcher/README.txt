@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, build 26: maps while you walk, and an atlas)
+EMERALD DRAGON - PC PORT (static recompilation, build 27: next goal, shop comparison, skipping voiced lines)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
@@ -114,6 +114,12 @@ IN-GAME MENU (F1)
     every place you have been to since this build, its parts and its chests.
     Maps show what you have seen; "Maps show: Everything" shows all. "Chests on
     the map" can show all chests or none.
+    Next goal, on all three maps (F1 > Game > Maps):
+      Name of the place    as delivered.
+      Name and the way     dots lead to the right door or person, a star marks it.
+      The game's own hint  what your party says about it when you press Start.
+      Off
+    It follows the main story, not the side stories.
     The maps are kept in mods\map-atlas.txt. The game's own map is unchanged.
   Widescreen shows more of the map to the left and right while walking about.
   Battles, menus and cutscenes keep the original picture. "Light up the
@@ -130,11 +136,15 @@ IN-GAME MENU (F1)
   a third stronger or weaker. Things the story needs never change. The same
   seed always makes the same game; any number up to 999999999 can be set with
   random_seed in mods\battle-rules.txt.
+  Shops and equipment (page Game, on): over the goods you see what a thing does,
+  how many you have, and for everybody in the party what they wear now and how
+  each number would change. The Equip menu shows the same for one member. Small
+  is an older, shorter form for shops only; Original switches it off.
   Under Game, all off at first:
-  Compare in shops: who can use a thing, what it would change against what
-  they wear, and how many you have, while you look at the goods.
   Instant text: a page of words appears at once and waits for the button.
   Lines with a voice keep their pace.
+  Skip voiced lines (on): button I ends a spoken line and goes to the next one.
+  Without a press every line plays to its end, as in the original.
   Always run: you run without holding the button. Holding it walks.
 
 LANGUAGE

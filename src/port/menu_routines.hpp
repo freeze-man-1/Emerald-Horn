@@ -10,6 +10,7 @@
 #include "party_routines.hpp"
 #include "settings.hpp"
 #include "shop_compare.hpp"
+#include "shop_note.hpp"
 #include "explain.hpp"
 #include <array>
 
@@ -231,6 +232,12 @@ inline bool show_details(Screen& s) {                                // of the i
     const int number = s.look(list + ((s.look(0x2752 + s.look(0x2091)) + s.look(first)) & 0xFF));
     if (shows_details(s)) s.set(0x69, 0x7C49, number);
     if (of_goods(s)) shop_compare::show(s, number);
+    if (of_goods(s) || (shows_details(s) && s.look(worn))) {
+        shop_note::Note n; n.mode = of_goods(s) ? shop_note::in_shop : shop_note::member; n.number = number; n.pictures = 3; n.slot = s.look(owner) & 0x3F;
+        n.worn = n.mode == shop_note::member && ((s.look(0x2752 + s.look(0x2091)) + s.look(first)) & 0xFF) < s.look(worn);
+        if (n.mode == shop_note::in_shop) for (; n.count < int(n.goods.size()) && n.count < s.look(rows) && s.look(first) + n.count < s.look(list_length); ++n.count) n.goods[std::size_t(n.count)] = s.look(list + s.look(first) + n.count);
+        shop_note::note = n;
+    }
     if (!of_actions(s)) explain::on(s.look(owner) & 0x80 && !of_goods(s) ? explain::story_item : explain::item, number);
     return s.wait();
 }

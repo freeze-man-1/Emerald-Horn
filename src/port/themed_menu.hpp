@@ -1,6 +1,7 @@
 // The in-game menu (F1) in the game's own style. The menu's lines and what they do
 // are the host's; here they are sorted into pages and drawn.
 #pragma once
+#include <sstream>
 #include "../window/pages.hpp"
 #include "live_map.hpp"
 #include "pce/desktop_menu.hpp"
@@ -97,6 +98,12 @@ public:
         line([](atlas::Layer& l, double a, double b, double n) { atlas::draw_chest(l, a, b - n, n, true); }, "Opened: " + std::to_string(page.opened));
         line([](atlas::Layer& l, double a, double b, double n) { atlas::draw_way(l, a, b, n); }, "Way out");
         if (!page.ways.empty()) { at += 3 * u; c.fill({int(x), int(at), int(wide), r.dot}, {109, 109, 72}); at += 5 * u; c.text(letters_, x, at, size, gold, window::say("Leads to")); at += 13 * u; for (const auto& w : page.ways) { if (at + size > float(r.list.y + r.list.h) - 5 * u) break; c.text(letters_, x, at, small, pale, cut(w, small, wide)); at += 11.5f * u; } }
+        if (!page.next.empty()) {                                     // at the foot of the list, on as many lines as it needs
+            std::vector<std::string> lines(1); std::istringstream words(page.next); for (std::string w; words >> w;) { auto& last = lines.back(); if (!last.empty() && letters_.width(last + " " + w, size) > wide) lines.push_back(w); else last += (last.empty() ? "" : " ") + w; }
+            float y1 = float(r.list.y + r.list.h) - 7 * u - 13 * u * float(lines.size() + 1); const float first = float(r.list.y) + 6 * u, clear = std::max(first + std::floor((y1 - 5 * u - first) / (14 * u)) * 14 * u, first);       // no half lines above
+            c.fill({int(x) - px(1), int(clear), int(wide) + px(2), r.list.y + r.list.h - int(clear) - px(3)}, navy); c.fill({int(x), int(y1) - px(4), int(wide), r.dot}, {109, 109, 72});
+            c.text(letters_, x, y1, size, gold, window::say("Next goal")); for (const auto& l : lines) { y1 += 13 * u; c.text(letters_, x, y1, size, white, cut(l, size, wide)); }
+        }
         box(r.keys, navy); c.text(letters_, float(r.keys.x) + 8 * u, middle(r.keys, size), size, white, cut(window::say(keys), size, float(r.keys.w) - 16 * u));
         drawn_.clear(); picture_.width = unsigned(width); picture_.height = unsigned(height); picture_.rgb = std::move(c.rgb); return &picture_;
     }

@@ -70,6 +70,9 @@ see-through map, or choose a small one in the corner. Closed and opened chests l
 are counted. N (right stick) opens an atlas of the places you have been to. How a plan is drawn is
 in `src/rules/area_atlas.*`, what is read from the game's memory in `src/port/live_map.hpp`.
 
+The maps can name the next goal of the story and draw the way there. The steps of the story are a
+short list in `src/rules/next_goal.cpp`; doors, people and names are read from the player's own disc.
+
 ## Building
 
 `scripts/build-windows.sh` builds the public Windows package on Linux. It contains no game

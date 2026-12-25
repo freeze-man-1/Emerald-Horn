@@ -260,7 +260,9 @@ public:
     // For the list of quick saves: where the party is, as the game's own save list says it.
     static std::string place_name(const pce::Bus& bus) { return place_name(view(bus)); }
     static std::string place_name(std::span<const std::uint8_t> game) {
-        const int number = game[memory::work(0x348D)];
+        return place_name(game, game[memory::work(0x348D)]);
+    }
+    static std::string place_name(std::span<const std::uint8_t> game, int number) {
         return number >= 0xFD ? story::listed_name(game, 0x6595, number - 0xFD) : story::listed_name(game, 0x6BCF, number < 0x52 ? number : 0);
     }
     // Minutes played; nothing before a game has begun.

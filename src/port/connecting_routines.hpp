@@ -6,6 +6,7 @@
 // above a function, "@bank:address name", is where it belongs; tools/make_entries.py
 // makes the table at the end of it.
 #pragma once
+#include "settings.hpp"
 #include "direction_routines.hpp"
 #include "kernel_routines.hpp"
 #include "letter_routines.hpp"
@@ -588,7 +589,8 @@ inline bool speech_next_frame(Core& m) { m.add(0x5EBE, 1); const int next = m.wo
 inline bool speech_waits(Core& m) { return rest(m, 0x723C); }
 // @6e:723f speech counts
 inline bool speech_counts(Core& m) {
-    const int frame = m.get(at::frames), x = m.cpu.x, passed = (frame - m.get(0x2778 + x)) & 0xFF, left = (m.get(0x272C + x) | m.get(0x2752 + x) << 8) - passed;
+    const int frame = m.get(at::frames), x = m.cpu.x, passed = (frame - m.get(0x2778 + x)) & 0xFF, rest_of_it = (m.get(0x272C + x) | m.get(0x2752 + x) << 8) - passed;
+    const int left = speech_cut ? -1 : rest_of_it;
     m.put(0x2000, passed); m.put(0x272C + x, left); m.put(0x2752 + x, left >> 8); m.put(0x2778 + x, frame); m.spend(70); m.cpu.y = m.cpu.a = std::uint8_t(frame);
     return left >= 0 ? rest(m, 0x723C) : call(m, 0x7260, 0x3B0F);
 }

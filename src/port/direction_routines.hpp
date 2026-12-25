@@ -4,6 +4,7 @@
 // those that wait, look at the picture or draw. One that waits leaves its place
 // in the task, exactly like the original, so a saved game fits both.
 #pragma once
+#include "settings.hpp"
 #include "story_memory.hpp"
 #include "../rules/stage_directions.hpp"
 #include "live_routine.hpp"
@@ -1377,6 +1378,7 @@ inline bool speak(Machine m) {
 }
 // How long it takes is known beforehand: a sector lasts 15.2 frames. A task counts them.
 inline bool speech_started(Machine m) {
+    speech_cut = false;
     if (!script_ready(m)) return false;
     Loaded stage(game(m)); const auto task = stage.start_task(stage.me().priority, {0x6E, 0x723C}); if (!task) return false;
     const int high = pce::pop(m.bus, m.cpu), low = pce::pop(m.bus, m.cpu); const unsigned frames = unsigned(low | high << 8) * 0x0F3C >> 8;
@@ -1388,7 +1390,8 @@ inline bool speech_goes_on(Machine m) {
     if (!my_turn(m)) return false;
     Loaded stage(game(m)); auto& t = stage.me(); const auto now = stage.ram[work(0x2241)];
     const int left = (t.note | t.x.low << 8) - std::uint8_t(now - t.x.high);
-    if (left < 0) return false;                                  // over: the original silences the chip
+    if (extras().skip_voices && (stage.ram[work(0x222D)] & 1) && !(stage.ram[work(0x2083)] & 1)) speech_cut = true;       // the player has heard enough
+    if (left < 0 || speech_cut) return false;                    // over: "speech counts" silences the chip
     t.note = std::uint8_t(left); t.x.low = std::uint8_t(left >> 8); t.x.high = now;
     return wait(m, stage, 0x723F, 80);
 }

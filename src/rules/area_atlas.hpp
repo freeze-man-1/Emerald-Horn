@@ -76,6 +76,8 @@ struct Inks { Colour floor, line; int floor_cover = 255, line_cover = 255; float
 void draw_floor(Layer&, const Plan&, const Seen&, const View&, const Inks&);
 void draw_chest(Layer&, double x, double y, double unit, bool open);
 void draw_way(Layer&, double x, double y, double unit);
+void draw_star(Layer&, double x, double y, double unit);              // where the way leads
+void draw_dot(Layer&, double x, double y, double unit);
 void draw_you(Layer&, double x, double y, double unit);
 
 } // namespace ed::atlas

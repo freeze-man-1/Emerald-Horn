@@ -796,7 +796,7 @@ inline bool speech_frames(Core& m) { m.put(0x20F9, m.pop()); m.put(0x20F8, m.pop
 // @6e:71fa speech: count them
 inline bool speech_count_task(Core& m) { m.come_back_to(0x7200); m.push(m.get(0x20FE)); m.push(m.get(0x20FD)); return call(m, 0x7213, 0x4B16, 30); }
 // @6e:7219 speech: counting begins
-inline bool speech_count_begins(Core& m) { const int x = m.cpu.x; m.put(0x2778 + x, m.get(at::frames)); m.put(0x272C + x, m.pop()); m.put(0x2752 + x, m.pop()); m.put(0x72DB, 0xFF); return m.done(45, 0xFF); }
+inline bool speech_count_begins(Core& m) { speech_cut = false; const int x = m.cpu.x; m.put(0x2778 + x, m.get(at::frames)); m.put(0x272C + x, m.pop()); m.put(0x2752 + x, m.pop()); m.put(0x72DB, 0xFF); return m.done(45, 0xFF); }
 // @6e:7200 speech: goes on by itself
 inline bool speech_command_over(Core& m) { return m.jump(0x644D, 4); }
 // @6e:72d0 wait for voice, from its start

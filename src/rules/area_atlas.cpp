@@ -144,6 +144,16 @@ void draw_chest(Layer& to, double x, double y, double unit, bool open) {
 void draw_way(Layer& to, double x, double y, double unit) {          // a doorway
     const Pen p{to, x, y, unit}; p.box(-3.2, -4.2, 3.2, 4.2, dark); p.box(-2.4, -3.4, 2.4, 3.4, green); p.box(-1.1, -1.6, 1.1, 3.4, dark);
 }
+void draw_star(Layer& to, double x, double y, double unit) {
+    const auto draw = [&](double size, Colour c) {                   // four long points
+        for (int py = int(y - size - 1); py <= int(y + size + 1); ++py) for (int px = int(x - size - 1); px <= int(x + size + 1); ++px) {
+            const double dx = std::abs(px + 0.5 - x) / size, dy = std::abs(py + 0.5 - y) / size, inside = 1 - (std::sqrt(dx) + std::sqrt(dy));
+            to.put(px, py, c, int(std::clamp(0.5 + inside * size * 0.8, 0.0, 1.0) * 255));
+        }
+    };
+    draw(9.5 * unit, {20, 16, 0}); draw(7.5 * unit, {255, 236, 120});
+}
+void draw_dot(Layer& to, double x, double y, double unit) { const Pen pen{to, x, y, unit}; pen.disc(1.5, {20, 16, 0}); pen.disc(1.0, {255, 218, 0}); }
 void draw_you(Layer& to, double x, double y, double unit) { const Pen p{to, x, y, unit}; p.disc(4.4, dark); p.disc(3.8, white); p.disc(2.7, red); }
 
 } // namespace ed::atlas

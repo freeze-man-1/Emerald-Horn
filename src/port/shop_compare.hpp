@@ -27,7 +27,7 @@ template <class F> bool try_it(Screen& s, F f) { { Screen trial(s); f(trial); if
 
 inline void open(Screen& s) {
     shown = -1;
-    if (!extras().shop_compare || is_ours(s, s.windows_open() - 1)) return;
+    if (extras().shop_compare != 1 || is_ours(s, s.windows_open() - 1)) return;
     try_it(s, [](Screen& t) { t.open_window(place[0], place[1], place[2], place[3]); });
 }
 inline void close(Screen& s) { if (is_ours(s, s.windows_open() - 1)) s.close_window(); shown = -1; }

@@ -1,3 +1,4 @@
+#include <optional>
 // Checks that need no game data, so they can run anywhere. Everything else is
 // compared with the original code; see the other tests.
 #include "../src/rules/companions.hpp"
@@ -11,6 +12,7 @@
 #include <sstream>
 #include "../src/rules/field_guide.hpp"
 #include "../src/rules/area_atlas.hpp"
+#include "../src/rules/next_goal.hpp"
 #include "../src/port/quick_slots.hpp"
 #include "../src/port/settings.hpp"
 #include "../src/rules/backup_memory.hpp"
@@ -333,6 +335,16 @@ int main() {
         p.chests = {{3, 4, true}, {7, 8, false}}; p.ways = {{1, 5, 13, 31}}; Book b, back; b.plans[{13, 30}] = p; b.plans[{2, 1}] = Plan{4, 4, std::vector<bool>(16, true), {}, {}};
         std::stringstream file; b.write(file); back.read(file); CHECK(back.plans == b.plans);
         std::stringstream odd("plan 1 2 9999999 9999999 f*99999999999\nchest 1\nplan\nway x\nplan 3 1 8 4 f*4,\n"); Book c; c.read(odd); for (const auto& [at, q] : c.plans) CHECK(q.floor.size() == std::size_t(q.width * q.height));
+    }
+    {   // The next goal: the step after the last one done, though some were left out; and areas of nonsense lead nowhere, quietly.
+        const auto all = ed::goal::all_steps(); std::set<int> noted; const auto now = [&] { return ed::goal::step_now(all, [&](int f) { return noted.contains(f); }); };
+        CHECK(now() == std::optional<std::size_t>(0)); CHECK(all.back().until[0] < 0);
+        std::set<int> once; for (const auto& s : all) for (const int f : s.until) if (f >= 0) CHECK(once.insert(f).second);
+        noted.insert(all[10].until[0]); CHECK(now() == std::optional<std::size_t>(11)); noted.insert(all[3].until[0]); CHECK(now() == std::optional<std::size_t>(11));
+        noted.insert(all[all.size() - 2].until[0]); CHECK(now() == std::optional<std::size_t>(all.size() - 1));
+        ed::goal::World w; unsigned seed = 7; const auto random = [&] { seed = seed * 1103515245 + 12345; return std::uint8_t(seed >> 16); };
+        for (int a = 3; a < 8; ++a) { std::vector<std::uint8_t> d(ed::goal::World::area_size); for (auto& b : d) b = random(); d[9] = 1; d[10] = 0; d[11] = 16; CHECK(!ed::goal::World::is_area(std::vector<std::uint8_t>(100))); w.add(a, d); }
+        for (std::size_t i = 0; i < 8; ++i) (void)w.route({3 + int(i % 5), 0x13 + int(i)}, all[i], [&](int) { return random(); }, [&](int n, bool) { return 0x2000 + n * 16; });
     }
     std::puts(failures ? "some checks failed" : "all checks passed");
     return failures != 0;
