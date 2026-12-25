@@ -338,6 +338,7 @@ private:
 template <bool (*work)(Screen&)> bool on_screen(Machine m) {
     if (!m.bus.vdc.enabled || m.cpu.mpr[1] != 0xF8 || m.cpu.mpr[2] != 0x68 || m.cpu.mpr[7] != 0x87) return false;
     m.bus.sync_now(m.cpu);
+    if (m.bus.vdc.vram_dma_pending) { m.spend(300); return true; }              // a block is being copied: once more afterwards
     if (!picture_memory_ready(m)) return false;
     Screen s(m);
     if (!work(s) || !s.fine() || !s.finish_work(m.bus)) return false;

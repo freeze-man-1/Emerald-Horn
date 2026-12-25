@@ -20,7 +20,7 @@ inline int answer_here(Core& m) { m.cpu.x = std::uint8_t(now(m)); return m.get(a
 // @6a:777b name was printed
 // @6d:7791 choice has its place
 // @6f:6ce2 text was shown
-// @6f:7e6c damage text was shown
+// @6f:7e6c damage text was shown  ~5
 // @69:7c51 details stay
 // @6f:7dc3 defeat was looked at
 // @6f:6cde message was shown
@@ -421,9 +421,9 @@ inline bool fight_menu_chosen(Core& m) {
     const int answer = m.cpu.a; m.put(0x6A1C, answer); if (answer & 0x80) return rest(m, 0x6A34);
     m.cpu.x = std::uint8_t(answer * 2); m.cpu.a = m.cpu.x; return m.jump(m.word(0x6A44 + m.cpu.x), 25);
 }
-// @6f:6a3d fight's menu closes
+// @6f:6a3d fight's menu closes  ~7
 inline bool fight_menu_closes(Core& m) { return other_bank(m, 0x6A3D, 0x6C); }
-// @6f:6a43 fight's menu: go back
+// @6f:6a43 fight's menu: go back  ~1,2
 inline bool fight_menu_back(Core& m) { return m.jump(m.word(0x6A44), 4); }
 // @6f:64bb menu was left
 // @6f:64df menu was left there
@@ -440,14 +440,18 @@ inline bool order_too_few(Core& m) { return m.jump(0x6A1B, 4); }
 inline bool order_whose(Core& m) { return rest(m, 0x6A6D); }
 inline bool order_over(Core& m) { m.cpu.a = m.get(0x6A97); m.put(0x20AE, m.cpu.a); return m.jump(0x6A15, 10); }
 // @6f:6a70 order: this one
-inline bool order_this(Core& m) {
-    const int answer = answer_here(m); if (!answer) return rest(m, 0x6A6D); if (answer & 0x80) return order_over(m);
+inline bool order_this(Core& m) { const int answer = answer_here(m); if (!answer) return rest(m, 0x6A6D); m.cpu.a = std::uint8_t(answer); return m.jump(0x6A75, 14); }
+// @6f:6a75 order: this one is it
+inline bool order_this_is_it(Core& m) {
+    const int answer = m.cpu.a; if (answer & 0x80) return order_over(m);
     m.put(0x6A66, answer); m.cpu.y = std::uint8_t(answer); m.cpu.a = m.get(0x3225 + answer); m.put(0x3225, m.cpu.a); m.spend(25); return other_bank(m, 0x6A81, 0x70);
 }
 // @6f:6a87 order: whereto
 inline bool order_whereto(Core& m) { return rest(m, 0x6A87); }
 // @6f:6a8a order: there
-inline bool order_there(Core& m) { const int answer = answer_here(m); if (!answer) return rest(m, 0x6A87); if (answer & 0x80) return order_over(m); m.cpu.a = 2; return call(m, 0x6A93, 0x7D76); }
+inline bool order_there(Core& m) { const int answer = answer_here(m); if (!answer) return rest(m, 0x6A87); m.cpu.a = std::uint8_t(answer); return m.jump(0x6A8F, 14); }
+// @6f:6a8f order: there it is
+inline bool order_there_it_is(Core& m) { if (m.cpu.a & 0x80) return order_over(m); m.cpu.a = 2; return call(m, 0x6A93, 0x7D76); }
 // @6f:6a96 order: done  ~1
 inline bool order_done(Core& m) { return order_over(m); }
 // @6f:6aa7 item: whose
@@ -458,8 +462,10 @@ inline bool item_whose_again(Core& m) { return ask_whose(m, 0x6AB2, m.get(0x6AB1
 inline bool item_whose_wait(Core& m) { return rest(m, 0x6AB8); }
 inline bool item_over(Core& m) { m.cpu.a = m.get(0x6B1E); m.put(0x20AE, m.cpu.a); return m.jump(0x6A1B, 10); }
 // @6f:6abb item: this one's
-inline bool item_this(Core& m) {
-    const int answer = answer_here(m); if (!answer) return rest(m, 0x6AB8); m.put(0x6AB1, answer); if (answer & 0x80) return item_over(m);
+inline bool item_this(Core& m) { const int answer = answer_here(m); if (!answer) return rest(m, 0x6AB8); m.cpu.a = std::uint8_t(answer); return m.jump(0x6AC0, 14); }
+// @6f:6ac0 item: this one it is
+inline bool item_this_it_is(Core& m) {
+    const int answer = m.cpu.a; m.put(0x6AB1, answer); if (answer & 0x80) return item_over(m);
     const int place = answer - 1, slot = m.get(0x3226 + place); m.put(0x3223, place); m.put(0x6AA5, slot); m.cpu.x = std::uint8_t(slot); m.cpu.y = std::uint8_t(place); m.spend(45);
     if (m.get(0xE95C + slot) & 0x80) return sound(m, 0x6AD9, 6);
     m.cpu.a = 0x10; return other_bank(m, 0x6AE0, 0x6A);
@@ -469,8 +475,10 @@ inline bool item_cannot(Core& m) { return ask_whose(m, 0x6AB2, m.get(0x6AB1)); }
 // @6f:6ae6 item: which, wait
 inline bool item_which_wait(Core& m) { return rest(m, 0x6AE6); }
 // @6f:6ae9 item: which
-inline bool item_which(Core& m) {
-    const int answer = answer_here(m); if (!answer) return rest(m, 0x6AE6); if (answer & 0x80) return ask_whose(m, 0x6AB2, m.get(0x6AB1));
+inline bool item_which(Core& m) { const int answer = answer_here(m); if (!answer) return rest(m, 0x6AE6); m.cpu.a = std::uint8_t(answer); return m.jump(0x6AEE, 14); }
+// @6f:6aee item: which one
+inline bool item_which_one(Core& m) {
+    const int answer = m.cpu.a; if (answer & 0x80) return ask_whose(m, 0x6AB2, m.get(0x6AB1));
     m.put(0x6AFE, answer - 1); const int place = m.get(0x6AA5) * 8 + answer - 1; m.put(0x6B3B, place); m.cpu.y = std::uint8_t(place); const int item = m.get(0xEA05 + place); m.put(0x6AA6, item);
     int at = 0; while (at < 0x54 && m.get(0x6BD4 + at) != item) at += 6;
     m.cpu.x = std::uint8_t(at); m.spend(unsigned(60 + 3 * at)); if (at >= 0x54) return message(m, 0x6B1A, 0x5C);
@@ -649,7 +657,7 @@ inline constexpr LiveRoutine menu_live_table[] = {
     {"name was printed", 0x6A, 0x777B, {0x60,0x48,0xA9,0x07,0x85,0x74,0x20,0x0A}, kernel::live<nothing_more>},
     {"choice has its place", 0x6D, 0x7791, {0x60,0x20,0x76,0x4A,0x9D,0x77,0xA7,0x77}, kernel::live<nothing_more>},
     {"text was shown", 0x6F, 0x6CE2, {0x2C,0xE6,0x6C,0x60,0x12,0x00,0x20,0x16}, kernel::live<nothing_more>},
-    {"damage text was shown", 0x6F, 0x7E6C, {0x2C,0x70,0x7E,0x60,0x11,0xFF,0x00,0x20}, kernel::live<nothing_more>},
+    {"damage text was shown", 0x6F, 0x7E6C, {0x2C,0x70,0x7E,0x60,0x11,0xFF,0x00,0x20}, kernel::live<nothing_more>, false, 5},
     {"details stay", 0x69, 0x7C51, {0x60,0x20,0x69,0x48,0x2C,0x90,0x79,0xAC}, kernel::live<nothing_more>},
     {"defeat was looked at", 0x6F, 0x7DC3, {0x60,0x20,0x2E,0x66,0x90,0x0D,0x20,0x2E}, kernel::live<nothing_more>},
     {"message was shown", 0x6F, 0x6CDE, {0x60,0x20,0x0A,0x50,0x2C,0xE6,0x6C,0x60}, kernel::live<nothing_more>},
@@ -814,24 +822,28 @@ inline constexpr LiveRoutine menu_live_table[] = {
     {"fight's menu: choose", 0x6F, 0x6A1B, {0xA9,0x01,0xA0,0x02,0x20,0xAA,0x4A,0x20}, kernel::live<fight_menu_choose>, false, 1},
     {"fight's menu: wait", 0x6F, 0x6A22, {0x20,0xC4,0x54,0xBD,0x24,0x2A,0xF0,0xF8}, kernel::live<fight_menu_wait>},
     {"fight's menu: chosen", 0x6F, 0x6A2A, {0x8D,0x1C,0x6A,0x30,0x05,0x0A,0xAA,0x7C}, kernel::live<fight_menu_chosen>},
-    {"fight's menu closes", 0x6F, 0x6A3D, {0x20,0x69,0x48,0x2C,0x77,0x66,0x4C,0x00}, kernel::live<fight_menu_closes>},
-    {"fight's menu: go back", 0x6F, 0x6A43, {0x4C,0x00,0x00,0xA7,0x6A,0x4E,0x6A,0x5B}, kernel::live<fight_menu_back>},
+    {"fight's menu closes", 0x6F, 0x6A3D, {0x20,0x69,0x48,0x2C,0x77,0x66,0x4C,0x00}, kernel::live<fight_menu_closes>, false, 7},
+    {"fight's menu: go back", 0x6F, 0x6A43, {0x4C,0x00,0x00,0xA7,0x6A,0x4E,0x6A,0x5B}, kernel::live<fight_menu_back>, false, 1,2},
     {"menu was left", 0x6F, 0x64BB, {0x4C,0xCB,0x64,0xAD,0xB1,0x35,0x80,0x07}, kernel::live<menu_was_left>},
     {"menu was left there", 0x6F, 0x64DF, {0x80,0xEA,0x20,0x7B,0x66,0xA6,0xAE,0xB3}, kernel::live<menu_was_left>},
     {"order: move", 0x6F, 0x6A4E, {0xAD,0xB1,0x35,0xC9,0x02,0x90,0x48,0xA5}, kernel::live<order>},
     {"order: too few points", 0x6F, 0x6AA2, {0x4C,0x1B,0x6A,0x01,0x01,0xA5,0xAE,0x8D}, kernel::live<order_too_few>},
     {"order: whose", 0x6F, 0x6A6D, {0x20,0xC4,0x54,0xBD,0x24,0x2A,0xF0,0xF8}, kernel::live<order_whose>},
     {"order: this one", 0x6F, 0x6A70, {0xBD,0x24,0x2A,0xF0,0xF8,0x30,0x1F,0x8D}, kernel::live<order_this>},
+    {"order: this one is it", 0x6F, 0x6A75, {0x30,0x1F,0x8D,0x66,0x6A,0xA8,0xB9,0x25}, kernel::live<order_this_is_it>},
     {"order: whereto", 0x6F, 0x6A87, {0x20,0xC4,0x54,0xBD,0x24,0x2A,0xF0,0xF8}, kernel::live<order_whereto>},
     {"order: there", 0x6F, 0x6A8A, {0xBD,0x24,0x2A,0xF0,0xF8,0x30,0x05,0xA9}, kernel::live<order_there>},
+    {"order: there it is", 0x6F, 0x6A8F, {0x30,0x05,0xA9,0x02,0x20,0x76,0x7D,0xA9}, kernel::live<order_there_it_is>},
     {"order: done", 0x6F, 0x6A96, {0xA9,0x00,0x85,0xAE,0x4C,0x15,0x6A,0xA9}, kernel::live<order_done>, false, 1},
     {"item: whose", 0x6F, 0x6AA7, {0xA5,0xAE,0x8D,0x1E,0x6B,0xA9,0x80,0x85}, kernel::live<item_whose>},
     {"item: whose, again", 0x6F, 0x6AB0, {0xA9,0x01,0x20,0x5D,0x48,0x2C,0xF7,0x7C}, kernel::live<item_whose_again>, false, 1},
     {"item: whose, wait", 0x6F, 0x6AB8, {0x20,0xC4,0x54,0xBD,0x24,0x2A,0xF0,0xF8}, kernel::live<item_whose_wait>},
     {"item: this one's", 0x6F, 0x6ABB, {0xBD,0x24,0x2A,0xF0,0xF8,0x8D,0xB1,0x6A}, kernel::live<item_this>},
+    {"item: this one it is", 0x6F, 0x6AC0, {0x8D,0xB1,0x6A,0x30,0x58,0x3A,0x8D,0x23}, kernel::live<item_this_it_is>},
     {"item: they can't", 0x6F, 0x6ADC, {0x80,0xD2,0xA9,0x10,0x20,0x5D,0x48,0x2C}, kernel::live<item_cannot>},
     {"item: which, wait", 0x6F, 0x6AE6, {0x20,0xC4,0x54,0xBD,0x24,0x2A,0xF0,0xF8}, kernel::live<item_which_wait>},
     {"item: which", 0x6F, 0x6AE9, {0xBD,0x24,0x2A,0xF0,0xF8,0x10,0x02,0x80}, kernel::live<item_which>},
+    {"item: which one", 0x6F, 0x6AEE, {0x10,0x02,0x80,0xBE,0x3A,0x8D,0xFE,0x6A}, kernel::live<item_which_one>},
     {"item: not this one", 0x6F, 0x6B1D, {0xA9,0x00,0x85,0xAE,0x4C,0x1B,0x6A,0xBD}, kernel::live<item_not>, false, 1},
     {"item: was it used?", 0x6F, 0x6B38, {0xB0,0xE3,0xA0,0x00,0x20,0x75,0x48,0x2C}, kernel::live<item_used>, false, 3},
     {"item: it is gone", 0x6F, 0x6B42, {0xAD,0x1E,0x6B,0x85,0xAE,0xAD,0xB1,0x35}, kernel::live<item_gone>},
