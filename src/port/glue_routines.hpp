@@ -143,7 +143,7 @@ private:
 inline bool tell(Machine m) {
     if (!m.bus.vdc.enabled || m.cpu.mpr[1] != 0xF8 || m.cpu.mpr[7] != 0x87) return false;
     m.bus.sync_now(m.cpu);
-    if (m.bus.vdc.has_pending_vram() || m.bus.vdc.vram_dma_pending) return false;     // the original waits by itself
+    if (!picture_memory_ready(m)) return false;
     // The player's wish. Lines with a voice keep their pace, and so do pauses the writers put in.
     const bool spoken = (m.get(0x2081) & 0x80) && (m.get(0x2088) & 1);                // voices can be switched off
     const bool at_once = extras().instant_text && !spoken;

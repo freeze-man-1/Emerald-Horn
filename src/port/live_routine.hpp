@@ -72,6 +72,14 @@ private:
     pce::Vdc& vdc_; bool before_;
 };
 
+// The last bytes sent to the picture memory may still be under way; the original
+// waits for them by itself. False if a whole block is being copied.
+inline bool picture_memory_ready(Machine m) {
+    auto& vdc = m.bus.vdc; if (vdc.vram_dma_pending) return false;
+    for (int i = 0; i < 100000 && vdc.has_pending_vram(); ++i) { m.cpu.ticks += 3; m.bus.sync_now(m.cpu); }
+    return !vdc.has_pending_vram() && !vdc.vram_dma_pending;
+}
+
 struct LiveRoutine {
     const char* name;
     std::uint8_t bank; std::uint16_t address; std::uint8_t code[8];                    // as in Routine
@@ -79,12 +87,12 @@ struct LiveRoutine {
     // cycles as the original. False, with nothing changed: the original runs.
     bool (*run)(Machine);
     bool anywhere = false;                                                             // also while the System Card is mapped, as during interrupts
-    int variable = -1;                                                                 // one of the bytes above that the game changes
+    int variable = -1, variable_2 = -1;                                                // bytes above that the game changes
 };
 
 inline bool code_matches(const LiveRoutine& r, const std::uint8_t* game) {
     const auto* here = game + (std::uint32_t(r.bank) << 13 | (r.address & 0x1FFF));
-    for (int i = 0; i < 8; ++i) if (r.code[i] != here[i] && i != r.variable) return false;
+    for (int i = 0; i < 8; ++i) if (r.code[i] != here[i] && i != r.variable && i != r.variable_2) return false;
     return true;
 }
 

@@ -28,7 +28,7 @@ def make(file, name_of_table, disc, seen):
     head = text[:text.index('// table made by')]
     rows, waiting = [], []
     for line in head.split('\n'):
-        note = re.match(r'// @(\w\w):(\w{4}) (.+?)(?:  (?:~(\d)|.*))?$', line)
+        note = re.match(r'// @(\w\w):(\w{4}) (.+?)(?:  (?:~([\d,]+)|.*))?$', line)
         if note:
             waiting.append(note.groups())
             continue

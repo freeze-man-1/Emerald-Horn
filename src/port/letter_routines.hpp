@@ -294,7 +294,7 @@ inline bool bring_back(Desk& desk) {
 template <bool (*work)(Desk&)> bool at_the_desk(Machine m) {
     if (!m.bus.vdc.enabled || m.cpu.mpr[1] != 0xF8 || m.cpu.mpr[7] != 0x87) return false;
     m.bus.sync_now(m.cpu);
-    if (m.bus.vdc.has_pending_vram() || m.bus.vdc.vram_dma_pending) return false;     // the original waits by itself
+    if (!picture_memory_ready(m)) return false;
     Desk desk(m.bus);
     if (!work(desk) || !desk.finish_work(m.bus)) return false;
     if (desk.looked()) { m.put(0x20F7, desk.port); m.video(0, desk.port); }
