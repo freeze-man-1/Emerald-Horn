@@ -225,7 +225,7 @@ inline void add_list(Core& m, int list) {
     m.cpu.a = m.get(list_number + list); here(m, kernel::find_in_kind); m.word(0x2043, m.word(0x2043) + 2); m.spend(120);
     for (int guard = 0; guard < 256; ++guard) {
         const int line = m.get(m.word(0x2043)); m.cpu.a = std::uint8_t(line); if (line == 0xFF) return;
-        m.cpu.a = std::uint8_t((line >> 4) + m.get(first_set)); here(m, kernel::find_colours); m.word(0x2012, m.word(0x2012) + (line & 15) * 2);
+        m.cpu.a = std::uint8_t((line >> 4) + m.get(first_set)); here(m, [](Core& c) { kernel::find_colours(c); }); m.word(0x2012, m.word(0x2012) + (line & 15) * 2);
         here(m, kernel::remember_data_banks); m.word(0x2043, m.word(0x2043) + 1); m.cpu.y = 0; here(m, kernel::find_entry);
         if (const int i = m.get(count); i < most) {
             m.put(count, i + 1); m.put(bank + i, m.cpu.mpr[4]); m.put(place + i, 0); m.put(wait + i, 0);
