@@ -35,6 +35,7 @@ template <class F> void here(Core& m, F f) { const auto pc = m.cpu.pc; m.come_ba
 // @6c:7aa0 music stops
 // @6c:7ac4 disc stops
 // @6d:668d figure is drawn
+// @6d:6846 leader stands
 // @6d:6e28 idle for now
 // @6e:6b52 music begins
 // @6e:7c00 portrait is there
@@ -447,7 +448,7 @@ inline bool leader_stands(Core& m) { return leader_waits(m); }
 inline bool leaders_turn(Core& m) {
     if (m.get(0x2083) & 1) return m.done(13);
     const int way = m.get(0x28F4 + m.cpu.x);
-    if (way & 0x80) { m.cpu.a = std::uint8_t(way); if (m.get(0x2081) & 1) return rest(m, 0x6835); return m.jump(0x658A, 25); }
+    if (way & 0x80) { m.cpu.a = std::uint8_t(way); if (m.get(0x2081) & 1) return rest(m, 0x6835); return call(m, 0x6843, 0x658A, 25); }
     if (way & 0x40) { m.put(0x28F4 + m.cpu.x, way & 7); m.cpu.a = way & 7; return m.jump(0x6877, 30); }
     m.cpu.a = way & 7; m.put(0x2FED, 0); return call(m, 0x6857, 0x69EC, 35);
 }
@@ -713,6 +714,7 @@ inline constexpr LiveRoutine live_table[] = {
     {"music stops", 0x6C, 0x7AA0, {0x60,0x8D,0x86,0x32,0xA2,0x01,0x4C,0x18}, kernel::live<nothing>},
     {"disc stops", 0x6C, 0x7AC4, {0x60,0xA9,0x0C,0x85,0xF8,0xA9,0x13,0x4C}, kernel::live<nothing>},
     {"figure is drawn", 0x6D, 0x668D, {0x60,0xC9,0x08,0x90,0xD0,0xBC,0x8C,0x29}, kernel::live<nothing>},
+    {"leader stands", 0x6D, 0x6846, {0x60,0x89,0x40,0xF0,0x07,0x29,0x07,0x9D}, kernel::live<nothing>},
     {"idle for now", 0x6D, 0x6E28, {0x60,0xA6,0x2C,0xBD,0xF4,0x28,0x89,0x38}, kernel::live<nothing>},
     {"music begins", 0x6E, 0x6B52, {0x60,0xB1,0x93,0x29,0x03,0x8D,0xA9,0x35}, kernel::live<nothing>},
     {"portrait is there", 0x6E, 0x7C00, {0x60,0xA5,0xA4,0x20,0x57,0x48,0x2C,0x35}, kernel::live<nothing>},
