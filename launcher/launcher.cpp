@@ -199,6 +199,10 @@ private:
                 std::ifstream log(data_ / "last-run.txt"); const std::string why((std::istreambuf_iterator<char>(log)), {});
                 if (why.find("shader") != std::string::npos) { auto a = arguments(); if (const auto shader = std::find(a.begin(), a.end(), fs::path("--display-shader")); shader != a.end()) a.erase(shader, shader + 2); a.push_back("--menu-shader"); a.push_back("off"); code = play(a); }
             }
+            if (code && code != ed::language::to_launcher_code) {
+                std::ifstream log(data_ / "last-run.txt"); const std::string why((std::istreambuf_iterator<char>(log)), {}), stopped = "Original code is set to Stop. ";
+                if (const auto at = why.find(stopped); at != std::string::npos) wrong = "The game reached original code at " + why.substr(at + stopped.size(), 7) + ", which has no C++ yet. To play on, set Original code (page Extras) to Report.";
+            }
         } catch (const std::exception& e) { wrong = e.what(); }
         if (!code) { quit_ = true; return; }
         open(); SDL_ShowWindow(window_); SDL_RaiseWindow(window_); choices_.read(); speak(); open_pads(); tab_ = window::play; selected_ = 0; screen_ = Screen::menu;

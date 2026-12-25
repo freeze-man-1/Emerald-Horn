@@ -202,8 +202,8 @@ public:
                     stopped_at_ = original.current();
                     stop_requested_ = true;
                 }
-                if (wish == OriginalCode::Wish::tell && fresh) {
-                    const auto path = folder_.empty() ? std::filesystem::path("data/original-code.txt") : folder_ / "original-code.txt";
+                if (wish != OriginalCode::Wish::allow && fresh) {
+                    const auto path = folder_.empty() ? std::filesystem::path("data/original-code.txt") : folder_.parent_path() / "data" / "original-code.txt";
                     const auto line = OriginalCode::line(*fresh);
                     if (!told_read_) { told_read_ = true; std::ifstream in(path); for (std::string old; std::getline(in, old);) told_.insert(old.substr(0, 31)); }
                     if (told_.insert(line.substr(0, 31)).second) {                       // each place once, however often one plays
