@@ -213,6 +213,62 @@ inline bool command_choose(Core& m) { m.cpu.a = m.get(0x6BCD); m.cpu.y = m.get(0
 // @6e:6bd3 command: choose, wait
 inline bool command_choose_wait(Core& m) { return rest(m, 0x6BD3); }
 
+// ---------------------------------------------------------------- colours that change by themselves: water, fire (69:77b9)
+
+// Up to four lists of an area, each for one set of colours; a list has one line per
+// colour: which one, and where its steps are (how long, then the colour; 0 starts again, $ff stays).
+namespace shimmer {
+enum : int { fades = 0x20AD, lists = 0x3289, list_owner = 0x328A, list_number = 0x328E, count = 0x3292, colour = 0x3293, steps = 0x331B, bank = 0x33A3, place = 0x33E7, wait = 0x342B, most = 0x44, its_task = 0x77C0, first_set = 0x7840, changed = 0x790D };
+
+inline void add_list(Core& m, int list) {
+    const int owner = m.get(list_owner + list); m.put(first_set, owner & 0x80 ? m.get(0x2F5B) : m.get(0x2BEB + owner) | 0x10);
+    m.cpu.a = m.get(list_number + list); here(m, kernel::find_in_kind); m.word(0x2043, m.word(0x2043) + 2); m.spend(120);
+    for (int guard = 0; guard < 256; ++guard) {
+        const int line = m.get(m.word(0x2043)); m.cpu.a = std::uint8_t(line); if (line == 0xFF) return;
+        m.cpu.a = std::uint8_t((line >> 4) + m.get(first_set)); here(m, kernel::find_colours); m.word(0x2012, m.word(0x2012) + (line & 15) * 2);
+        here(m, kernel::remember_data_banks); m.word(0x2043, m.word(0x2043) + 1); m.cpu.y = 0; here(m, kernel::find_entry);
+        if (const int i = m.get(count); i < most) {
+            m.put(count, i + 1); m.put(bank + i, m.cpu.mpr[4]); m.put(place + i, 0); m.put(wait + i, 0);
+            for (int half = 0; half < 2; ++half) { m.put(steps + 68 * half + i, m.get(0x2010 + half)); m.put(colour + 68 * half + i, m.get(0x2012 + half)); }
+        }
+        here(m, kernel::data_banks_back); m.word(0x2043, m.word(0x2043) + 2); m.spend(260);
+    }
+}
+inline void one_step(Core& m, int i) {
+    if (!m.get(wait + i)) {
+        m.cpu.mpr[4] = m.get(bank + i); m.cpu.mpr[5] = std::uint8_t(m.cpu.mpr[4] + 1);
+        const int to = m.get(colour + i) | m.get(colour + 68 + i) << 8, from = m.get(steps + i) | m.get(steps + 68 + i) << 8; m.word(0x2010, to); m.word(0x2012, from);
+        int at = m.get(place + i), pictures = m.get(from + at); if (!pictures) { at = 0; pictures = m.get(from); }
+        if (pictures != 0xFF || m.get(0x3288)) { m.put(wait + i, pictures); m.put(place + i, at + 3); }
+        m.put(to, m.get(from + ((at + 1) & 0xFF))); m.put(to + 1, m.get(from + ((at + 2) & 0xFF))); m.add(changed, 1); m.spend(130);
+    }
+    m.add(wait + i, -1); m.spend(25);
+}
+} // namespace shimmer
+// @69:77cc shimmer: its task  ~1
+inline bool shimmer_task(Core& m) { if (!(m.get(shimmer::its_task) & 0x80)) return m.done(16); return call(m, 0x77D1, 0x4B33); }
+// @69:77d8 shimmer: its task runs
+inline bool shimmer_task_runs(Core& m) { m.put(shimmer::its_task, m.cpu.x); return m.done(12); }
+inline bool shimmer_new(Core& m, int owner) {
+    const int list = m.get(shimmer::lists); if (list >= 4) return false;
+    m.put(shimmer::lists, list + 1); m.put(shimmer::list_number + list, m.cpu.a); m.put(shimmer::list_owner + list, owner); shimmer::add_list(m, list); return m.jump(0x77CC, 40);
+}
+// @69:77dc shimmer: of the map
+inline bool shimmer_of_map(Core& m) { return shimmer_new(m, 0x80); }
+// @69:77e0 shimmer: of a figure
+inline bool shimmer_of_figure(Core& m) { return shimmer_new(m, m.get(0x2BEC)); }
+// @69:77f9 shimmer: all once more
+inline bool shimmer_again(Core& m) { m.put(shimmer::count, 0); int list = 0; do shimmer::add_list(m, list); while (++list < m.get(shimmer::lists)); m.cpu.y = std::uint8_t(list); return m.done(30); }
+// @69:788c shimmer
+inline bool shimmers(Core& m) {
+    if (m.get(shimmer::fades) || (m.get(0x2083) & 1) || (m.get(0x2082) & 8) || !(m.get(at::video_control) & 0xC0)) return m.done(30);
+    m.put(shimmer::changed, 0); const int count = m.get(shimmer::count); for (int i = 0; i < count; ++i) { m.put(0x78AA, i); shimmer::one_step(m, i); }
+    if (m.get(shimmer::changed)) m.put(at::colours_waiting, 2);
+    return m.done(50);
+}
+// @6e:71e3 speech: start the disc
+inline bool speech_starts(Core& m) { return call(m, 0x71E3, 0x7ED9); }
+
 // ---------------------------------------------------------------- an area comes back after a fight (69:663d)
 
 // Where a tile of the map lies: blocks of 16 by 16, four by four of them.
@@ -741,6 +797,13 @@ inline constexpr LiveRoutine menu_live_table[] = {
     {"command over, fighters", 0x6E, 0x7A46, {0x4C,0x63,0x64,0x44,0x2E,0x8D,0x7A,0x34}, kernel::live<over_one>},
     {"command: choose", 0x6E, 0x6BCC, {0xA9,0x01,0xA0,0x00,0x20,0xAA,0x4A,0x20}, kernel::live<command_choose>, false, 1,3},
     {"command: choose, wait", 0x6E, 0x6BD3, {0x20,0xC4,0x54,0xBD,0x24,0x2A,0xF0,0xF8}, kernel::live<command_choose_wait>},
+    {"shimmer: its task", 0x69, 0x77CC, {0xAE,0xC0,0x77,0x10,0x0A,0x20,0x33,0x4B}, kernel::live<shimmer_task>, false, 1},
+    {"shimmer: its task runs", 0x69, 0x77D8, {0x8E,0xC0,0x77,0x60,0xA2,0x80,0x80,0x03}, kernel::live<shimmer_task_runs>},
+    {"shimmer: of the map", 0x69, 0x77DC, {0xA2,0x80,0x80,0x03,0xAE,0xEC,0x2B,0xAC}, kernel::live<shimmer_of_map>},
+    {"shimmer: of a figure", 0x69, 0x77E0, {0xAE,0xEC,0x2B,0xAC,0x89,0x32,0xC0,0x04}, kernel::live<shimmer_of_figure>},
+    {"shimmer: all once more", 0x69, 0x77F9, {0x9C,0x92,0x32,0xC2,0x5A,0x44,0x08,0x7A}, kernel::live<shimmer_again>},
+    {"shimmer", 0x69, 0x788C, {0xA5,0xAD,0xD0,0x2B,0x8F,0x83,0x28,0xBF}, kernel::live<shimmers>},
+    {"speech: start the disc", 0x6E, 0x71E3, {0x20,0xD9,0x7E,0x68,0x85,0xF9,0x68,0x85}, kernel::live<speech_starts>},
     {"ground of a fight is drawn", 0x69, 0x6654, {0x62,0x48,0x48,0x20,0xCB,0x4D,0x62,0x20}, kernel::live<ground>},
     {"ground of a fight", 0x69, 0x663D, {0xAD,0xAC,0x35,0x85,0x46,0xAD,0xAD,0x35}, kernel::live<ground_place>},
     {"leave the area", 0x69, 0x6683, {0xC7,0x82,0x20,0x33,0x4B,0x93,0x20,0x8D}, kernel::live<leave_area>},
