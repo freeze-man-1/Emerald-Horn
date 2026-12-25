@@ -29,20 +29,27 @@ public:
         std::uint64_t times = 0, instructions = 0; std::uint8_t area = 0, room = 0; bool fight = false; std::uint64_t picture = 0;
     };
     // `ours`: C++ ran right before, so this is where it had to stop.
-    void step(const pce::Bus& bus, const pce::Cpu& cpu, bool ours) {
+    void step(const pce::Bus& bus, const pce::Cpu& cpu, bool ours, Wish wish) {
+        entered_ = false;
+        if (wish == allow && !listing_) return;
         const auto place = pce::Bus::physical(cpu, cpu.pc);
         if (cpu.pc >> 13 == 7 && !cpu.mpr[7]) { if (ours) now_ = nullptr; ++card; return; }                      // the System Card, if there is one
         if (ours || !now_ || cpu.pc < last_ - 0x100 || cpu.pc > last_ + 0x100) {
             const auto key = std::uint64_t(place) << 8 | bus.bytes->data()[place]; auto& s = found[key]; now_ = &s;
+            entered_ = true;
             if (!s.times++) {
                 const auto* m = bus.bytes->data(); s.pc = cpu.pc; s.bank = std::uint8_t(place >> 13); for (std::uint32_t i = 0; i < 8 && place + i < bus.bytes->size(); ++i) s.code[i] = m[place + i];
                 s.area = m[memory::work(0x263A)]; s.room = m[memory::work(0x263B)]; s.fight = m[memory::work(0x2083)] & 1; s.picture = bus.vdc.video.sequence(); fresh_ = s;
             }
         }
-        last_ = cpu.pc; ++now_->instructions; ++total; if (listing_) { std::uint64_t code = 0; for (std::uint32_t i = 0; i < 8; ++i) code = code << 8 | bus.bytes->data()[(place + i) & 0x1FFFFF]; auto& one = seen_[{place, std::uint32_t(code >> 40)}]; one.pc = cpu.pc; one.code = code; ++one.times; }
+        last_ = cpu.pc; ++now_->instructions; ++total;
+        if (fresh_ && fresh_->bank == now_->bank && fresh_->pc == now_->pc) { fresh_->instructions = now_->instructions; fresh_->times = now_->times; }
+        if (listing_) { std::uint64_t code = 0; for (std::uint32_t i = 0; i < 8; ++i) code = code << 8 | bus.bytes->data()[(place + i) & 0x1FFFFF]; auto& one = seen_[{place, std::uint32_t(code >> 40)}]; one.pc = cpu.pc; one.code = code; ++one.times; }
     }
     // The newest one that hasn't been told yet.
     std::optional<Stretch> news() { auto n = fresh_; fresh_.reset(); return n; }
+    bool take_entry() { const bool entered = entered_; entered_ = false; return entered; }
+    std::optional<Stretch> current() const { return now_ ? std::optional<Stretch>(*now_) : std::nullopt; }
     void ends() { now_ = nullptr; }
     static std::string line(const Stretch& s) {
         char text[200]; std::snprintf(text, sizeof text, "%02x:%04x  %02x %02x %02x %02x %02x %02x %02x %02x  area %02x room %02x%s  picture %llu  %llu times, %llu instructions", s.bank, s.pc, s.code[0], s.code[1], s.code[2], s.code[3], s.code[4], s.code[5], s.code[6], s.code[7], s.area, s.room, s.fight ? " fight" : "", static_cast<unsigned long long>(s.picture), static_cast<unsigned long long>(s.times), static_cast<unsigned long long>(s.instructions));
@@ -59,7 +66,7 @@ public:
     std::map<std::uint64_t, Stretch> found; std::uint64_t total = 0, card = 0;
 private:
     struct Seen { std::uint16_t pc = 0; std::uint64_t times = 0, code = 0; }; std::map<std::pair<std::uint32_t, std::uint32_t>, Seen> seen_; const bool listing_ = std::getenv("ED_STRICT");
-    Stretch* now_ = nullptr; int last_ = 0; std::optional<Stretch> fresh_;
+    Stretch* now_ = nullptr; int last_ = 0; bool entered_ = false; std::optional<Stretch> fresh_;
 };
 
 } // namespace ed

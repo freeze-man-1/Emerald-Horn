@@ -27,7 +27,7 @@ struct ExtraSettings { unsigned sort_bags = 0, debug_menu = 0, disc_speed = 1, m
     less_flashing = 0, colour_filter = 0, colours = 0, play_timer = 0, guide_map = 0, explain = 0, sharp_letters = 0,
     smooth_motion = 0, filter_strength = 100,
     mouse = 1,
-    language = 0; };
+    original_code = 1, language = 0; };
 
 // For the parts of the port that have no way to LiveRules, which sets it.
 inline const ExtraSettings* chosen_extras = nullptr;
@@ -60,6 +60,7 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
         {"skip_weak_encounters", &tuning.walking.skip_weak_encounters, 0, 1, "Game", "Skip weak battles", "The original skips them, so On", off_on},
         {"disc_speed", &extra.disc_speed, 1, 16, "Game", "Loading", "How fast the disc is read. Films stay as they were", {{"Original", 1}, {"2x", 2}, {"4x", 4}, {"8x", 8}}},
         {"always_run", &extra.always_run, 0, 1, "Game", "Always run", "Holding button I walks instead", off_on},
+        {"original_code", &extra.original_code, 0, 2, "Game", "Original code", "Allow it, report where it runs, or stop there", {{"Allow", 0}, {"Report", 1}, {"Stop", 2}}},
         {"instant_text", &extra.instant_text, 0, 1, "Game", "Instant text", "Speech keeps its own pace", off_on},
         {"shop_compare", &extra.shop_compare, 0, 1, "Game", "Compare in shops", "Who gets stronger, and by how much", off_on},
         {"explain", &extra.explain, 0, 1, "Game", "Explain items and magic", "Below the lists, and on the Status page", off_on},

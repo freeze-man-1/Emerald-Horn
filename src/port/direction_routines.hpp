@@ -165,7 +165,8 @@ public:
     Scenery at(std::uint8_t x, std::uint8_t y) const override {
         Scenery s;
         if (y >= 30 && !(ram[modes] & 0x40)) { s.kind = Scenery::beyond_the_screen; return s; }
-        const int cell = (*m.bus.vdc.vram)[std::size_t(background_cell(ram, x, y))];
+        last_cell_ = background_cell(ram, x, y);
+        const int cell = (*m.bus.vdc.vram)[std::size_t(last_cell_)];
         const int number = ((cell & 0xFFF) - memory::word(ram, work(0x2054)) % 256 - (ram[work(0x2056)] << 8)) & 0xFFFF;
         if (number >= memory::word(ram, work(0x2057))) { s.kind = Scenery::window; return s; }
         const auto entry = stats(0xF400 + std::uint32_t(number) * 2); const auto shape = ram[entry + 1];
@@ -182,8 +183,9 @@ public:
         m.put(0x20F7, 0); m.video(0, 0); m.video_word(place);
         m.put(0x20F7, 2); m.video(0, 2);
     }
+    int next_read_address() const { return last_cell_ < 0 ? -1 : (last_cell_ + 1) & 0x7FFF; }
 private:
-    Machine& m; Ram ram;
+    Machine& m; Ram ram; mutable int last_cell_ = -1;
 };
 
 } // namespace stage_memory
@@ -1079,6 +1081,58 @@ inline bool look_behind_everybody(Machine m) {                   // after the ba
     return true;
 }
 
+// A masked figure's outline is the chain of cover pieces. The original's
+// 6b:606c/6097/6707 path does the same allocation in several small routines.
+inline bool figure_outline(Machine m) {
+    // The original starts with BBS0 $84: bit 0 means the current picture is busy.
+    if (m.get(0x2084) & 1) return false;
+    if (m.cpu.mpr[1] != 0xF8 || m.cpu.y >= most_figures) return false;
+    auto ram = game(m); Loaded stage(ram); auto& figure = stage.figures[m.cpu.y];
+    if (!(figure.flags & figure_flag::masked)) return false;            // the unmasked variant stays original for now
+    const auto parts = stage.book->cover_parts(m.cpu.a);
+    if (parts.empty()) return false;
+    for (const auto& part : parts) if (part.shape == 6) return false;   // lower-half pieces are a separate variant
+    const int x = m.get(0x205E) | m.get(0x205F) << 8, y = m.get(0x2060) | m.get(0x2061) << 8;
+    if (!stage.outline(figure, m.cpu.a, x, y) || (figure.first_piece & 0x80)) return false;
+    int last = figure.first_piece;
+    for (int guard = 0; guard < int(stage.pieces.size()); ++guard) {
+        const int next = stage.pieces[std::size_t(last)].next;
+        if (next == last_piece) break;
+        if (next >= stage.pieces.size()) return false;
+        last = next;
+    }
+    keep(m, stage); m.cpu.a = 4; m.cpu.x = std::uint8_t(last); m.cpu.y = 1; m.cpu.nz(m.cpu.a);
+    m.go_back(); m.spend(3000); return true;
+}
+
+// Compares each cover piece with the map and writes its 16-row mask to VRAM.
+// Picture::draw_mask performs the same 16 words followed by 48 zero words as
+// the original's 621b/6335/6369/64ac sequence.
+inline bool look_behind_one(Machine m) {
+    // The original starts with BBS0 $84 and leaves the call to the next frame if busy.
+    if (m.get(0x2084) & 1) return false;
+    if (m.cpu.mpr[1] != 0xF8 || m.cpu.y >= most_figures) return false;
+    auto ram = game(m); Loaded stage(ram); auto& figure = stage.figures[m.cpu.y];
+    if (!(figure.flags & figure_flag::masked)) return false;
+    const int original_y = m.cpu.y;
+    int last = m.cpu.x;
+    if (!(figure.first_piece & 0x80)) {
+        for (int at = figure.first_piece, guard = 0; guard < int(stage.pieces.size()); ++guard) {
+            if (at >= stage.pieces.size()) return false;
+            const auto& piece = stage.pieces[std::size_t(at)];
+            if (piece.shape == 6) return false;
+            last = at;
+            if (piece.next == last_piece) break;
+            at = piece.next;
+        }
+    }
+    if (stage.frozen) { m.go_back(); m.spend(6); return true; }
+    Picture picture(m); stage.look_behind(figure, picture); keep(m, stage);
+    if (const int address = picture.next_read_address(); address >= 0) { m.video(0, 1); m.video_word(address); m.video(0, 2); }
+    m.cpu.a = figure.covered & 0x80; m.cpu.x = std::uint8_t(last); m.cpu.y = std::uint8_t(original_y); m.cpu.nz(m.cpu.a);
+    m.go_back(); m.spend(3000); return true;
+}
+
 // --- a picture instead of the map, and back
 
 inline void hide_everybody(Loaded& stage, bool hide) {
@@ -1668,6 +1722,8 @@ inline constexpr LiveRoutine direction_live_table[] = {
     {"set up map again", 0x69, 0x6003, {0xD7,0x81,0x64,0x53,0xA9,0x00,0x8D,0x59}, directions::map_command<true>},
     {"list sprites",     0x68, 0x5C5A, {0xA2,0x20,0xBC,0x5D,0x2C,0xC0,0x20,0xB0}, directions::list_sprites},
     {"look behind",      0x6B, 0x602E, {0x8F,0x84,0x17,0xA2,0x20,0xBC,0x5D,0x2C}, directions::look_behind_everybody},
+    {"figure outline",   0x6B, 0x6097, {0x8F,0x84,0xFC,0x0A,0xAA,0xBD,0xFA,0x65}, directions::figure_outline},
+    {"look behind one",  0x6B, 0x61BF, {0x8F,0x84,0x58,0xB9,0xC1,0x2C,0x29,0x04}, directions::look_behind_one},
     {"clear stage",      0x68, 0x49B9, {0xA5,0x58,0x8D,0x07,0x4A,0xA5,0x57,0x8D}, directions::clear_stage},
     {"restore stage",    0x68, 0x4A39, {0x20,0x37,0x4D,0x20,0x57,0x48,0x2C,0x03}, directions::restore_stage},
     {"text begins",      0x68, 0x504D, {0x8C,0x81,0x2B,0x8D,0x57,0x2B,0xBA,0xA0}, directions::text_begins},

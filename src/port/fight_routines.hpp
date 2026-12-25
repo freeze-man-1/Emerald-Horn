@@ -384,6 +384,22 @@ inline bool effect_task(Machine& m, int address, int flies) {
     m.cpu.x = std::uint8_t(*task); m.go_back(); m.spend(400); return true;
 }
 inline bool in_fight(Machine& m) { return my_turn(m) && m.cpu.mpr[3] == 0x6F; }
+
+// The turn menu asks for the remaining AP through two tiny shared helpers.
+// Keep their exact 8-bit flags: the second helper is an LDA followed by CMP #$ff.
+inline bool points_left(Machine m) {
+    if (!in_fight(m)) return false;
+    m.result(game(m)[points]); m.go_back(); m.spend(16); return true;
+}
+inline bool points_left_if_known(Machine m) {
+    if (!in_fight(m)) return false;
+    const auto value = game(m)[points];
+    const auto difference = std::uint8_t(value - 0xFF);
+    m.cpu.a = value;
+    m.cpu.p = std::uint8_t((m.cpu.p & ~(pce::N | pce::Z | pce::C)) |
+        (difference & 0x80 ? pce::N : 0) | (difference == 0 ? pce::Z : 0) | (value == 0xFF ? pce::C : 0));
+    m.go_back(); m.spend(16); return true;
+}
 inline bool actor_glows(Machine m) { return in_fight(m) && effect_task(m, 0x7962, -1); }
 inline bool something_flies(Machine m) { return in_fight(m) && effect_task(m, 0x79C4, 1); }
 inline bool target_glows(Machine m) { return in_fight(m) && effect_task(m, 0x79C4, 0); }
@@ -614,6 +630,8 @@ inline constexpr LiveRoutine live_table[] = {
     {"target reacts",       0x6F, 0x7F62, {0xA4,0xAF,0xBE,0x4A,0xEB,0x8D,0x70,0x7F}, target_reacts},
     {"target trembles",     0x6F, 0x7C23, {0xA4,0xAF,0xBE,0x4A,0xEB,0xBC,0x8C,0x29}, target_trembles},
     {"number ready",        0x6F, 0x7E53, {0xAD,0xB8,0x35,0x8D,0xBA,0xED,0xAD,0xB9}, number_ready},
+    {"points left",         0x6F, 0x64BE, {0xAD,0xB1,0x35,0x80,0x07,0xAD,0xB1,0x35}, points_left},
+    {"points left if known",0x6F, 0x64C3, {0xAD,0xB1,0x35,0xC9,0xFF,0xF0,0x00,0x60}, points_left_if_known},
     {"player's turn",       0x6F, 0x6439, {0x9C,0xBB,0x35,0x20,0xC3,0x64,0xAD,0xB1}, player_turn},
     {"player moves",        0x6F, 0x6447, {0xAD,0x34,0x26,0x0D,0xBB,0x35,0x8D,0xBB}, player_moves},
     {"last step",           0x6F, 0x64AB, {0xA4,0xAE,0xBE,0x4A,0xEB,0xBD,0x52,0x27}, last_step},

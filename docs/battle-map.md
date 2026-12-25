@@ -4,7 +4,7 @@ Static read of the RAM snapshot in atk.trc plus execution traces atk/b1/b2. Addr
 
 Confidence: **T** = seen executing in a trace with registers matching the description. **R** = read from code, not (or not fully) exercised in a trace. **G** = guess.
 
-The traces hold one party member (Atrushan, slot 0) against two enemies (types $70, $71). So **no spell, item, status, level-up, victory or multi-member path was executed**; those are R at best.
+The original traces cover Atrushan (slot 0) against two enemies (types $70, $71). Build-22 outcome tests exercise a forced victory, defeat and escape, including the reward/level-up and recovery paths. A fresh current-build encounter now also covers the interactive battle item menu: cancel, an unusable healing item, and a successful Heal Potion use, with the successful item pass checked against the C++ rules. This is focused coverage, not broad proof of every item, target scan, status or multi-member branch.
 
 Conventions
 - Slot 0-4 = party, 5-12 = enemies. `$ae` = actor, `$af` = target. rnd(n) = 68:4a84 = floor(random byte * n / 256), so 0..n-1. rnd8 = 68:4a94 = 0..255.
@@ -30,9 +30,9 @@ Conventions
 | 6f:6130-6141 | battle_main_loop | pick_next_actor, run turn task, wait, repeat until $35b6 != 0 | | T |
 | 6f:63a5 | turn_start | Status upkeep, then dispatch: party 6f:64cb, enemy 6f:6694 | task from 6f:639c | T |
 | 6f:640b | turn_end | Ends the turn task. Unspent AP is lost (AP is reloaded at the next pick) | several | T |
-| 70:67d4 | check_battle_over | Run after each defeat. Leader = slot 0, or slot 1 if slot 0 is empty. Leader HP 0 -> $35b6 = 2 (loss). No enemy left that is present, not defeated and not type $7f -> $35b6 = 1 (win) | 6f:7dbd | T (called); outcomes R |
-| 6f:6146 | battle_exit | $35b6: 1 win -> 6f:61e1; 3 escaped -> restore stats; 2 loss -> 6b:79cf (reloads encoded party state) | main loop | R |
-| 6f:61e1 | victory | Adds gold and EXP, shows totals, restores stats, runs the level-up task | | R |
+| 70:67d4 | check_battle_over | Run after each defeat. Leader = slot 0, or slot 1 if slot 0 is empty. Leader HP 0 -> $35b6 = 2 (loss). No enemy left that is present, not defeated and not type $7f -> $35b6 = 1 (win) | 6f:7dbd | T; win/loss outcomes verified in build 22 |
+| 6f:6146 | battle_exit | $35b6: 1 win -> 6f:61e1; 3 escaped -> restore stats; 2 loss -> 6b:79cf (reloads encoded party state) | main loop | build-22 win/loss/escape verify |
+| 6f:61e1 | victory | Adds gold and EXP, shows totals, restores stats, runs the level-up task | | build-22 victory verify |
 | 70:69bb | post_battle_cleanup | Slots 0-4: statuses cleared; HP 0 becomes HP 1 | 6f:61a6 | R |
 
 ### AP and movement
@@ -61,6 +61,8 @@ Conventions
 | 6f:6a4e | menu_order | Swap marching order $3226; needs and costs 2 AP | R |
 | 6f:6b5b | menu_escape | AP = 0, then escape roll (section 3). If zero-page flag $86 bit 7 is set, a menu offers the outcome directly (1 win / 2 lose / 3 flee): looks like a leftover debug menu (G) | R |
 | 6f:6b55 | menu_pass | AP = 0 | R |
+
+The shared panel/menu cursor is already implemented in `src/port/menu_routines.hpp`: `6d:7662` (`cursor_appears`), `6d:767e` (`cursor`), with `6d:76bc` (`move_cursor`) in `src/port/save_routines.hpp`. A build-22 verify run from `preatk.pcec` exercised the battle UI for 40 turn passes: 63 cursor passes, 15,001 total rule steps, **0 rule mismatches, 0 unchecked passes, and 0 original-code recorder entries**. A separate fresh-current-build item-menu verify pass is documented below.
 
 ### AI
 | Address | Name | What it does | Conf |
@@ -168,6 +170,107 @@ Sealed (bit $10) blocks ids $02-$1e and $23 up (6f:6e3e-6e53); $1f-$22 still wor
 | 63 | Automatic revive, see 7cfa (not in this table) |
 
 57-5c use 6b:70b9-7122 and are undone by restore_stats.
+
+### Battle command and item selection (6f:6a03)
+
+The command menu is a separate original-code path from `BattleEngine::use_item`. It
+uses a computed jump table, then runs the chosen command's own selection and
+validation code. The dispatcher is not a safe single-hook replacement: it pops its
+JSR return address, patches the indirect jump at `$6a44/$6a45`, and uses `$2a24,x`
+for the menu answer. A negative answer waits for the menu-release bit and returns
+to the caller; zero means keep waiting.
+
+The item command (6f:6aa7) does the following:
+
+1. Saves the acting member in `$6b1e`, then sets `$ae = $80` while the item menu is
+   open. This is why the battle item pass parks `actor` at `$80`; `$6b1e` retains
+   the real user.
+2. Opens the member selector through the far call at 6f:6ab2. The selected
+   formation position is translated through `$3226` (the marching-order array),
+   and the resulting member slot is saved in `$6aa5`. A defeated holder is rejected.
+3. Opens that member's bag selector through the far call at 6f:6ae0. The selected
+   bag index is written directly into the immediate operand `$6afe`.
+4. Computes `holder * 8 + bag index`, reads the item id from `$ea05`, and searches
+   the six-byte records at 6f:6bd4. On a match, it copies the message id to `$35b3`
+   and the amount to `$35b8/$35b9`, then jumps through the record's handler pointer.
+   A missing record displays message `$5c`.
+5. The handlers choose their own targets: healing scans party members, the full
+   restore scans all living party members, the attack item scans enemies, and the
+   sleep item searches for a reachable adjacent enemy. There is no generic
+   recipient-selection screen in this command path.
+6. A handler returning carry set leaves the item in the bag and returns to the
+   item menu. Carry clear removes the selected item with 6e:6d28, restores `$ae`,
+   and returns either to the command menu or to the next battle pass.
+
+The table at 6f:6bd4 has 14 six-byte records: item id, message id, handler address,
+and 16-bit amount. Its handler addresses are:
+
+| Item(s) | Handler | Behaviour established from code |
+|---|---:|---|
+| 43, 44, 46, 4f | 71fe | Healing; searches party members and refuses use when nobody qualifies |
+| 47 | 7747 | 500-damage effect against visible enemies |
+| 4b | 756a | Clears the same status group as Liqueur |
+| 4e | 778e | Searches for an eligible adjacent enemy, then applies sleep |
+| 57 | 722b | Intelligence boost |
+| 58 | 7236 | Attack boost |
+| 59 | 7241 | Defense boost |
+| 5a | 724c | Max HP and HP boost |
+| 5b | 7257 | Agility boost |
+| 5c | 7262 | Action-point boost |
+| 64 | 726b | Restores the HP of all living party members |
+
+### Shared target-iteration helpers
+
+The item handlers rely on four callback-driven scans. `7edf` reads an inline
+callback address from the caller's JSR return site and patches the operand of the
+`JMP $0000` at 7ef8. The scan then calls that callback with each eligible slot in
+`Y`. This is executable self-modifying code, not a static function pointer table.
+
+| Address | Slots | Behaviour |
+|---|---|---|
+| 7e73 | 0-4 | Scan party slots; skip empty and defeated entries; stop when callback returns carry set |
+| 7e8f | 0-4 | Scan all eligible party slots; do not stop on callback carry |
+| 7ea8 | 5-12 | Scan enemy slots; skip empty and defeated entries; stop on callback carry |
+| 7ec5 | 5-12 | Scan all eligible enemy slots; do not stop on callback carry |
+
+`6f:6f45` is a party scan with a predicate that rejects status bits `$78`.
+`6f:6f57` chains three callback tests used by the healing-item path. The sleep
+item's `77d8` callback temporarily clears a member's current target, asks the
+pathfinder whether an eligible enemy can be reached, restores the old target, and
+rejects enemy types `$5a` and above. These helpers are shared by battle actions;
+they should not be replaced independently until the inline callback convention,
+carry behaviour, and all call-site state changes are modelled.
+
+The C++ `BattleEngine::use_item` models the effects, while the menu, bag-slot
+selection, target iteration and consumption sequence above still belongs to the
+original dispatcher. `tests/verify_engine.cpp` compares 15 item ids against the
+original item pass. For the sleep item the original stops at the first adjacent
+eligible enemy, even if that one can't be moved; a rewrite that went on to the next
+one was wrong and was taken back.
+A separate live interactive test now exercises the real menu
+and verifies one successful healing-item pass:
+
+- The test starts from a fresh encounter checkpoint made with the current
+  headless executable; older saved battle checkpoints were not reused because
+  their binary/module/source/media/profile identity differs.
+- Item `$43` (Heal Potion) was placed in Atrushan's first bag slot. With all party
+  members at full HP, selecting it displayed `No` and left it in the bag. This is
+  the original handler's no-eligible-target branch.
+- Pressing II to cancel the item list returned to the battle command menu and
+  left the potion in the bag.
+- For the successful path, Tamin was set to 10/40 HP. The item cursor initially
+  rested on an empty list row, so the test moved up to Heal Potion and confirmed.
+  The handler selected Tamin automatically, restored HP to 40/40, and consumed
+  the potion. No generic recipient-selection menu appeared.
+- Repeating the successful path in `--battle-rules verify` produced one live
+  turn/item pass and 887 total rule steps, **0 mismatches and 0 unchecked
+  passes**. The run logged one item-details call, eight item-removal routine
+  calls, one menu-cursor call, one window-close call, and zero original-code
+  recorder entries.
+
+This validates the tested Heal Potion success, no-target and cancel branches.
+It does not yet validate the other 13 table entries or every callback-driven
+party/enemy target scan.
 
 ### Status bits: `$e95c`
 | Bit | Meaning | Set at | Effect |
@@ -408,10 +511,29 @@ The C++ in `src/rules/` has been compared with the original turn by turn. Where 
 
 ## 18. What still runs as original code
 Build with the current sources and set `ED_STRICT=<file>`: every original instruction that runs is counted and written there (`src/port/original_code.hpp`).
-- Walking and talking: about 3,600 instructions per scene in 16 places, all but one in the drawing of figures into the background (6b:606c-64c5, 6707).
-- Menu 65 places, shop 66, fight 125 (banks 6f, 6a, 6d and 70).
-- Never counted again since: films (about 9,000 instructions, mostly the same code in 27 programs), start of a new game, mini games.
-- Finished connecting pieces: `src/port/connecting_routines.hpp`; its table is made by `tools/make_entries.py`, its calls are checked by `tools/check_calls.py`.
+
+Build 22 removes the background-figure code that dominated the walking and conversation traces from build 21:
+- `68:488b` is now a C++ dynamic bank-call wrapper. It was compared with the original 25 times.
+- `6b:6053` releases deferred mask chains through `Scene::forget_old_masks`; this exercises the `61ae` piece-chain cleanup and mask-sheet allocator release.
+- `6b:6097` builds a masked figure's cover-piece chain through `Scene::outline`; this also replaces the internal `606c` cleanup and `6707` page allocation path.
+- `6b:61bf` checks a masked figure against the map through `Scene::look_behind`; `Picture::draw_mask` replaces the `621b/6335/6369/64ac` VRAM-writing chain. The final VDC read address is restored as well.
+- Both figure entry points begin with `BBS0 $84`. The C++ routines now check the corresponding work-RAM byte at `F8:0084` and leave the original path in control when it is busy. The first randomized comparison exposed this missing guard (9 mismatches in 90 figure-outline comparisons); the guard removed all of them.
+- Differential matrix used four genuine 2 MiB snapshots exported from `gy1.pcec`, `graveyard.pcec`, `w090880.pcec` and `w098591.pcec`.
+- Figure outline: 2,000 trials across two seeds; 470 C++ executions compared, 1,530 calls deliberately left to original code, 0 mismatches. Inputs varied all 16 cover records, both populated figure indices, masked/unmasked flags, busy/free entry states and frozen-stage states.
+- Look behind one: 2,000 trials across two seeds; 441 C++ executions compared, 1,559 original fallbacks, 0 mismatches. The matrix explicitly injected 239 shape-6 pieces with the busy guard clear; these correctly declined to the original implementation. Masked/unmasked, busy/free and frozen-stage cases were also exercised.
+- Deferred mask cleanup: 2,000 trials across two seeds, 2,000 comparisons, 0 mismatches. The test moved 6,378 valid figure chains into the old-mask list; 1,020 active-cleanup cases and 980 busy/no-op cases were exercised.
+- Full scene and map pipeline: `look behind` 2,000 comparisons; `clear stage` 2,000; `restore stage` 1,998 (2 original fallbacks); `list sprites` 1,000; `draw everything` 1,000; `set up map` 998 (2 fallbacks); `set up map again` 998 (2 fallbacks). All reported 0 mismatches.
+- Supporting figure/tile routines: `sort figures` 1,000; `reserve tiles` 980 (20 fallbacks); `release tiles` 1,000; `add figure` 1,000; `remove figure` 986 (14 fallbacks). All reported 0 mismatches.
+- Comparisons cover persistent figure state, piece chains, deferred-mask lists, mask allocator state, working RAM, VRAM and CPU return state. Deliberate fallbacks are checked for no partial C++ mutation before the original routine takes over.
+- Fresh native Build-22 live runs: walking reached frame 131,805 (5,203,296 rule steps); conversation reached frame 135,645 (10,729,693 rule steps). Both recorded **zero original game instructions**, zero rule mismatches and zero unchecked rules. The System Card still runs, as expected.
+
+Other coverage still needs fresh traces: menu 65 places, shop 66, fight 125 (banks 6f, 6a, 6d and 70); films (about 9,000 instructions, mostly the same code in 27 programs), start of a new game and mini games have not been recounted for this build.
+- The connecting-call check on the handover's complete strict recordings reports 146 right, 2 known intentional differences and 0 unknown. The table remains in `src/port/connecting_routines.hpp`; `tools/make_entries.py` builds it and `tools/check_calls.py` checks it.
+- The `Game > Original code` setting is now connected: `Allow`, `Report` (default), and `Stop`. `Report` writes each newly found location to `data/original-code.txt` and shows it for three seconds. `Stop` pauses at the first original-code stretch and ends the run when the player dismisses the notice. In headless runs it ends with a diagnostic instead. `Allow` does not collect or report these locations unless `ED_STRICT` is explicitly set.
+- The battle turn menu's AP getters at `6f:64be` and `6f:64c3` are now C++ (`points_left`, `points_left_if_known`). The second preserves the original `CMP #$ff` N/Z/C flags. Live comparison: 5 and 161 calls respectively, zero left-to-original cases. This removes the shared `6f:64ca` RTS path as well.
+- A short `ED_SOAK=17` verify battle ran 31 turns with zero rule mismatches and zero unchecked passes. It exercised action ids `$12` (confuse), `$24` (lightning), `$28` (freeze) and `$29` (sleep). This is useful coverage, not proof of every spell, item or status path.
+- Forced outcome tests (`fightend.py verify`, seed 5) now cover all three exits. Victory returned to area `0d:1b03`, awarded 777 gold and 42 EXP to the first recipient, and ran the level-up path; defeat returned through the loss recovery path to `16:1b02`; escape restored the party and returned to `0d:1b03`. Each run reported 0 rule mismatches and 0 original game instructions. Each ended with 8 pending/uncompleted rule checks, so these are focused outcome checks rather than exhaustive proofs.
+- Runtime checks using the saved menu scene: `Allow` created no report; `Report` logged six locations and 30 instructions; `Stop` ended before the first original instruction at `6d:7662` could execute. The desktop pause overlay is implemented in the toolkit consumer patch but was not built or tested here because SDL3 is unavailable in this environment.
 
 ## 19. Shops, inns, storehouse (bank 6e)
 - The conversation is a script: buying, selling and storing are shared sub-scripts of an area ("new shop list"). Its commands: 6a-6c the list, 68 money, 5d and 6d who, 4e what to sell, 49 and 57 storehouse and bag, 58 and 4b equip after buying, 62 and 61 hide and show the map, 3f a night at the inn.

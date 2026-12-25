@@ -193,7 +193,22 @@ public:
         const auto start = cpu.ticks, frame = bus.vdc.video.sequence(); ours_before_ = false;
         for (int i = 0; i < 1000 || work_time_.waiting(cpu); ++i) {
             const auto pc = cpu.pc; const auto sp = cpu.sp; const auto ticks = cpu.ticks;
-            if (!one_piece(bus, cpu) && cpu.pc == pc && cpu.sp == sp && cpu.ticks == ticks) { original.step(bus, cpu, ours_before_); return false; }
+            if (!one_piece(bus, cpu) && cpu.pc == pc && cpu.sp == sp && cpu.ticks == ticks) {
+                const auto wish = static_cast<OriginalCode::Wish>(std::min(extra_.original_code, 2u));
+                original.step(bus, cpu, ours_before_, wish);
+                const auto fresh = original.news();
+                if (wish == OriginalCode::Wish::stop && original.take_entry()) {
+                    stopped_at_ = original.current();
+                    stop_requested_ = true;
+                }
+                if (wish == OriginalCode::Wish::tell && fresh) {
+                    const auto path = folder_.empty() ? std::filesystem::path("data/original-code.txt") : folder_ / "original-code.txt";
+                    std::error_code error; if (!path.parent_path().empty()) std::filesystem::create_directories(path.parent_path(), error);
+                    std::ofstream out(path, std::ios::app); if (out) out << OriginalCode::line(*fresh) << '\n';
+                    notice_ = OriginalCode::line(*fresh);
+                }
+                return false;
+            }
             ours_before_ = true; bus.begin_instruction(cpu); bus.service_interrupt(cpu);
             const bool time_for_host = cpu.ticks - start > 20000 || bus.vdc.video.sequence() != frame;
             if (time_for_host && !work_time_.waiting(cpu) && (cpu.pc == kernel::waiting || cpu.pc == kernel::film_waiting || cpu.ticks - start > 200000)) break;    // best while the game waits: there the original's next instruction is no loss
@@ -201,6 +216,9 @@ public:
         return true;
     }
     OriginalCode original;                                          // what C++ doesn't do
+    bool stop_requested() const { return stop_requested_; }
+    std::string take_original_code_notice() { return std::exchange(notice_, {}); }
+    const std::optional<OriginalCode::Stretch>& stopped_at() const { return stopped_at_; }
     // True if C++ has done something in the place of the original.
     bool one_piece(pce::Bus& bus, pce::Cpu& cpu) {
         if (mode == Mode::original) return false;
@@ -256,6 +274,7 @@ public:
         out << " total " << total << ", turns " << turns_.passes << " (" << turns_.mismatches << " differ, " << turns_.cues_played << " cues played), mismatches " << mismatches_ << ", unchecked " << pending_.size() + dropped_;
         if (std::getenv("ED_SOAK")) { out << "\nactions played:"; for (int i = 0; i < 256; ++i) if (turns_.actions_done[i]) out << ' ' << std::hex << i << 'x' << std::dec << turns_.actions_done[i]; }
         if (const char* file = std::getenv("ED_STRICT")) { out << "\n" << original.report(); original.save(file); }
+        else if (extra_.original_code != static_cast<unsigned>(OriginalCode::Wish::allow)) out << "\n" << original.report();
         out << live_check_.report();
         return out.str();
     }
@@ -399,6 +418,9 @@ private:
     }
 
     std::filesystem::path folder_;
+    bool stop_requested_ = false;
+    std::string notice_;
+    std::optional<OriginalCode::Stretch> stopped_at_;
     TurnPlayer turns_;
 
     static std::span<const std::uint8_t> view(const pce::Bus& bus) { return {bus.bytes->data(), bus.bytes->size()}; }

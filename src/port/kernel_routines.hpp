@@ -70,6 +70,16 @@ inline bool call_bank(Core& m, int bank) {
     return m.jump(target, 90);
 }
 template <int Bank> bool call_bank(Core& m) { return call_bank(m, Bank ? Bank : m.get(0x203F)); }
+// @68:488b dynamic bank call: the bank is in A and the target follows the JSR.
+inline bool call_bank_from_a(Core& m) {
+    const int bank = m.cpu.a, stack_index = std::uint8_t(m.cpu.sp - 3); // TSX after PHX, PHY, PHA
+    const int from = m.get(0x2106 + stack_index) | m.get(0x2107 + stack_index) << 8;
+    const int target = m.word(from + 2), depth = m.get(at::call_depth);
+    m.word(at::call_place, from); m.word(at::call_target, target);
+    m.put(at::call_depth, depth + 1); m.put(at::bank_stack + depth, m.cpu.mpr[3]);
+    m.cpu.mpr[3] = std::uint8_t(bank); m.cpu.a = m.pop(); m.cpu.p = m.pop(); // caller's saved A and P
+    m.come_back_to(0x48B9); return m.jump(target, 90);
+}
 inline bool back_from_bank(Core& m) {
     const int depth = m.get(at::call_depth) - 1;
     m.cpu.mpr[3] = m.get(at::bank_stack + depth); m.put(at::call_depth, depth); m.cpu.nz(m.cpu.a);
@@ -737,6 +747,7 @@ inline constexpr LiveRoutine live_table[] = {
     {"begin sprites", 0x68, 0x5C3C, {0x9C,0x16,0x22,0x64,0xF7,0x03,0x00,0xAD}, live<begin_sprites>},
     {"finish sprites", 0x68, 0x5C80, {0x78,0x20,0x7B,0x41,0xA9,0x13,0x85,0xF7}, live<finish_sprites>},
     {"call this bank", 0x68, 0x4851, {0x08,0x48,0xA5,0x3F,0x80,0x34,0x08,0x48}, live<call_bank<0>>},
+    {"dynamic bank call", 0x68, 0x488B, {0xDA,0x5A,0x48,0xBA,0xBD,0x06,0x21,0x85}, live<call_bank_from_a>},
     {"back from bank", 0x68, 0x48B9, {0x48,0xDA,0xA6,0x3C,0xCA,0xBD,0x29,0x2F}, live<back_from_bank>},
     {"call card", 0xF8, 0x3CFF, {0x27,0x20,0x48,0xDA,0x5A,0xBA,0xBD,0x04}, live<call_card<false>>},
     {"call card until done", 0xF8, 0x3CFB, {0xA7,0x20,0x80,0x02,0x27,0x20,0x48,0xDA}, live<call_card<true>>},

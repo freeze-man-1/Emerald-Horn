@@ -222,6 +222,8 @@ int main(int argc, char** argv) {
     bus.kind[0xF8] = pce::BankKind::ram; bus.kind[0xFF] = pce::BankKind::io; bus.vdc.enabled = bus.vdc.dma_enabled = bus.vce.enabled = true;
     bus.enable_adpcm();
     std::map<std::string, Tally> tally; long wrong = 0; std::map<std::uint32_t, long> surprises; std::map<std::string, long> stuck;
+    long figure_masked_trials=0, figure_unmasked_trials=0, figure_busy_trials=0, figure_shape6_trials=0, figure_frozen_trials=0;
+    long old_mask_active_trials=0, old_mask_busy_trials=0, old_mask_chains=0;
 
     // Runs the original from the present state until it is where the C++ ended.
     std::uint64_t clock = 0;                                      // the disc drive's never goes back
@@ -292,7 +294,16 @@ int main(int argc, char** argv) {
         if (name == "add figure") { s.a = std::uint8_t(t.one_in(2) ? 0x80 : 1 + t.below(0xF0)); }
         if (name == "remove figure") { s.a = std::uint8_t(t.below(32)); for (int k = 0; k < 40 && !w.w(0x2C7F + s.a); ++k) s.a = std::uint8_t(t.below(32)); if (t.one_in(20)) s.a = 0xFF; }
         if (name == "sort figures") { for (int f = w.w(0x2C7D), l = 0x80 + int(t.below(3)); f < 32; f = w.w(0x2C5D + f)) { if (t.one_in(3)) { w.w(0x2C7F + f) = std::uint8_t(l += int(t.below(3))); w.w(0x2D41 + f) = std::uint8_t(t.below(200)); w.w(0x2D61 + f) = 0; } else w.w(0x2C7F + f) = std::uint8_t(l); } }
-        if (name == "old masks") { int k = 0; for (int f = 0; f < 32 && k < 6; ++f) if (t.one_in(2) && w.w(0x2C7F + f) && !(w.e(0xE338 + f) & 0x80)) { w.e(0xE758 + k++) = w.e(0xE338 + f); w.e(0xE338 + f) = 0xFF; } }
+        if (name == "old masks") {
+            int k = 0;
+            for (int f = 0; f < 32 && k < 6; ++f) if (t.one_in(2) && w.w(0x2C7F + f) && !(w.e(0xE338 + f) & 0x80)) {
+                w.e(0xE758 + k++) = w.e(0xE338 + f); w.e(0xE338 + f) = 0xFF;
+            }
+            old_mask_chains += k;
+            const bool busy = t.one_in(2);
+            if (busy) ++old_mask_busy_trials; else ++old_mask_active_trials;
+            w.w(0x2084) = std::uint8_t((w.w(0x2084) & 0xFE) | busy);
+        }
         if (name == "end task") { s.x = std::uint8_t(t.people()); if (!w.w(0x266C + s.x)) continue; }
         if (name == "reserve tiles") { s.a = std::uint8_t(1 + t.below(t.one_in(3) ? 32 : 4)); w.w(0x2082) = std::uint8_t(2 * t.below(2)); }
         if (name == "release tiles") s.a = t.one_in(8) ? 0 : w.w(0x2DA1 + int(t.below(8)));
@@ -317,7 +328,8 @@ int main(int argc, char** argv) {
             "text begins", "text goes on", "text stops", "button awaited", "window drawn", "close window", "text gone", "sound", "menu answer", "script can stop", "speech goes on", "line said"}, later = {"run beside", "stop script", "say", "say and wait", "breathe", "close command", "close portrait", "music", "speak", "speech started"};
         if (const bool alone = scene.count(name); alone || later.count(name)) {
             w.w(0x2B55) = 0xED; w.w(0x3285) = std::uint8_t(t.one_in(3) ? 0 : t.below(40)); w.w(0x3286) = std::uint8_t(t.below(40)); w.w(0x2243) = std::uint8_t(t.g()); w.w(0x2634) = std::uint8_t(t.one_in(3) ? 1 + t.below(3) : 0); w.w(0x222D) = w.w(0x2634);
-            if (name != "restore stage") w.w(0x2084) &= 0xFE;
+            if (name != "restore stage" && name != "look behind") w.w(0x2084) &= 0xFE;
+            if (name == "look behind") w.w(0x2084) = std::uint8_t((w.w(0x2084) & 0xFE) | t.one_in(2));
             pce::Cpu s = start(r.bank, r.address); if (r.bank == 0x68) s.mpr[3] = 0x6E; const auto pages = [&] { std::vector<int> p; for (int i = 0; i < 96 && w.w(0x2DA1 + i); ++i) p.push_back(w.w(0x2DA1 + i)); return p; }();
             const auto at = [&](int number) { return directions::find_data(t.view(), number); }; const auto page = [&] { return pages[t.below(unsigned(pages.size()))]; };
             const int windows_open = int(t.below(4));
@@ -398,6 +410,23 @@ int main(int argc, char** argv) {
         auto s = start(r.bank, r.address); if (command) { pce::push(bus, s, 0x60); pce::push(bus, s, 0xC2); }
         if (name == "step" || name == "step one way") { s.a = std::uint8_t(t.below(8) | (t.one_in(2) ? 0x40 : 0)); pce::push(bus, s, 0x6E); pce::push(bus, s, 0xC7); }
         if (name == "leader walks") s.a = std::uint8_t(t.below(8));
+        // The figure routines take the figure index in Y and the cover number
+        // in A. Exercise all real cover records, not just figure 1 / cover 0,
+        // and vary the original BBS0 $84 busy guard on each trial.
+        if (name == "figure outline" || name == "look behind one") {
+            // The recovered graveyard scene has two complete figure chains
+            // (0 and 1); vary both without inventing an invalid index.
+            s.y = std::uint8_t(t.below(2));
+            const bool masked = t.one_in(2);
+            if (masked) { w.w(0x2CC1 + s.y) |= 0x04; ++figure_masked_trials; }
+            else { w.w(0x2CC1 + s.y) &= 0xFB; ++figure_unmasked_trials; }
+            bool shape6 = false;
+            if (name == "figure outline") s.a = std::uint8_t(t.below(16));
+            else if (masked && t.one_in(4)) { w.e(0xE518 + w.e(0xE338 + s.y)) = 6; ++figure_shape6_trials; shape6 = true; }
+            const bool busy = shape6 ? false : t.one_in(2); if (busy) ++figure_busy_trials;
+            w.w(0x2084) = std::uint8_t((w.w(0x2084) & 0xFE) | busy);
+            if (w.w(0x2081) & 0x40) ++figure_frozen_trials;
+        }
         const auto before = t.save(); auto c = s;
         const bool taken = r.run({bus, c}); clock = std::max(clock, c.ticks);
             if (!taken) {
@@ -413,6 +442,8 @@ int main(int argc, char** argv) {
     long all = 0; for (const auto& [name, k] : tally) { std::printf("%-16s %8ld compared, %7ld left to the original, %ld mismatches\n", name.c_str(), k.done, k.left, k.wrong); all += k.done; }
     for (const auto& [name, count] : stuck) std::printf("%s: %ld cases need a device\n", name.c_str(), count);
     int shown = 0; for (const auto& [at, count] : surprises) if (count > 1 && ++shown < 40) std::printf("  %02X:%04X (%ld)\n", at >> 13, at & 0x1FFF, count);
+    std::printf("figure matrix inputs: masked=%ld unmasked=%ld busy=%ld shape6=%ld frozen=%ld\n", figure_masked_trials, figure_unmasked_trials, figure_busy_trials, figure_shape6_trials, figure_frozen_trials);
+    std::printf("old-mask cleanup inputs: chains=%ld active=%ld busy=%ld\n", old_mask_chains, old_mask_active_trials, old_mask_busy_trials);
     std::printf("%ld comparisons, %ld mismatches\n", all, wrong);
     return wrong != 0;
 }
