@@ -18,7 +18,7 @@ inline bool call(Core& m, int from, int to, unsigned cycles = 12) { m.come_back_
 // The same for a routine in another bank and for the System Card: the address follows the call.
 // The same for a call in two bytes (BSR): it comes back one byte earlier.
 inline bool short_call(Core& m, int from, int to, int cycles = 8) { return call(m, from - 1, to, cycles); }
-inline bool far(Core& m, int from, int bank) { m.come_back_to(from + 3); return kernel::call_bank(m, bank); }
+inline bool other_bank(Core& m, int from, int bank) { m.come_back_to(from + 3); return kernel::call_bank(m, bank); }
 inline bool card(Core& m, int from) { m.come_back_to(from + 3); return kernel::call_card<false>(m); }
 inline bool rest(Core& m, int from) { return call(m, from, 0x54C4); }
 inline int now(Core& m) { return m.get(at::this_task); }
@@ -83,7 +83,7 @@ inline void place_for_speech(Core& m) { const bool beside_panels = m.get(0x2080)
 // @68:4930 window for speech
 inline bool speech_window(Core& m) {
     if (m.get(0x3121)) return m.done(15, m.get(0x3121));
-    place_for_speech(m); m.cpu.x = m.get(0x2FEF); m.spend(60); return far(m, 0x493A, 0x6D);
+    place_for_speech(m); m.cpu.x = m.get(0x2FEF); m.spend(60); return other_bank(m, 0x493A, 0x6D);
 }
 // @68:4940 window for speech, above or below
 inline bool speech_window_place(Core& m) { if (m.get(0x2064) >= 0x11) m.put(0x2078, 2); m.cpu.a = 2; m.spend(20); return call(m, 0x494A, 0x4985); }
@@ -93,7 +93,7 @@ inline bool speech_window_sound(Core& m) { m.cpu.a = 4; return m.jump(0x4ACD, 9)
 inline bool speech_window_below(Core& m) { if (m.get(0x3121)) return m.done(15, m.get(0x3121)); place_for_speech(m); return m.jump(0x4985, 60); }
 inline void keep_registers(Core& m) { m.push(m.cpu.a); m.push(m.cpu.x); m.push(m.cpu.y); }
 // @68:4978 open window
-inline bool open_window(Core& m) { keep_registers(m); m.spend(9); return far(m, 0x497B, 0x6C); }
+inline bool open_window(Core& m) { keep_registers(m); m.spend(9); return other_bank(m, 0x497B, 0x6C); }
 // @68:4981 window is there
 // @68:499e window is gone
 inline bool registers_back(Core& m) { m.cpu.y = m.pop(); m.cpu.x = m.pop(); m.result(m.pop()); return m.done(25); }
@@ -102,7 +102,7 @@ inline bool open_with_margin(Core& m) { return call(m, 0x4985, 0x4978); }
 // @68:4988 window's margin
 inline bool window_margin(Core& m) { m.put(0x311B, 2); m.put(0x2073, 2); return m.done(18, 2); }
 // @68:4990 close window
-inline bool close_window(Core& m) { keep_registers(m); if (!m.get(0x3121)) return registers_back(m); m.spend(15); return far(m, 0x4998, 0x6C); }
+inline bool close_window(Core& m) { keep_registers(m); if (!m.get(0x3121)) return registers_back(m); m.spend(15); return other_bank(m, 0x4998, 0x6C); }
 inline constexpr int keep_open = 0x49AD;                             // how many windows stay
 inline bool close_next(Core& m) { const int open = m.get(0x3121), stay = m.get(keep_open); if (open != stay) return call(m, 0x49A6, 0x4990, 20); m.flag(pce::C, true); m.flag(pce::Z, true); m.flag(pce::N, false); m.cpu.a = std::uint8_t(open); return m.done(18); }
 // @68:49a9 close next window
@@ -121,11 +121,11 @@ inline bool stage_is_there(Core& m) { return call(m, 0x4A51, 0x4A5E); }
 // @68:4a54 stage in the light
 inline bool stage_in_the_light(Core& m) { m.put(at::colours_waiting, 2); m.bits(at::video_control, 0xC0, true); return m.done(28, 2); }
 // @68:4a5e everything in its place
-inline bool everything_placed(Core& m) { return far(m, 0x4A5E, 0x69); }
+inline bool everything_placed(Core& m) { return other_bank(m, 0x4A5E, 0x69); }
 // @68:4a64 figures in their places
-inline bool figures_placed(Core& m) { return far(m, 0x4A64, 0x6B); }
+inline bool figures_placed(Core& m) { return other_bank(m, 0x4A64, 0x6B); }
 // @68:4a6a figures behind what is before them
-inline bool figures_masked(Core& m) { return far(m, 0x4A6A, 0x6B); }
+inline bool figures_masked(Core& m) { return other_bank(m, 0x4A6A, 0x6B); }
 // @68:4a70 figures to the screen
 inline bool figures_sent(Core& m) { return call(m, 0x4A70, 0x5C3C); }
 // @68:4a73 figures from the next picture on
@@ -134,15 +134,15 @@ inline bool figures_from_next_picture(Core& m) { return m.jump(0x4194, 4); }
 // ---------------------------------------------------------------- short ways to other banks
 
 // @68:4aaa draw the pointer
-inline bool draw_pointer(Core& m) { return far(m, 0x4AAA, 0x6D); }
+inline bool draw_pointer(Core& m) { return other_bank(m, 0x4AAA, 0x6D); }
 // @68:4abf figures' curtain
-inline bool curtain(Core& m) { return far(m, 0x4ABF, 0x6D); }
+inline bool curtain(Core& m) { return other_bank(m, 0x4ABF, 0x6D); }
 // @68:4ac6 figures' curtain opens
-inline bool curtain_opens(Core& m) { return far(m, 0x4AC6, 0x6D); }
+inline bool curtain_opens(Core& m) { return other_bank(m, 0x4AC6, 0x6D); }
 // @68:4acd play sound
-inline bool play_sound(Core& m) { return far(m, 0x4ACD, 0x6C); }
+inline bool play_sound(Core& m) { return other_bank(m, 0x4ACD, 0x6C); }
 // @68:4b0f from bank 69
-inline bool from_bank_69(Core& m) { return far(m, 0x4B0F, 0x69); }
+inline bool from_bank_69(Core& m) { return other_bank(m, 0x4B0F, 0x69); }
 // @68:4b6e answer
 inline bool answer(Core& m) { m.cpu.x = std::uint8_t(now(m)); m.cpu.y = m.get(at::task_partner + m.cpu.x); m.put(at::task_answer + m.cpu.y, m.cpu.a); return m.jump(0x4B56, 20); }
 // @68:4ba2 take figure away
@@ -204,17 +204,17 @@ inline bool where_and_whereto(Core& m) { m.cpu.x = std::uint8_t(now(m)); m.put(0
 // ---------------------------------------------------------------- messages: the sign for a button (68:50a3)
 
 // @68:50a3 button is awaited
-inline bool sign_wanted(Core& m) { return far(m, 0x50A3, 0x6D); }
+inline bool sign_wanted(Core& m) { return other_bank(m, 0x50A3, 0x6D); }
 // @68:50a9 sign's place
-inline bool sign_placed(Core& m) { return far(m, 0x50A9, 0x71); }
+inline bool sign_placed(Core& m) { return other_bank(m, 0x50A9, 0x71); }
 // @68:50af sign blinks
 inline bool sign_blinks(Core& m) { m.bits(0x2080, 0x40, true); m.put(0x2B5D, 0); m.spend(12); return rest(m, 0x50B4); }
 // @68:50d1 button came, sound
 inline bool button_sound(Core& m) { m.cpu.a = 5; return call(m, 0x50D3, 0x4ACD); }
 // @68:50d6 button came
-inline bool button_came(Core& m) { m.bits(0x2080, 0x40, false); m.spend(7); return far(m, 0x50D8, 0x71); }
+inline bool button_came(Core& m) { m.bits(0x2080, 0x40, false); m.spend(7); return other_bank(m, 0x50D8, 0x71); }
 // @68:50de sign goes
-inline bool sign_goes(Core& m) { return far(m, 0x50DE, 0x6D); }
+inline bool sign_goes(Core& m) { return other_bank(m, 0x50DE, 0x6D); }
 // @68:50e4 sign is gone
 inline bool sign_is_gone(Core& m) { return rest(m, 0x50E4); }
 // @68:50e7 message goes on
@@ -265,36 +265,36 @@ inline bool small_pictures_colours(Core& m) { if (m.get(at::video_control) & 0x4
 // @69:6692 leaving: the picture fades
 inline bool leaving(Core& m) { m.cpu.a = std::uint8_t(m.get(0x3252) * 2); return call(m, 0x6695, 0x685C); }
 // @69:6698 leaving: scripts for it
-inline bool leaving_scripts(Core& m) { m.cpu.a = 0x29; return far(m, 0x669A, 0x6E); }
+inline bool leaving_scripts(Core& m) { m.cpu.a = 0x29; return other_bank(m, 0x669A, 0x6E); }
 // @69:66a0 leaving: wait
 inline bool leaving_wait(Core& m) { return rest(m, 0x66A0); }
 // @69:66a8 leaving: the room's script
-inline bool leaving_room(Core& m) { m.cpu.a = 0x0E; m.cpu.x = 0x29; return far(m, 0x66AC, 0x6E); }
+inline bool leaving_room(Core& m) { m.cpu.a = 0x0E; m.cpu.x = 0x29; return other_bank(m, 0x66AC, 0x6E); }
 // @69:66c1 arriving: the area's own script
 inline bool area_script(Core& m) { return call(m, 0x66C1, 0x679A); }
 // @69:66c4 arriving: run the scripts
-inline bool area_scripts_run(Core& m) { return far(m, 0x66C4, 0x6E); }
+inline bool area_scripts_run(Core& m) { return other_bank(m, 0x66C4, 0x6E); }
 // @69:66ca arriving: the room is built
-inline bool room_built_by_scripts(Core& m) { m.cpu.a = 1; return far(m, 0x66CC, 0x6E); }
+inline bool room_built_by_scripts(Core& m) { m.cpu.a = 1; return other_bank(m, 0x66CC, 0x6E); }
 // @69:66d2 arriving: wait for the room
 inline bool wait_for_room(Core& m) { return rest(m, 0x66D2); }
 // @69:66df arriving: the room's scripts
-inline bool room_scripts(Core& m) { m.cpu.a = 0x0E; m.cpu.x = 0x28; return far(m, 0x66E3, 0x6E); }
+inline bool room_scripts(Core& m) { m.cpu.a = 0x0E; m.cpu.x = 0x28; return other_bank(m, 0x66E3, 0x6E); }
 // @69:66e9 arriving: run them
-inline bool room_scripts_run(Core& m) { return far(m, 0x66E9, 0x6E); }
+inline bool room_scripts_run(Core& m) { return other_bank(m, 0x66E9, 0x6E); }
 inline void arrival(Core& m) { m.cpu.x = m.get(0x263D); m.result(m.cpu.x ? 0x4B : m.get(0x263C)); }
 // @69:66ef arriving: the way in
-inline bool way_in(Core& m) { arrival(m); m.spend(25); return far(m, 0x66F2, 0x6E); }
+inline bool way_in(Core& m) { arrival(m); m.spend(25); return other_bank(m, 0x66F2, 0x6E); }
 // @69:67ab which way in
 inline bool which_way_in(Core& m) { arrival(m); return m.done(16); }
 // @69:66f8 arriving: wait for the party
 inline bool wait_for_party(Core& m) { return rest(m, 0x66F8); }
 // @69:6700 arrived: scripts for it
-inline bool arrived_scripts(Core& m) { m.cpu.a = 0x28; return far(m, 0x6702, 0x6E); }
+inline bool arrived_scripts(Core& m) { m.cpu.a = 0x28; return other_bank(m, 0x6702, 0x6E); }
 // @69:6708 arrived: wait
 inline bool arrived_wait(Core& m) { return rest(m, 0x6708); }
 // @69:670b arrived: everybody stands
-inline bool everybody_stands(Core& m) { return far(m, 0x670B, 0x69); }
+inline bool everybody_stands(Core& m) { return other_bank(m, 0x670B, 0x69); }
 // @69:6711 arrived: light
 inline bool arrived_light(Core& m) { m.bits(0x2082, 4, false); m.cpu.a = 5; m.flag(pce::C, false); return call(m, 0x6715, 0x685C, 20); }
 // @69:6857 stage comes to light
@@ -302,26 +302,26 @@ inline bool comes_to_light(Core& m) { m.cpu.a = std::uint8_t(m.cpu.a << 1 | 1); 
 // @69:685b stage goes dark
 inline bool goes_dark(Core& m) { m.cpu.a = std::uint8_t(m.cpu.a << 1); return m.jump(0x685C, 2); }
 // @69:671d arrived: last scripts
-inline bool last_scripts(Core& m) { m.cpu.a = 0x26; return far(m, 0x671F, 0x6E); }
+inline bool last_scripts(Core& m) { m.cpu.a = 0x26; return other_bank(m, 0x671F, 0x6E); }
 // @69:6725 arrived: wait for them
 inline bool wait_for_last(Core& m) { return rest(m, 0x6725); }
 // @69:6738 new area: sound off
-inline bool new_area_quiet(Core& m) { return far(m, 0x6738, 0x6C); }
+inline bool new_area_quiet(Core& m) { return other_bank(m, 0x6738, 0x6C); }
 inline bool stop_disc(Core& m) { if (m.get(0x3286) == m.get(0x3285)) m.put(0x3285, 0); m.put(0x3286, 0); m.cpu.a = 0x0C; m.spend(20); return card(m, 0x677D); }
 // @69:673e new area: disc fades
 inline bool new_area_disc(Core& m) { m.put(0x3285, 0); m.come_back_to(0x6743); return stop_disc(m); }
 // @69:676d disc fades out
 inline bool disc_fades(Core& m) { return stop_disc(m); }
 // @69:6743 new area: no program yet
-inline bool no_program_yet(Core& m) { return far(m, 0x6743, 0x69); }
+inline bool no_program_yet(Core& m) { return other_bank(m, 0x6743, 0x69); }
 // @69:6201 forget the area's program
 inline bool forget_program(Core& m) { m.put(0x6000, 0xFF); m.put(0x6001, 0xFF); return m.done(20, 0xFF); }
 // @69:6749 new area: read it
 inline bool read_new_area(Core& m) { m.cpu.a = m.get(0x2643); return call(m, 0x674C, 0x3B03); }
 // @69:674f new area: its sounds
-inline bool new_area_sounds(Core& m) { return far(m, 0x674F, 0x6C); }
+inline bool new_area_sounds(Core& m) { return other_bank(m, 0x674F, 0x6C); }
 // @69:6755 new area: its program
-inline bool new_area_program(Core& m) { return far(m, 0x6755, m.get(0x203F)); }
+inline bool new_area_program(Core& m) { return other_bank(m, 0x6755, m.get(0x203F)); }
 // @69:675b new area: its music
 inline bool new_area_music(Core& m) { return short_call(m, 0x675B, 0x6784); }
 // @69:675d new area: is button I held?
@@ -331,7 +331,7 @@ inline bool area_music(Core& m) { const int area = m.get(0x2643); m.cpu.a = std:
 // @69:6790 music of an area is loaded
 inline bool area_music_loaded(Core& m) { m.result(m.pop()); if (m.cpu.p & pce::C) return m.done(13); m.put(0x2642, m.cpu.a); return m.jump(0x676D, 20); }
 // @69:679a area's first script
-inline bool first_script(Core& m) { if (m.get(0x263B)) return m.done(16, m.get(0x263B)); m.cpu.a = 0x0F; m.cpu.x = m.get(0x263C); m.spend(16); return far(m, 0x67A4, 0x6E); }
+inline bool first_script(Core& m) { if (m.get(0x263B)) return m.done(16, m.get(0x263B)); m.cpu.a = 0x0F; m.cpu.x = m.get(0x263C); m.spend(16); return other_bank(m, 0x67A4, 0x6E); }
 // @69:6844 transition by a task
 inline bool transition_task(Core& m) { m.put(0x6851, m.cpu.a); return call(m, 0x6847, 0x4B16); }
 // @69:684d transition by a task, wait
@@ -417,7 +417,7 @@ inline bool music_fades(Core& m) { if (m.get(0x3285) & 0x80) { m.put(0x20F8, 0x0
 // @6c:662e forget a window's text
 inline bool forget_window_text(Core& m) { return call(m, 0x662E, 0x666A); }
 // @6c:7976 close window: its text
-inline bool closing_text(Core& m) { return far(m, 0x7976, 0x6C); }
+inline bool closing_text(Core& m) { return other_bank(m, 0x7976, 0x6C); }
 // @6c:797c close window: what was behind  ~1
 inline bool closing_background(Core& m) { if (m.get(0x797D)) return call(m, 0x7983, 0x4A64, 18); return call(m, 0x7980, 0x78E9, 14); }
 // @6c:7983 close window: figures
@@ -438,7 +438,7 @@ inline bool look_where_one_goes(Core& m) { look_ahead(m); return m.done(80); }
 // @6d:658a stand still
 inline bool stand_still(Core& m) { m.cpu.x = std::uint8_t(now(m)); show_pose(m, m.get(0x2A70 + m.cpu.x) & 0xFC); return m.done(60); }
 // @6d:6686 person is drawn
-inline bool person_drawn(Core& m) { m.cpu.y = m.pop(); m.spend(4); return far(m, 0x6687, 0x6B); }
+inline bool person_drawn(Core& m) { m.cpu.y = m.pop(); m.spend(4); return other_bank(m, 0x6687, 0x6B); }
 inline bool leader_waits(Core& m) { m.cpu.x = std::uint8_t(now(m)); m.put(0x28F4 + m.cpu.x, 0xFF); m.put(0x2940 + m.cpu.x, m.get(0x322E)); m.spend(30); return rest(m, 0x6835); }
 // @6d:6828 leader waits for a direction
 // @6d:68ea leader has touched something
@@ -456,10 +456,10 @@ inline bool leader_blocked(Core& m) {
     if (!(m.cpu.p & pce::C)) return m.jump(0x686F, 4);
     m.cpu.x = std::uint8_t(now(m)); look_ahead(m); m.spend(90);
     if (m.get(0x2FED) || (m.get(0x2081) & 1) || !(m.get(0x2086) & 2)) return leader_waits(m);
-    m.cpu.a = 0x27; return far(m, 0x68E4, 0x6E);
+    m.cpu.a = 0x27; return other_bank(m, 0x68E4, 0x6E);
 }
 // @6d:68e2 scripts for a wall
-inline bool wall_scripts(Core& m) { m.cpu.a = 0x27; return far(m, 0x68E4, 0x6E); }
+inline bool wall_scripts(Core& m) { m.cpu.a = 0x27; return other_bank(m, 0x68E4, 0x6E); }
 // @6d:6ec8 idle, next time
 inline bool idle_next_time(Core& m) { return m.jump(0x6DEA, 4); }
 
@@ -511,7 +511,7 @@ inline bool line_has_task(Core& m) { const int script = m.get(0x2097); m.put(at:
 // @6e:6587 line: window
 inline bool line_window(Core& m) { return call(m, 0x6587, 0x4930); }
 // @6e:658a line: unpack it
-inline bool line_unpacked(Core& m) { m.word(0x207E, 0x3123); m.put(0x20AB, m.get(0x327A)); m.cpu.a = m.get(0x6598); m.spend(28); return far(m, 0x6599, 0x6E); }
+inline bool line_unpacked(Core& m) { m.word(0x207E, 0x3123); m.put(0x20AB, m.get(0x327A)); m.cpu.a = m.get(0x6598); m.spend(28); return other_bank(m, 0x6599, 0x6E); }
 // @6e:659f line: tell it
 inline bool line_told(Core& m) { m.word(0x207C, 0x3123); m.cpu.a = (m.get(0x2081) & 0x80) && (m.get(0x2088) & 1) ? 0 : m.get(0x3279); return call(m, 0x65B1, 0x504D, 35); }
 // @6e:6697 task of a figure
@@ -521,14 +521,14 @@ inline bool task_of_figure(Core& m) {
     m.cpu.x = m.get(0xED54 + who); m.cpu.nz(m.cpu.x); return m.done(18);
 }
 // @6e:6981 command: bank 69
-inline bool command_69(Core& m) { return far(m, 0x6981, 0x69); }
+inline bool command_69(Core& m) { return other_bank(m, 0x6981, 0x69); }
 // @6e:6a5c command: borrow pictures
 inline bool borrow(Core& m) { m.cpu.a = std::uint8_t(operand(m, 1)); return call(m, 0x6A5E, 0x4BB0, 16); }
 // How somebody new stands there, until the script says otherwise.
 // @6e:6a61 command: borrowed pictures
 inline bool borrowed(Core& m) { for (const auto& [place, value] : {std::array{0x2FE7, 0x80}, std::array{0x3230, 0x21}, std::array{0x3237, 0x10}, std::array{0x3236, 0}, std::array{0x3235, 0x20}, std::array{0x3239, 4}, std::array{0x3240, 0x0C}}) m.put(place, value); m.spend(65); m.cpu.a = 0x0C; return next_command(m, 2); }
 // @6e:6b4c start music
-inline bool start_music(Core& m) { return far(m, 0x6B4C, 0x6C); }
+inline bool start_music(Core& m) { return other_bank(m, 0x6B4C, 0x6C); }
 // @6e:6b85 command: open window
 inline bool command_window(Core& m) { return call(m, 0x6B85, 0x4978); }
 // @6e:6f8f command: walk
@@ -558,17 +558,17 @@ inline bool breathing(Core& m) { m.cpu.a = std::uint8_t(operand(m, 1)); m.put(0x
 // @6e:70e6 breathed
 inline bool breathed(Core& m) { m.cpu.pc = 0x70E9; return call(m, 0x70E9, 0x670A, 17); }
 // @6e:7105 command: party stands there
-inline bool party_stands(Core& m) { m.cpu.a = m.get(0x209A); m.cpu.x = m.get(0x2099); return far(m, 0x7109, 0x69); }
+inline bool party_stands(Core& m) { m.cpu.a = m.get(0x209A); m.cpu.x = m.get(0x2099); return other_bank(m, 0x7109, 0x69); }
 // @6e:7112 command: sound
-inline bool command_sound(Core& m) { m.cpu.a = std::uint8_t(operand(m, 1)); return far(m, 0x7114, 0x6C); }
+inline bool command_sound(Core& m) { m.cpu.a = std::uint8_t(operand(m, 1)); return other_bank(m, 0x7114, 0x6C); }
 // @6e:711d command: colours of the stage
-inline bool stage_colours(Core& m) { if (operand(m, 1) != 0xF0) return false; m.cpu.y = 2; m.cpu.a = std::uint8_t(operand(m, 2)); m.spend(30); return far(m, 0x713C, 0x69); }
+inline bool stage_colours(Core& m) { if (operand(m, 1) != 0xF0) return false; m.cpu.y = 2; m.cpu.a = std::uint8_t(operand(m, 2)); m.spend(30); return other_bank(m, 0x713C, 0x69); }
 
 // Speech from the disc: where it is, how long, and a task that counts the frames.
 // @6e:71c4 command: speech
-inline bool speech(Core& m) { m.put(0x2642, 0); m.come_back_to(0x71C9); if (m.get(0x3285) & 0x80) { m.put(0x3286, 0); return m.done(30, m.get(0x3285)); } m.spend(25); return far(m, 0x7232, 0x6C); }
+inline bool speech(Core& m) { m.put(0x2642, 0); m.come_back_to(0x71C9); if (m.get(0x3285) & 0x80) { m.put(0x3286, 0); return m.done(30, m.get(0x3285)); } m.spend(25); return other_bank(m, 0x7232, 0x6C); }
 // @6e:722d disc for speech
-inline bool disc_for_speech(Core& m) { if (m.get(0x3285) & 0x80) { m.put(0x3286, 0); return m.done(18, m.get(0x3285)); } return far(m, 0x7232, 0x6C); }
+inline bool disc_for_speech(Core& m) { if (m.get(0x3285) & 0x80) { m.put(0x3286, 0); return m.done(18, m.get(0x3285)); } return other_bank(m, 0x7232, 0x6C); }
 // @6e:7238 disc is ours
 inline bool disc_is_ours(Core& m) { m.put(0x3286, 0); return m.done(12); }
 inline void speech_place(Core& m) { m.put(0x20FE, operand(m, 1)); m.put(0x20FD, operand(m, 2)); m.put(0x20FC, 0); m.cpu.y = 2; m.cpu.a = std::uint8_t(operand(m, 2)); }
@@ -602,11 +602,11 @@ inline bool voice(Core& m) { if (m.get(0x72DB)) return rest(m, 0x72D7); if (!m.g
 // @6e:72e7 voice is over
 inline bool voice_is_over(Core& m) { return next_command(m, 1); }
 // @6e:72ea command: music is loaded
-inline bool music_loaded(Core& m) { return far(m, 0x72EA, 0x69); }
+inline bool music_loaded(Core& m) { return other_bank(m, 0x72EA, 0x69); }
 // @6e:7359 command: fade
 inline bool fade(Core& m) { return call(m, 0x7359, 0x66DC); }
 // @6e:735c fade begins
-inline bool fade_begins(Core& m) { m.cpu.a = std::uint8_t(operand(m, 1)); return far(m, 0x735E, 0x69); }
+inline bool fade_begins(Core& m) { m.cpu.a = std::uint8_t(operand(m, 1)); return other_bank(m, 0x735E, 0x69); }
 // @6e:7364 fade goes on
 inline bool fade_waits(Core& m) { return rest(m, 0x7364); }
 // @6e:7432 command: stage anew
@@ -616,28 +616,28 @@ inline bool command_portrait(Core& m) { return call(m, 0x74AE, 0x7BBD); }
 // @6e:74b4 command: draw portrait
 inline bool command_draw_portrait(Core& m) { return call(m, 0x74B4, 0x7C21); }
 // @6e:7515 command: save
-inline bool command_save(Core& m) { return far(m, 0x7515, 0x6B); }
+inline bool command_save(Core& m) { return other_bank(m, 0x7515, 0x6B); }
 // @6b:729a save from a script
 inline bool save_from_script(Core& m) { m.cpu.a = 0xFE; m.cpu.x = 0; return m.jump(0x72A4, 8); }
 // @6e:79ab wanted scripts, next one  ~1
 inline bool next_wanted(Core& m) { if (m.get(0x79AC)) return m.done(13, m.get(0x79AC)); m.cpu.a = std::uint8_t(m.get(0x20A4) + 1); return m.jump(0x7973, 16); }
 // @6e:7bbd portrait
-inline bool portrait(Core& m) { m.cpu.a = m.get(0x20A4); return far(m, 0x7BBF, 0x69); }
+inline bool portrait(Core& m) { m.cpu.a = m.get(0x20A4); return other_bank(m, 0x7BBF, 0x69); }
 // @6e:7be6 portrait: what is behind it
-inline bool portrait_background(Core& m) { return far(m, 0x7BE6, 0x6C); }
+inline bool portrait_background(Core& m) { return other_bank(m, 0x7BE6, 0x6C); }
 // @6e:7bf4 portrait: frame
-inline bool portrait_frame(Core& m) { return far(m, 0x7BF4, 0x6C); }
+inline bool portrait_frame(Core& m) { return other_bank(m, 0x7BF4, 0x6C); }
 // @6e:7bfa portrait: figures
 inline bool portrait_figures(Core& m) { return call(m, 0x7BFA, 0x4A64); }
 // @6e:7bfd portrait: window as before
 inline bool portrait_window(Core& m) { return call(m, 0x7BFD, 0x7C66); }
 // A caption is told twice: the first time only to measure it.
 // @6e:7ea0 command: caption
-inline bool caption(Core& m) { m.word(0x207E, 0x3123); m.put(0x20AB, m.get(0x327A)); ++m.cpu.y; m.cpu.a = std::uint8_t(operand(m, m.cpu.y)); m.spend(30); return far(m, 0x7EB0, 0x6E); }
+inline bool caption(Core& m) { m.word(0x207E, 0x3123); m.put(0x20AB, m.get(0x327A)); ++m.cpu.y; m.cpu.a = std::uint8_t(operand(m, m.cpu.y)); m.spend(30); return other_bank(m, 0x7EB0, 0x6E); }
 // @6e:7eb6 caption is measured
 inline bool caption_measured(Core& m) { m.put(0x2073, 1); m.put(0x2074, 1); m.put(0x5EC8, 1); m.put(0x5EC6, 0); return call(m, 0x7EC2, 0x5044, 25); }
 // @6e:7ec5 caption's window
-inline bool caption_window(Core& m) { m.put(0x5EC8, 0); m.spend(5); return far(m, 0x7EC8, 0x69); }
+inline bool caption_window(Core& m) { m.put(0x5EC8, 0); m.spend(5); return other_bank(m, 0x7EC8, 0x69); }
 // @6e:7ece caption is shown
 inline bool caption_shown(Core& m) { return m.jump(0x6B85, 4); }
 
