@@ -24,6 +24,8 @@ CONTROLS
   Enter   Run             X  button II (menu, cancel)
   Shift   Select          Hold Z while walking to run
   Gamepads work too: A = I, B = II, Start = Run, Back = Select.
+  If the D-pad walks the wrong way: Controls page, Gamepad, Up, Right, Down
+  and Left; press the direction you want for each.
 
   F5 / F9  quick save / quick load     Tab  fast-forward (hold)
   Backspace  go back in time (hold)

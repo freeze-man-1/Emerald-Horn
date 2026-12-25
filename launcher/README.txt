@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, build 22: shows where the original code still runs)
+EMERALD DRAGON - PC PORT (static recompilation, build 23: items, story commands and the map in C++)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
@@ -9,7 +9,7 @@ SETUP (once)
 Windows may warn about an unknown app, because the program is not signed.
 Updating from an older build: copy your data folder and mods\menu-choices.txt over.
 
-ORIGINAL CODE (new in build 22)
+ORIGINAL CODE
   Most of the game is C++ now, but not all of it. F1 > Extras > Original code:
     Report  (as delivered) shows "Original code at ..." for three seconds now and
             then, and lists every place once in data\original-code.txt. The game
@@ -30,6 +30,8 @@ CONTROLS
   Enter   Run             X  button II (menu, cancel)
   Shift   Select          Hold Z while walking to run
   Gamepads work too: A = I, B = II, Start = Run, Back = Select.
+  If the D-pad walks the wrong way: Controls page, Gamepad, Up, Right, Down
+  and Left; press the direction you want for each.
 
   F5 / F9  quick save / quick load     Tab  fast-forward (hold)
   Backspace  go back in time (hold)

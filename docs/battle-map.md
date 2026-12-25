@@ -530,7 +530,9 @@ Build 22 removes the background-figure code that dominated the walking and conve
 Recounted at the end of build 22 (original instructions in one scene, before and after):
 - Walking, talking, menu, shop, inn, storehouse, armour shop, a fight and its three endings: 0. All of these ran 3,000 to 14,000 at the start of build 22.
 - 48 areas entered one after another: 0, but for one entrance that only the test tool uses.
-- Fights in which the menus are used at random: about 250 places, nearly all of them the use of items (`6f:6f57-7fff`, `6c:7ad2-7e28`, `6e:79b7-79ea`).
+- Build 23, after a player's list of 1,178 places from 55 minutes: items in fights and from the menu, naming in messages, escaping, being defeated, the menu on the map, the map screen (`6c:721c`) and most story commands of that list. Fights with random use of items: 0 to 6 instructions before the last fixes, 0 expected.
+- `connecting_story.hpp` and `connecting_map.hpp` hold them. One tile of the map screen has to take 57,000 cycles, or the map scrolls faster than in the original.
+- Of that player's list still original: about 240 stretches of the ordinary program (the start `68:4000-409a`, `6a:6000`, title `73:6015-67b3`, portraits `69:75c2-7719`, subtitles of speech `71:794f-7f41`, `69:7ad6`, `6b:7971-7eca`), and the films.
 - Not begun: the slot machine (about 2,200 instructions seen), the shooting gallery (1,300), the start of a new game, the films (9,000, mostly the same code in 27 programs).
 - `src/port/connecting_menus.hpp` holds the pieces for menus and fights, `shimmer` there the colours that change by themselves.
 - A mismatch "script command (F8:0093 is 67, C++ says 65)" in verify runs comes from the test tool: its waiting command `b2 00` is changed by the tool while the check is under way.

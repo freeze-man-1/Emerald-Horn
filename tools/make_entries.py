@@ -9,7 +9,7 @@ only used where that code is. "~1" behind a name: byte 1 of them changes while p
 import re
 import sys
 
-FILES = {'src/port/connecting_routines.hpp': 'live_table', 'src/port/connecting_menus.hpp': 'menu_live_table'}
+FILES = {'src/port/connecting_routines.hpp': 'live_table', 'src/port/connecting_menus.hpp': 'menu_live_table', 'src/port/connecting_story.hpp': 'story_live_table', 'src/port/connecting_map.hpp': 'map_live_table'}
 
 
 def main():

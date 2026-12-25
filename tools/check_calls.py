@@ -23,7 +23,7 @@ def byte(bank, a):
 
 
 bank, bad, good, unknown = None, 0, 0, 0
-for line in [l for f in ('connecting_routines', 'connecting_menus') for l in open(f'src/port/{f}.hpp')]:
+for line in [l for f in ('connecting_routines', 'connecting_menus', 'connecting_story', 'connecting_map') for l in open(f'src/port/{f}.hpp')]:
     note = re.match(r'// @(\w\w):', line)
     if note:
         bank = int(note[1], 16)

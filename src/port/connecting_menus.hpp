@@ -638,7 +638,7 @@ inline bool stands_still(Core& m) { const int way = m.get(0x2752 + m.cpu.x); if 
 inline bool same_picture(Core& m) { if (!(m.get(0x2810 + m.cpu.x) & 3)) return false; m.cpu.a = m.get(0x2810 + m.cpu.x); m.cpu.nz(m.cpu.a & 3); return m.done(18); }
 // @70:6e42 fighter's picture
 inline bool fighters_picture(Core& m) { if (!(m.cpu.p & pce::Z)) return m.done(11); const int count = m.get(0x2810 + m.cpu.x) + 1; if (!(count & 3)) return false; m.put(0x2810 + m.cpu.x, count); m.cpu.a = std::uint8_t(count); return m.done(26); }
-// @70:71ec fades away, wait
+// @70:71ec fades away, wait  ~1
 inline bool fades(Core& m) { m.cpu.a = 3; return call(m, 0x71EE, 0x54BF); }
 // @70:7285 order's pointer
 inline bool order_pointer(Core& m) { return call(m, 0x7285, 0x4B16); }
@@ -937,7 +937,7 @@ inline constexpr LiveRoutine menu_live_table[] = {
     {"fighter stands still", 0x70, 0x6D1F, {0xBD,0x52,0x27,0x10,0x01,0x60,0xC9,0x08}, kernel::live<stands_still>},
     {"fighter's next picture", 0x70, 0x6E47, {0xBD,0x10,0x28,0x89,0x03,0xD0,0x15,0x29}, kernel::live<same_picture>},
     {"fighter's picture", 0x70, 0x6E42, {0xD0,0x1F,0xFE,0x10,0x28,0xBD,0x10,0x28}, kernel::live<fighters_picture>},
-    {"fades away, wait", 0x70, 0x71EC, {0xA9,0x03,0x20,0xBF,0x54,0x20,0xC0,0x70}, kernel::live<fades>},
+    {"fades away, wait", 0x70, 0x71EC, {0xA9,0x03,0x20,0xBF,0x54,0x20,0xC0,0x70}, kernel::live<fades>, false, 1},
     {"order's pointer", 0x70, 0x7285, {0x20,0x16,0x4B,0x2C,0xA1,0x72,0xAD,0x25}, kernel::live<order_pointer>},
     {"order's pointer, for whom", 0x70, 0x728B, {0xAD,0x25,0x32,0x9D,0x2C,0x27,0xA8,0xB9}, kernel::live<order_pointer_whom>},
     {"pointer appears", 0x70, 0x72A1, {0x20,0x3D,0x73,0x20,0x88,0x73,0x20,0xC4}, kernel::live<pointer_appears>},

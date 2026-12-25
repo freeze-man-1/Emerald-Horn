@@ -564,13 +564,13 @@
  "next": [
   [
    "Needs you",
-   "Play build 22 on Windows",
+   "Play build 23",
    "A few hours of normal play would show whether the story works in order. Only separate scenes were tested here."
   ],
   [
    "Rewrite next",
-   "Items, mini games, films",
-   "Items used in fights, the two mini games, the start of a new game and the films still run original code. The films are the largest part."
+   "Mini games, portraits, films",
+   "The two mini games, loading portraits, subtitles of speech, the start of a new game and the films still run original code. The films are the largest part."
   ],
   [
    "Being made",
@@ -590,7 +590,7 @@
   ],
   [
    "0",
-   "original instructions left in walking, talking, menus, shops, inns and ordinary fights. Items in fights, mini games, films and the start of a new game still have some"
+   "original instructions left in walking, talking, menus, shops, inns, fights and on the map screen, in the scenes tested. Mini games, films, portraits and the start of a new game still have some"
   ],
   [
    "150,000",
