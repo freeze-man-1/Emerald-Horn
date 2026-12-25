@@ -286,6 +286,11 @@ inline bool of_bag(Screen& s, int at_place, int top_line, int kinds) {
     const int slot = slot_at(s, at_place); s.set(top, top_line); s.set(0x6AAC, 0); s.set(worn, 0); s.set(owner, slot); add_bag(s, slot, 0, 0);
     return start(s, kinds);
 }
+// In a fight: only things that help there. The window stands where the last one stood.
+inline bool bag_in_fight(Screen& s) {
+    const int slot = slot_at(s, s.called.y); s.set(0x6AAC, 0x40); s.set(worn, 0); s.set(owner, slot | 0x40); add_bag(s, slot, 0, 0);
+    return start(s, s.called.a);
+}
 // Everything of these kinds that anybody has or wears, each sort once.
 inline bool of_kinds(Screen& s, int kinds) {
     s.set(0x6A67, kinds); s.set(0x6F16, kinds); int length = 0;
@@ -600,6 +605,9 @@ inline void make_lit_colours(Screen& s) {                            // like the
     s.set16(at + 2, 7); s.set(0x221F, 2);
 }
 
+template <bool On> bool panel_light(Screen& s) { if (s.called.y >= party_slots) return s.give_up(); light_panel(s, s.called.y, On ? lit(s) : 0); return s.fine(); }
+inline bool panels_as_choices(Screen& s) { make_lit_colours(s); return s.fine(); }
+
 // The panels as the choices of a menu, instead of places in a window.
 inline void choose_among_panels(Screen& s) {
     make_lit_colours(s); s.new_choices();
@@ -825,6 +833,9 @@ inline constexpr LiveRoutine live_table[] = {
     {"numbers: next level",       0x6A, 0x6739, {0x44,0x53,0xF0,0x03,0x4C,0xA4,0x66,0x20}, on_screen<status::unless_changed<status::next_level>>},
     {"numbers: money",            0x6A, 0x674D, {0xAD,0xAE,0xE7,0x8D,0xBA,0xED,0xAD,0xAF}, on_screen<status::money>},
     {"numbers: done",             0x6A, 0x6769, {0x20,0x8E,0x67,0xF0,0x03,0x4C,0xA4,0x66}, on_screen<status::unless_changed<status::rest>>},
+    {"key items",                 0x6A, 0x6ADC, {0xA9,0x80,0x8D,0x2B,0x6A,0x20,0x97,0x6F}, on_screen<item_list::of_key_items>},
+    {"bag in a fight",            0x6A, 0x6A7A, {0xA2,0x40,0x8E,0xAC,0x6A,0xA2,0x02,0x80}, on_screen<item_list::bag_in_fight>},
+    {"colours of a lit panel",    0x6D, 0x7816, {0xA9,0x07,0xA2,0x00,0x4C,0x7A,0x78,0x20}, on_screen<panels_as_choices>},
     {"item list",                 0x6A, 0x6B71, {0xAD,0x50,0x32,0xD0,0x05,0xA9,0x80,0x4C}, on_screen<item_list::begin>},
     {"item list: cursor",         0x6A, 0x6BE0, {0xA6,0x2C,0xBD,0x24,0x2A,0xF0,0xD6,0x92}, on_screen<item_list::step>},
     {"whose",                     0x6A, 0x7D08, {0xA9,0x01,0x20,0xAA,0x4A,0xA9,0x03,0x9D}, on_screen<which_member>},
