@@ -739,6 +739,22 @@ inline bool cursor_appears(Screen& s) {
     if (const int at = 0x2752 + s.me(); s.look(at) >= s.choices()) s.set(at, 0);
     return s.wait(0x767E);
 }
+// The way the original looks for the next choice, dot by dot, which also "finds"
+// something in a list without choices: whatever an older list has left there.
+inline bool cursor_in_odd_list(Screen& s, int way) {
+    const int me = s.me(), kind = s.look(0x27C4 + me), edge = s.look(0x7734 + kind), start = s.look(Screen::menu_start), count = s.look(0xEC54 + start);
+    if (kind > 1) return s.give_up();
+    const auto from = s.choice(s.look(0x2752 + me)); int x = from.x, y = from.y;
+    for (int step = 0; step < 63; ++step) {
+        x = (x + s.look(0x41C7 + way)) & edge; y = (y + s.look(0x41D7 + way)) & edge;
+        for (int i = 0; i < (count ? count : 256); ++i) {
+            const int at = (start + 2 * i) & 0xFF; if (s.look(0xEC55 + at) != x || s.look(0xEC56 + at) != y) continue;
+            s.pen(x, y); s.set(0x2752 + me, i); s.sound(5); return s.wait();
+        }
+    }
+    s.pen(x, y); if (kind) s.set(0x2A24 + s.look(0x29FE + me), way | 0x40);
+    return s.wait();
+}
 inline bool cursor(Screen& s) {
     const int me = s.me(), blinking = 0x2778 + me, chosen = 0x2752 + me, drawn = 0x272C + me;
     s.set(blinking, s.look(blinking) + 1);
@@ -754,7 +770,7 @@ inline bool cursor(Screen& s) {
     }
     const int way = s.look(0x420B + (pressed >> 4)); if (way & 0x80) return s.wait();
     const bool wraps = !s.look(0x27C4 + me); const int count = s.choices();
-    if (s.look(0x27C4 + me) > 1 || !count || count > 60 || s.look(chosen) >= count) return s.give_up();
+    if (s.look(0x27C4 + me) > 1 || !count || count > 60 || s.look(chosen) >= count) return cursor_in_odd_list(s, way);
     std::array<MenuPlace, 60> places; for (int i = 0; i < count; ++i) places[std::size_t(i)] = {s.choice(i).x, s.choice(i).y};
     const MenuPlace by{std::int8_t(s.look(0x41C7 + way)), std::int8_t(s.look(0x41D7 + way))}, from = places[std::size_t(s.look(chosen))];
     if (const auto to = next_option(std::span(places).first(std::size_t(count)), s.look(chosen), by, wraps)) { s.pen(places[*to].x, places[*to].y); s.set(chosen, *to); s.sound(5); return s.wait(); }

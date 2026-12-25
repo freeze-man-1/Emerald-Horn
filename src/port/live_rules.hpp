@@ -344,7 +344,9 @@ private:
             std::array<std::uint8_t, 8> map{}; for (int i = 0; i < 8; ++i) map[i] = cpu.mpr[i];
             MappedMemory memory(game, map, check);
             if (check) {
+                const int place = game[memory::work(0x2093)] | game[memory::work(0x2094)] << 8; const auto at = std::uint32_t(cpu.mpr[place >> 13]) << 13 | std::uint32_t(place & 0x1FFF);
                 if (!story::step(memory)) return false;
+                std::snprintf(last_command_, sizeof last_command_, "command %02x %02x %02x %02x %02x at %02x:%04x", game[at], game[at + 1], game[at + 2], game[at + 3], game[at + 4], cpu.mpr[place >> 13], place);
                 ++calls_[script_index];
                 // The console stirs the random numbers at any moment, so they can't be compared.
                 Effects effects; for (const auto& [at, value] : memory.kept) if (at < memory::work(0x2249) || at > memory::work(0x224B)) effects.writes.push_back({at, value});
@@ -419,6 +421,7 @@ private:
     }
 
     std::filesystem::path folder_;
+    char last_command_[80] = "";
     bool stop_requested_ = false;
     std::string notice_;
     std::optional<OriginalCode::Stretch> stopped_at_;
@@ -465,7 +468,7 @@ private:
         if (same) return;
         ++mismatches_;
         if (wrong == e.writes.end()) std::fprintf(stderr, "rules differ: %s (result)\n", name_of(want.routine));
-        else std::fprintf(stderr, "rules differ: %s (%02X:%04X is %02X, C++ says %02X)\n", name_of(want.routine), unsigned(wrong->address >> 13), unsigned(wrong->address & 0x1FFF), game[wrong->address], wrong->value);
+        else std::fprintf(stderr, "rules differ: %s (%02X:%04X is %02X, C++ says %02X)%s\n", name_of(want.routine), unsigned(wrong->address >> 13), unsigned(wrong->address & 0x1FFF), game[wrong->address], wrong->value, want.routine == script_index ? last_command_ : "");
     }
 };
 
