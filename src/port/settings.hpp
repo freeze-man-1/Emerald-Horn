@@ -27,6 +27,7 @@ struct ExtraSettings { unsigned sort_bags = 0, debug_menu = 0, disc_speed = 1, m
     less_flashing = 0, colour_filter = 0, colours = 0, play_timer = 0, guide_map = 0, explain = 0, sharp_letters = 0,
     smooth_motion = 0, filter_strength = 100,
     mouse = 1,
+    live_map = 2, map_look = 0, map_chests = 1, map_corner = 0, map_size = 1,
     original_code = 1, language = 0; };
 
 // For the parts of the port that have no way to LiveRules, which sets it.
@@ -68,7 +69,12 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
         {"sort_bags", &extra.sort_bags, 0, 1, "Game", "Keep bags sorted", "Sorted whenever the main menu opens", off_on},
         {"resume", &extra.resume, 0, 1, "Game", "Resume where you quit", "Skips the title. Separate from saving", off_on},
         {"rewind", &extra.rewind, 0, 1, "Game", "Rewind", "Hold Backspace, or Back + left trigger", off_on},
-        {"guide_map", &extra.guide_map, 0, 1, "Game", "Field guide shows", "On its map, and what is in the chests", {{"What you saw", 0}, {"Everything", 1}}},
+        {"live_map", &extra.live_map, 0, 3, "Game", "Map while walking", "The map button: M, or press the left stick", {{"Off", 0}, {"In the corner", 1}, {"See-through, hold", 2}, {"Both", 3}}},
+        {"map_look", &extra.map_look, 0, 1, "Game", "Corner map drawn as", "Lines, or the place itself made small", {{"Lines", 0}, {"The place itself", 1}}},
+        {"map_chests", &extra.map_chests, 0, 2, "Game", "Chests on the map", "Golden: closed. Grey with an open lid: opened", {{"Off", 0}, {"The ones you saw", 1}, {"All", 2}}},
+        {"map_corner", &extra.map_corner, 0, 3, "Game", "Corner", "Where the small map stands", {{"Upper right", 0}, {"Upper left", 1}, {"Lower right", 2}, {"Lower left", 3}}},
+        {"map_size", &extra.map_size, 0, 2, "Game", "Size of the small map", "", {{"Small", 0}, {"Medium", 1}, {"Large", 2}}},
+        {"guide_map", &extra.guide_map, 0, 1, "Game", "Maps show", "The field guide, too, and what is in the chests", {{"What you saw", 0}, {"Everything", 1}}},
         {"debug_menu", &extra.debug_menu, 0, 1, "Game", "Developers' menu", "Hold Run, press Select while walking", off_on},
         {"battle_speed", &extra.battle_speed, 1, 4, "Battle", "Battle speed", "The music and your own decisions keep their pace", {{"Original", 1}, {"2x", 2}, {"3x", 3}, {"4x", 4}}},
         {"control_allies", &tuning.turns.control_allies, 0, 1, "Battle", "Move your allies yourself", "Select: this one decides alone, magic too", off_on},

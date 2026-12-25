@@ -124,6 +124,7 @@ public:
         return found;
     }
     // Languages that somebody has added lie next to the mods. Any of them can be chosen while the game runs; only Japanese is another disc.
+    const std::filesystem::path& folder() const { return folder_; }
     std::filesystem::path languages() const { return folder_.parent_path() / "languages"; }
     void speak() { language::use(languages(), extra_.language); window::in_other_words = &language::say;
         // For translators and for testing: a list of what was told in English.

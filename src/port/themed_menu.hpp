@@ -2,6 +2,7 @@
 // are the host's; here they are sorted into pages and drawn.
 #pragma once
 #include "../window/pages.hpp"
+#include "live_map.hpp"
 #include "pce/desktop_menu.hpp"
 #include "pce/video.hpp"
 #include <algorithm>
@@ -56,6 +57,48 @@ public:
         page.scene = scene.rgb.data(); page.scene_width = int(scene.width); page.scene_height = int(scene.height); if (scene.rgb.empty()) { page.scene = nullptr; page.pattern = &window_.art.marble; }
         window::Canvas canvas(width, height); window_.draw(canvas, page);
         picture_.width = unsigned(width); picture_.height = unsigned(height); picture_.rgb = std::move(canvas.rgb); return &picture_;
+    }
+    // ---- the atlas: the parts of a place at the left, the map, and what is on it at the right
+    struct AtlasRoom { window::Area title, parts, map, list, keys, thumb; int dot = 1, step = 1; float unit = 1; int most = 1; };
+    static AtlasRoom atlas_room(int width, int height) {
+        AtlasRoom r; const float u = r.unit = std::max(1.0f, std::min(float(height) / 240, float(width) / 300)); r.dot = std::max(1, int(u)); const auto px = [&](float n) { return int(n * u); };
+        const int wide = std::min(width - px(12), px(440)), left = (width - wide) / 2, top = px(6), gap = px(4), bottom = height - px(6), side = px(66), list = px(76);
+        r.title = {left, top, wide, px(20)}; r.keys = {left, bottom - px(18), wide, px(18)}; const int y = top + px(20) + gap, h = r.keys.y - gap - y;
+        r.parts = {left, y, side, h}; r.list = {left + wide - list, y, list, h}; r.map = {left + side + gap, y, wide - side - list - 2 * gap, h};
+        r.thumb = {0, 0, side - px(14), px(26)}; r.step = px(43); r.most = std::max(1, (h - px(14)) / r.step); return r;
+    }
+    const pce::VideoFrame* draw_atlas(int width, int height, const LiveMap::Page& page, const std::string& keys) {
+        using window::Area; using window::Colour; constexpr Colour navy{0, 0, 45}, deep{0, 0, 24}, blue{0, 0, 109}, white{255, 255, 255}, gold{255, 218, 0}, pale{182, 190, 226};
+        const auto r = atlas_room(width, height); const float u = r.unit, size = 9.6f * u, small = 8.2f * u; const auto px = [&](float n) { return int(n * u); }; window::Canvas c(width, height);
+        if (!window_.art.marble.empty()) { const auto& m = window_.art.marble; const int w = m.width * r.dot, h = m.height * r.dot; for (int y = height - h, down = 0; y > -h; y -= h, ++down) for (int x = 0, across = 0; x < width; x += w, ++across) c.picture(m, {x, y, w, h}, across & 1, down & 1); }
+        else c.fade({0, 0, width, height}, {0, 36, 146}, {0, 0, 36});
+        const auto box = [&](Area a, Colour inside) { c.fill({a.x + 2 * r.dot, a.y + 2 * r.dot, a.w, a.h}, {0, 0, 0}, 110); window_.frame(c, a, r.dot, inside); };
+        const auto lay = [&](const atlas::Layer& l, int x0, int y0) {
+            for (int y = 0; y < l.height; ++y) for (int x = 0; x < l.width; ++x) { const auto* p = &l.rgba[std::size_t((y * l.width + x) * 4)]; if (p[3] && x0 + x < width && y0 + y < height) c.fill({x0 + x, y0 + y, 1, 1}, {p[0], p[1], p[2]}, p[3]); }
+        };
+        const auto cut = [&](std::string t, float s, float room) { while (!t.empty() && letters_.width(t, s) > room) { do t.pop_back(); while (!t.empty() && (static_cast<unsigned char>(t.back()) & 0xC0) == 0x80); } return t; };
+        const auto middle = [&](Area a, float s) { return float(a.y) + (float(a.h) - s) / 2; };
+        box(r.title, navy); c.text(letters_, float(r.title.x) + 8 * u, middle(r.title, 12 * u), 12 * u, white, window::say(page.title));
+        const std::string count = window::say(page.chests ? "Chests opened: " + std::to_string(page.opened) + " of " + std::to_string(page.chests) : "No chests seen"); c.text(letters_, float(r.title.x + r.title.w) - 8 * u - letters_.width(count, size), middle(r.title, size), size, gold, count);
+        box(r.parts, navy); int y = r.parts.y + px(6);
+        for (const auto& part : page.parts) {
+            const Area a{r.parts.x + px(4), y, r.parts.w - px(8), r.step - px(3)}; c.fill(a, part.chosen ? blue : deep); if (part.chosen) for (const Area& e : {Area{a.x, a.y, a.w, r.dot}, Area{a.x, a.y + a.h - r.dot, a.w, r.dot}, Area{a.x, a.y, r.dot, a.h}, Area{a.x + a.w - r.dot, a.y, r.dot, a.h}}) c.fill(e, gold);
+            lay(part.picture, a.x + px(3), a.y + px(2)); const float room = float(a.w) - 6 * u - letters_.width(part.note, small); c.text(letters_, float(a.x) + 3 * u, float(a.y + a.h) - small - 1.5f * u, small, white, cut(window::say(part.name), small, room - 2 * u));
+            c.text(letters_, float(a.x + a.w) - 3 * u - letters_.width(part.note, small), float(a.y + a.h) - small - 1.5f * u, small, gold, part.note); y += r.step;
+        }
+        const auto arrow = [&](int at, bool up) { for (int i = 0; i < px(4); ++i) { const int w = up ? i : px(4) - i; c.fill({r.parts.x + r.parts.w / 2 - w, at + i, 2 * w + 1, 1}, gold); } };
+        if (page.more_above) arrow(r.parts.y + px(2) + r.dot, true);
+        if (page.more_below) arrow(r.parts.y + r.parts.h - px(7), false);
+        box(r.map, deep); lay(page.map, r.map.x + px(5), r.map.y + px(5));
+        box(r.list, navy); float at = float(r.list.y) + 7 * u; const float x = float(r.list.x) + 7 * u, wide = float(r.list.w) - 13 * u;
+        const auto line = [&](void (*sign)(atlas::Layer&, double, double, double), const std::string& t) { atlas::Layer l(px(12), px(12)); sign(l, l.width / 2.0, l.height / 2.0, u); lay(l, int(x), int(at) - px(1)); c.text(letters_, x + 15 * u, at, size, white, cut(window::say(t), size, wide - 15 * u)); at += 14 * u; };
+        if (page.here) line([](atlas::Layer& l, double a, double b, double n) { atlas::draw_you(l, a, b, n); }, "You");
+        line([](atlas::Layer& l, double a, double b, double n) { atlas::draw_chest(l, a, b, n, false); }, "Closed: " + std::to_string(page.chests - page.opened));
+        line([](atlas::Layer& l, double a, double b, double n) { atlas::draw_chest(l, a, b - n, n, true); }, "Opened: " + std::to_string(page.opened));
+        line([](atlas::Layer& l, double a, double b, double n) { atlas::draw_way(l, a, b, n); }, "Way out");
+        if (!page.ways.empty()) { at += 3 * u; c.fill({int(x), int(at), int(wide), r.dot}, {109, 109, 72}); at += 5 * u; c.text(letters_, x, at, size, gold, window::say("Leads to")); at += 13 * u; for (const auto& w : page.ways) { if (at + size > float(r.list.y + r.list.h) - 5 * u) break; c.text(letters_, x, at, small, pale, cut(w, small, wide)); at += 11.5f * u; } }
+        box(r.keys, navy); c.text(letters_, float(r.keys.x) + 8 * u, middle(r.keys, size), size, white, cut(window::say(keys), size, float(r.keys.w) - 16 * u));
+        drawn_.clear(); picture_.width = unsigned(width); picture_.height = unsigned(height); picture_.rgb = std::move(c.rgb); return &picture_;
     }
     void forget() { drawn_.clear(); }
     // Room for a big picture, and how many lines of text go beside it.

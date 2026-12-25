@@ -65,6 +65,11 @@ on-screen event in order (`tests/verify_engine.cpp`), and again in live battles.
 `--port-setting check=1` with a wide view also draws the middle and counts the dots that
 differ from the original's frame.
 
+Maps come up while you walk, without a pause (page Game): hold M (or press the left stick) for a
+see-through map, or choose a small one in the corner. Closed and opened chests look different and
+are counted. N (right stick) opens an atlas of the places you have been to. How a plan is drawn is
+in `src/rules/area_atlas.*`, what is read from the game's memory in `src/port/live_map.hpp`.
+
 ## Building
 
 `scripts/build-windows.sh` builds the public Windows package on Linux. It contains no game

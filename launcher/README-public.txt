@@ -30,6 +30,7 @@ CONTROLS
   If the D-pad walks the wrong way: Controls page, Gamepad, Up, Right, Down
   and Left; press the direction you want for each.
 
+  M (hold) map while walking          N    atlas of the places you know
   F5 / F9  quick save / quick load     Tab  fast-forward (hold)
   Backspace  go back in time (hold)
   F12      screenshot                  F8   mark a problem
@@ -95,8 +96,19 @@ IN-GAME MENU (F1)
   Enter starts and stops. Your game waits and its music goes on afterwards.
   Field guide has a map of the place you are in, with you, the ways out and the
   chests, and a list of the enemies you have met. Arrows move the map, Enter
-  shows it closer. It shows what you have seen; "Field guide shows" can switch
-  that to everything. Its notes are in mods\field-guide.txt.
+  shows it closer. It shows what you have seen; "Maps show" (page Game) can
+  switch that to everything. Its notes are in mods\field-guide.txt.
+  Maps (page Game) come up while you walk, without a pause:
+    See-through, hold  as delivered. Hold M, or press the left stick in and keep
+                       it there: the whole place is drawn over the picture.
+    In the corner      a small map that goes with you. M makes it large.
+    Both, or Off       Off is the original game.
+    A golden chest is closed, a grey one with an open lid is opened. Green
+    doors are ways out. N, or the right stick pressed in, opens the atlas with
+    every place you have been to since this build, its parts and its chests.
+    Maps show what you have seen; "Maps show: Everything" shows all. "Chests on
+    the map" can show all chests or none.
+    The maps are kept in mods\map-atlas.txt. The game's own map is unchanged.
   Widescreen shows more of the map to the left and right while walking about.
   Battles, menus and cutscenes keep the original picture. "Light up the
   sides" fills the black borders there with a soft glow.

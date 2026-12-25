@@ -8,7 +8,9 @@
 #include "../src/rules/describe.hpp"
 #include "../src/rules/between.hpp"
 #include "../src/rules/pointer.hpp"
+#include <sstream>
 #include "../src/rules/field_guide.hpp"
+#include "../src/rules/area_atlas.hpp"
 #include "../src/port/quick_slots.hpp"
 #include "../src/port/settings.hpp"
 #include "../src/rules/backup_memory.hpp"
@@ -321,6 +323,16 @@ int main() {
         // subtitles: two lines, never too wide
         int less = 0; const auto six = [](int c) { return c == '\r' ? 0 : 6; }; const auto two = subtitle_lines(std::string(30, 'a') + " " + std::string(30, 'b'), six, less); CHECK(two == std::string(30, 'a') + "\r" + std::string(30, 'b') && !less);
         CHECK(subtitle_lines("a\rb", six, less) == "a\rb"); const auto cut = subtitle_lines(std::string(90, 'a'), six, less); CHECK(cut.size() == 41);
+    }
+    {   // The maps while walking: only floor that can be reached counts, trees are left out, and the book comes back from its file as it was.
+        using namespace ed::atlas; Plan p; p.width = 40; p.height = 12; p.floor.assign(480, false); const auto set = [&](int x, int y, bool on) { p.floor[std::size_t(y * p.width + x)] = on; };
+        for (int y = 1; y < 11; ++y) { for (int x = 1; x < 20; ++x) set(x, y, true); for (int x = 24; x < 39; ++x) set(x, y, true); }
+        set(5, 5, false); set(5, 6, false); for (int y = 3; y < 8; ++y) for (int x = 10; x < 15; ++x) set(x, y, false);
+        keep_reachable(p, {{2, 2}, {-3, 90}}); CHECK(p.walkable(19, 10) && !p.walkable(24, 5) && !p.walkable(-1, 0) && !p.walkable(40, 0));
+        fill_specks(p, 6); CHECK(p.walkable(5, 5) && p.walkable(5, 6) && !p.walkable(12, 5) && !p.walkable(0, 0));
+        p.chests = {{3, 4, true}, {7, 8, false}}; p.ways = {{1, 5, 13, 31}}; Book b, back; b.plans[{13, 30}] = p; b.plans[{2, 1}] = Plan{4, 4, std::vector<bool>(16, true), {}, {}};
+        std::stringstream file; b.write(file); back.read(file); CHECK(back.plans == b.plans);
+        std::stringstream odd("plan 1 2 9999999 9999999 f*99999999999\nchest 1\nplan\nway x\nplan 3 1 8 4 f*4,\n"); Book c; c.read(odd); for (const auto& [at, q] : c.plans) CHECK(q.floor.size() == std::size_t(q.width * q.height));
     }
     std::puts(failures ? "some checks failed" : "all checks passed");
     return failures != 0;

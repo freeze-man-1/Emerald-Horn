@@ -47,10 +47,10 @@ public:
     // What is at this place of the last drawing.
     struct Spot { int tab = -1, line = -1, step = 0; };              // step: -1 or 1 on the arrows of a value
     Spot at(int x, int y) const;
+    void frame(Canvas&, Area, int dot, Colour inside) const;         // the edge of the game's windows
 private:
     struct Layout { float unit = 1; int dot = 1; Area logo, party, tabs, list, help; };
     Layout lay_out(int width, int height, const Page&) const;
-    void frame(Canvas&, Area, int dot, Colour inside) const;
     void draw_line(Canvas&, const Layout&, const Line&, Area, bool selected, int index);
     Letters& letters;
     struct Place { Area area; Spot spot; };

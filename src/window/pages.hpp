@@ -19,7 +19,7 @@ inline Standing standing(std::string_view id, std::string_view section) {
     struct Known { std::string_view id; Tab tab; const char* heading; };
     static constexpr Known known[] = {
         {"quick_save", play, "Quick saves"}, {"quick_load", play, "Quick saves"}, {"slots", play, "Quick saves"},
-        {"party", play, "Your journey"}, {"guide", play, "Your journey"}, {"statistics", play, "Your journey"}, {"jukebox", play, "Your journey"},
+        {"party", play, "Your journey"}, {"guide", play, "Your journey"}, {"atlas", play, "Your journey"}, {"statistics", play, "Your journey"}, {"jukebox", play, "Your journey"},
         {"language", play, "The game"}, {"screenshot", play, "The game"}, {"launcher", play, "The game"}, {"quit", play, "The game"},
         {"port_view", picture, "Window"}, {"fullscreen", picture, "Window"}, {"shader", picture, "Window"}, {"filter_strength", picture, "Window"}, {"fill_sides", picture, "Window"},
         {"smooth_picture", picture, "Dots and letters"}, {"sharp_letters", picture, "Dots and letters"}, {"smooth_motion", picture, "Dots and letters"},
@@ -27,7 +27,8 @@ inline Standing standing(std::string_view id, std::string_view section) {
         {"play_timer", picture, "Shown on top"}, {"show_fps", picture, "Shown on top"}, {"show_boxes", picture, "Shown on top"},
         {"walk_speed_percent", game, "Walking about"}, {"always_run", game, "Walking about"}, {"encounter_percent", game, "Walking about"}, {"skip_weak_encounters", game, "Walking about"}, {"mouse", game, "Walking about"},
         {"instant_text", game, "Less waiting"}, {"disc_speed", game, "Less waiting"},
-        {"explain", game, "Help"}, {"shop_compare", game, "Help"}, {"sort_bags", game, "Help"}, {"guide_map", game, "Help"},
+        {"explain", game, "Help"}, {"shop_compare", game, "Help"}, {"sort_bags", game, "Help"},
+        {"live_map", game, "Maps"}, {"map_look", game, "Maps"}, {"map_chests", game, "Maps"}, {"guide_map", game, "Maps"}, {"map_corner", game, "Maps"}, {"map_size", game, "Maps"},
         {"resume", game, "Going back and on"}, {"rewind", game, "Going back and on"}, {"debug_menu", game, "Going back and on"},
         {"original_code", extras, "Unfinished parts"},
         {"battle_speed", battle, "Battles"}, {"control_allies", battle, "Battles"}, {"enemy_hp", battle, "Battles"}, {"party_initiative_bonus", battle, "Battles"}, {"hit_bonus", battle, "Battles"}, {"escape_bonus", battle, "Battles"},

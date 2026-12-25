@@ -449,6 +449,16 @@
     ],
     [
      "done",
+     "Maps while walking, and an atlas",
+     "A small map in the corner or a see-through one while a button is held, without a pause. Open and closed chests look different and are counted. The atlas keeps every place you have been to."
+    ],
+    [
+     "todo",
+     "Next goal on the map",
+     "Where the story goes on, and a map of the journey."
+    ],
+    [
+     "done",
      "Randomizer",
      "Chests, gifts, shops and enemies by seed. Things the story needs never move."
     ],
@@ -564,7 +574,7 @@
  "next": [
   [
    "Needs you",
-   "Play build 25",
+   "Play build 26",
    "A few hours of normal play would show whether the story works in order. Only separate scenes were tested here."
   ],
   [
@@ -575,7 +585,7 @@
   [
    "Being made",
    "New features",
-   "Next: text read aloud."
+   "Next: the next goal on the map, a map of the journey, then text read aloud."
   ],
   [
    "Needs you",
