@@ -29,6 +29,7 @@ inline Standing standing(std::string_view id, std::string_view section) {
         {"instant_text", game, "Less waiting"}, {"disc_speed", game, "Less waiting"},
         {"explain", game, "Help"}, {"shop_compare", game, "Help"}, {"sort_bags", game, "Help"}, {"guide_map", game, "Help"},
         {"resume", game, "Going back and on"}, {"rewind", game, "Going back and on"}, {"debug_menu", game, "Going back and on"},
+        {"original_code", extras, "Unfinished parts"},
         {"battle_speed", battle, "Battles"}, {"control_allies", battle, "Battles"}, {"enemy_hp", battle, "Battles"}, {"party_initiative_bonus", battle, "Battles"}, {"hit_bonus", battle, "Battles"}, {"escape_bonus", battle, "Battles"},
         {"party_damage_percent", battle, "Your side"}, {"party_magic_damage_percent", battle, "Your side"}, {"party_action_points_percent", battle, "Your side"},
         {"enemy_damage_percent", battle, "Enemies"}, {"enemy_magic_damage_percent", battle, "Enemies"}, {"enemy_action_points_percent", battle, "Enemies"}, {"enemy_hp_percent", battle, "Enemies"}, {"enemy_attack_percent", battle, "Enemies"},

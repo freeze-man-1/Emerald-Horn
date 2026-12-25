@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, build 21: languages that anybody can add)
+EMERALD DRAGON - PC PORT (static recompilation, build 22: shows where the original code still runs)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
@@ -8,6 +8,16 @@ SETUP (once)
    the game.
 Windows may warn about an unknown app, because the program is not signed.
 Updating from an older build: copy your data folder and mods\menu-choices.txt over.
+
+ORIGINAL CODE (new in build 22)
+  Most of the game is C++ now, but not all of it. F1 > Extras > Original code:
+    Report  (as delivered) shows "Original code at ..." for three seconds now and
+            then, and lists every place once in data\original-code.txt. The game
+            goes on as always. That file is what helps to finish the port.
+    Stop    the game ends at the first such place, as if that code were gone.
+            Save first. The opening film ends it at once.
+    Allow   says nothing.
+  A note is no fault of the game.
 
 SYSTEM CARD
   Not needed any more. Without one, a few instruments of the sound chip are
