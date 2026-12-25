@@ -1066,9 +1066,11 @@ template <bool same_edges> bool map_command(Machine m) {
 
 inline bool list_sprites(Machine m) {
     const auto ram = game(m); const auto in_front = ram[in_code(0x6B, 0x65CA)]; if (m.cpu.mpr[1] != 0xF8 || in_front & 0x7F) return false;
-    const Loaded stage(ram); const auto shown = stage.sprites(in_front); int at = memory::word(ram, work(0x2214));
-    for (std::size_t i = 0; i < std::size_t(most_figure_pieces); ++i) { const auto s = i < shown.size() ? shown[i] : FigurePiece{}; for (const auto value : {s.y, s.x, s.tiles, s.look}) to_picture(m, at++, value); }
-    ram[work(0x2216)] = std::uint8_t(shown.size()); m.cpu.pc = 0x5C80; m.spend(unsigned(shown.size()) * 350 + 800);
+    const int before = ram[work(0x2216)];                              // the subtitles of speech are there already
+    const Loaded stage(ram); auto shown = stage.sprites(in_front); int at = memory::word(ram, work(0x2214)) + 4 * before;
+    const auto room = std::size_t(std::max(most_figure_pieces - before, 0)); if (shown.size() > room) shown.erase(shown.begin() + std::ptrdiff_t(room), shown.end());
+    for (std::size_t i = 0; i < room; ++i) { const auto s = i < shown.size() ? shown[i] : FigurePiece{}; for (const auto value : {s.y, s.x, s.tiles, s.look}) to_picture(m, at++, value); }
+    ram[work(0x2216)] = std::uint8_t(before + int(shown.size())); m.cpu.pc = 0x5C80; m.spend(unsigned(shown.size()) * 350 + 800);
     return true;
 }
 inline bool look_behind_everybody(Machine m) {                   // after the background has changed

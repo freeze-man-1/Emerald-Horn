@@ -41,6 +41,7 @@ struct SubtitleState {
     ByteWord tile, list_end; std::uint8_t &next_tile; ByteWord tiles;               // tiles: a list of free places, or 0
     std::uint8_t &half, &whole_code, &line_ending, *halves, *filler;                // halves: the two sprite lists; filler: an empty sprite
     const std::uint8_t *font, *widths, *pairs;
+    std::uint8_t& copying; ByteWord copy_to; int copy_start;                        // the next subtitles, which arrive a page at a time
 };
 
 // Which letters are in which cell, for a renderer that draws them from outlines
@@ -97,13 +98,10 @@ public:
     // Whether the next command is one that needs the original.
     bool can_step() const {
         if (!s.running) return true;
-        if (s.colours_state & 0x80) return false;
         if (s.sprite_done || s.cell_changed) return true;
         const int c = host.get(s.place);
         if (c >= 0x20) return true;
-        if (c == 0x09) return host.get(s.place + 3) >> 5 == 6;
-        if (c == 0x0A) { const int at = host.get(s.place + 2) | host.get(s.place + 3) << 8; return at >> 13 == 5 || at >> 13 == 6; }
-        return c <= 0x14 && c != 0x0D;
+        return c <= 0x17 || (c == 0x18 && host.can_call(host.get(s.place + 1) | host.get(s.place + 2) << 8));
     }
 
     SubtitleWork step() {
@@ -114,6 +112,10 @@ public:
         else if (s.sprites_age == 1) s.sprites_age = 2;
         if (s.hide_set && s.hide_at < s.frame) { s.showing = 0; s.hide_set = 0; }
         if (s.hold_colours && !--s.hold_colours) s.colours_state = 0;
+        if (s.colours_state & 0x80) {                                               // everything goes black but the letters
+            s.colours_state &= 0x7F;
+            if (s.colours_state) { host.all_black(s.palette); return SubtitleWork::nothing; }
+        }
         if (s.showing && !(s.palette & 0x80)) host.letter_colours(s.palette);
         const bool changed = s.cell_changed;
         if (changed && s.busy) return SubtitleWork::nothing;
@@ -147,7 +149,7 @@ private:
         const auto* pack = translation::now; const auto n = std::size_t(c - 0x80);
         const auto made = pack && n < pack->letters.size() ? translation::shape_of(pack->letters[n], font) : std::nullopt; return made ? *made : font('?');
     }
-    static int length_of(int c) { constexpr std::uint8_t bytes[] = {1, 3, 1, 1, 1, 1, 1, 1, 2, 5, 6, 3, 2, 1, 8, 3, 7, 7, 7, 3, 3, 1, 1}; return c < int(sizeof bytes) ? bytes[c] : 1; }
+    static int length_of(int c) { constexpr std::uint8_t bytes[] = {1, 3, 1, 1, 1, 1, 1, 1, 2, 5, 6, 3, 2, 1, 8, 3, 7, 7, 7, 3, 3, 1, 1, 6, 3}; return c < int(sizeof bytes) ? bytes[c] : 1; }
     // The subtitle that begins here, as list_text.hpp writes it too.
     std::string subtitle_here() const {
         std::string out;
@@ -210,14 +212,24 @@ private:
         case 0x16: present(); s.showing = 0; go_on(1); return;
         case 0x06: s.showing = 0; go_on(1); return;
         case 0x08: s.palette = std::uint8_t(byte(1)); go_on(2); return;
-        case 0x09: { const int bank = byte(1), at = word(2), value = byte(4); go_on(5); host.put_in(bank, at, value); return; }
+        case 0x09: { const int bank = byte(1), at = word(2), value = byte(4); go_on(5); host.put_in(bank, at, value, 6); return; }
         case 0x0A: { const int bank = byte(1), at = word(2), low = byte(4), high = byte(5); go_on(6);
-            host.put_in(bank + (at >> 13) - 5, at, low); host.put_in(bank + ((at + 1) >> 13) - 5, at + 1, high); return; }
+            host.put_in(bank, at, low, 5); host.put_in(bank, at + 1, high, 5); return; }
         case 0x0B:                                                                  // new lines, with their place in the graphics chip
             clear(); s.line = s.sprites = s.lines[0] = s.lines[1] = 0; s.list_end = half(s.half);
             if (!s.tiles) s.tile = word(1); else if (!s.next_tile) take_tile();
             go_on(3); return;
         case 0x0C: if (byte(1) <= s.track) { s.frame = s.frame - s.track_frame; go_on(2); } return;      // wait for this track
+        case 0x0D: { const int count = word(1), to = word(3), from = s.place + 5; host.colours(to, from, count); go_on(5 + count); return; }
+        case 0x17: {                                                                // one page in every frame; the script itself keeps count
+            const int pages = byte(4), rest = byte(5), from = word(2) + 0xA000;
+            if (!s.copying) { s.copy_to = s.copy_start; ++s.copying; } else s.copy_to = s.copy_to + 0x100;
+            if (!pages && !rest) { s.copying = 0; go_on(6); return; }
+            if (pages) host.put(s.place + 4, pages - 1); else host.put(s.place + 5, 0);
+            host.copy_from(byte(1), from, s.copy_to, pages ? 0x100 : rest); host.put(s.place + 3, byte(3) + 1);
+            return; }
+        case 0x18: host.call(word(1)); go_on(3); return;
+        case 0x15: if (!s.busy) { send_list(word(1)); go_on(3); } return;
         case 0x0E: if (!s.busy) { host.copy_picture(byte(1), word(2), word(4), word(6)); go_on(8); } return;
         case 0x0F: s.place = s.place + word(1); return;
         case 0x10: holds([](int a, int b) { return a == b; }); return;
@@ -312,6 +324,16 @@ private:
         }
         s.next_edge = std::uint8_t(s.lines[0] - 1); s.list_age = 0;
         if (!s.showing) s.edge = s.next_edge;
+    }
+    // The lines just written go straight into the graphics chip's list of sprites; the rest of it is emptied.
+    void send_list(int to) {
+        host.video_at(to); const int list = half(s.half), down = (s.bottom - s.line * 8) & 0xFF, end = s.sprites * 8 & 0xFF; int i = 0;
+        do {
+            const int y = (host.get(list + i) | host.get(list + i + 1) << 8) + down; std::uint8_t bytes[8] = {std::uint8_t(y), std::uint8_t(y >> 8)};
+            for (int k = 2; k < 8; ++k) bytes[k] = host.get(list + i + k);
+            host.video(bytes, 8); i = (i + 8) & 0xFF;
+        } while (i != end);
+        constexpr std::uint8_t none[8]{}; for (int n = 64 - s.sprites; n > 0; --n) host.video(none, 8);
     }
     int half(int number) const { return s.halves[number * 2] | s.halves[number * 2 + 1] << 8; }
     // The whole painting area, up to the marks that something has changed.

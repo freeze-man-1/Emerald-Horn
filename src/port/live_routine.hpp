@@ -34,14 +34,15 @@ struct Machine {
 // is paid a line of the picture at a time, before the instruction that follows it.
 class WorkTime {
 public:
-    static constexpr unsigned line = 455;                                              // cycles
+    static constexpr unsigned line = 455, moment = 30;                                 // cycles
     void owe(const pce::Cpu& cpu, unsigned cycles) { if (cycles) owed_.push_back({cpu.pc, cpu.sp, cycles}); }
     // Pays a part if the program is where a routine left it. Returns whether it did.
     bool pay(pce::Bus& bus, pce::Cpu& cpu) {
         while (!owed_.empty()) {
             auto& o = owed_.back();
             if (cpu.pc == o.pc && cpu.sp == o.sp) {
-                const auto now = std::min(o.cycles, line);
+                const bool line_effects = (*bus.bytes)[0xF8u << 13 | 0xF3] & 4;              // the picture changes at certain lines: those interrupts have to be exact
+                const auto now = std::min(o.cycles, line_effects ? moment : line);
                 if (!(o.cycles -= now)) owed_.pop_back();
                 Machine{bus, cpu}.spend(now); return true;
             }

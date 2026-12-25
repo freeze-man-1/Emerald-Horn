@@ -109,7 +109,8 @@ public:
     void pen_line(int to) override { d.put(at_any_place() ? memory::screen_y : memory::pen_y, to); }
     bool fits(int dots) const override {
         const auto window = d.window(); const int x = d.get(memory::pen_x) * 4 + d.get(memory::pen_rest);
-        if (window.width < 3 || window.width > 32 || x > 255) { d.odd = true; return true; }
+        if (window.width > 32) return true;                      // wider than the picture: the original doesn't look
+        if (window.width < 3 || x > 255) { d.odd = true; return true; }
         return word_fits(x, dots, window.width, window.width == 30 && window.height == 9 && d.get(memory::line_start) == 2);
     }
     void colour(int number) override {                           // kept in the instructions that paint; one is skipped if its bit is off

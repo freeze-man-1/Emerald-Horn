@@ -198,8 +198,7 @@ inline void enter_card(Core& m) {
     m.push(m.cpu.a); m.push(m.cpu.mpr[7]); m.cpu.mpr[7] = 0; m.push(0x3C); m.push(0x88); m.result(0x88); m.push(m.cpu.p | pce::B);
 }
 inline bool screen_interrupt_begins(Core& m) {
-    if (!(m.get(at::interrupt_flags) & 2)) return false;             // the card does it all
-    enter_card(m); return m.jump(m.word(0x2202), 49);
+    const bool own = m.get(at::interrupt_flags) & 2; enter_card(m); return m.jump(own ? m.word(0x2202) : 0xE889, 49);      // or the card does it all
 }
 inline bool timer_interrupt_begins(Core& m) { enter_card(m); return m.jump(0xE6CC, 34); }
 inline bool disc_interrupt_begins(Core& m) {
@@ -333,9 +332,10 @@ inline bool answer_and_end(Core& m) { m.cpu.y = m.get(at::task_partner + m.get(a
 
 // The new sprite table is written beside the one on show.
 inline bool begin_sprites(Core& m) {
-    if (!language::is_japanese() && m.get(at::song_playing + 1)) return false;                   // the game's own music wants its turn there
     m.put(at::bank_stack + m.get(at::call_depth), m.cpu.mpr[3]); m.put(at::sprite_count, 0); m.select(0); m.video(1, m.get(at::sprite_table)); m.put(at::sprite_table + 1, m.get(at::sprite_table + 1) ^ 1); m.video(2, m.get(at::sprite_table + 1));
-    m.select(2); if (!language::is_japanese()) m.put(0x5EC5, 0xFF); return m.jump(0x5C5A, 100);
+    m.select(2); if (language::is_japanese()) return m.jump(0x5C5A, 100);
+    if (m.get(at::song_playing + 1)) { m.come_back_to(0x5C57); return call_bank(m, 0x69); }       // subtitles of speech are sprites, too
+    m.put(0x5EC5, 0xFF); return m.jump(0x5C5A, 100);
 }
 inline bool finish_sprites(Core& m) {
     m.put(at::bank_stack + m.get(at::call_depth), m.cpu.mpr[3]);
@@ -708,10 +708,70 @@ inline bool film_sprites(Core& m) {
     m.cpu.y = 0; m.result(0x40 - count); m.flag(pce::C, true); return m.jump(0x5ACC, unsigned(300 + count * 200));
 }
 
+// --- from one program to the next
+
+// Which program a script's command starts. Numbers from 80 on are the mini games.
+inline bool program_wanted(Core& m) {
+    constexpr int films = 0x740E, games = 0x742A;
+    m.cpu.y = m.pop(); const int wanted = m.get(m.word(0x2093) + m.cpu.y); int program = wanted, place = 0;
+    if (wanted >= 0x80) { const int entry = std::uint8_t(wanted * 2); program = m.get(games + entry); place = m.get(games + 1 + entry); }
+    else for (int i = 0; i < 0x1C; i += 2) if (m.get(films + i) == wanted) { place = m.get(films + 1 + i); if (!(m.get(0x2086) & 0x20)) program = 1; break; }
+    m.put(0x261F, place); for (int i = 0; i < 3; ++i) m.put(0xFFD1 + i, m.get(0xE7AE + i));     // the gold goes along
+    m.put(0xFFD0, 2); m.put(0xFFD8, 0); m.put(0xFFD9, 1); m.put(0xFFDA, 1); m.cpu.a = std::uint8_t(program); m.cpu.y = std::uint8_t(place);
+    return m.jump(0x40CA, 151);
+}
+inline bool leave_program(Core& m) { m.push(m.cpu.a); m.put(at::video_control, m.get(at::video_control) & ~4); m.put(at::interrupt_flags, 0); m.come_back_to(0x40D2); return m.jump(0x4869, 21); }
+inline bool program_left(Core& m) { m.result(m.pop()); m.cpu.x = m.get(0x40D7); m.cpu.sp = m.cpu.x; return m.done(15); }
+// Its place on the disc: 64 sectors for each program, after the first two. How many sectors is in a table.
+inline void find_program(Core& m, int number) {
+    m.put(0x2616, number); m.cpu.y = std::uint8_t(number); const int sector = number * 0x80 + 2; m.put(0x20FC, 0); m.put(0x20FD, sector >> 8); m.put(0x20FE, sector); m.cpu.a = m.get(0x3C28 + number); m.put(0x20F8, m.cpu.a); m.spend(60);
+}
+inline bool program_place(Core& m) { find_program(m, m.cpu.a); return m.done(7); }
+// Songs and speech are further back, behind sector $3000.
+inline bool song_place(Core& m) { const int sector = (m.get(0x20FD) << 8 | m.get(0x20FE)) + 0x3002; m.put(0x20FE, sector); m.put(0x20FD, sector >> 8); m.put(0x20FC, sector >> 16); m.cpu.a = std::uint8_t(sector >> 16); return m.done(35); }
+inline bool program_place_of(Core& m) { return m.jump(0x3C07, 4); }
+inline bool load_program(Core& m) { m.come_back_to(0x3B30); return m.jump(0x3B55, 7); }
+inline bool program_loaded(Core& m) { m.cpu.x = m.cpu.a; m.cpu.nz(m.cpu.a); return m.jump(m.cpu.a & 0x80 ? 0x3B33 : 0x3B2D, 6); }
+inline bool read_program(Core& m) {
+    find_program(m, m.cpu.a); m.put(0x20FF, 2); m.cpu.a = m.get(0x2021); m.push(m.cpu.a); m.put(0x20FA, m.cpu.a); m.come_back_to(0x3B67); return m.jump(0x3CFB, 45);
+}
+inline bool start_program(Core& m) { const int bank = m.pop(); for (int i = 0; i < 5; ++i) m.cpu.mpr[std::size_t(2 + i)] = std::uint8_t(bank + i); m.cpu.a = std::uint8_t(bank + 4); return m.jump(0x4000, 40); }
+
+// The settings are kept with the console's saves; before a program changes they are written if they are not there yet.
+inline void request_from(Core& m, int from, int to) { for (int i = 0; i < 8; ++i) m.put(to + i, m.get(from + i)); m.spend(65); }
+inline bool ask_entry(Core& m, int number) { m.push(number); m.put(0x20F8, number); m.word(0x20FA, 0x78EB); m.cpu.a = 0x78; m.come_back_to(0x7935); return m.jump(0xE057, 40); }
+inline bool keep_file(Core& m) { request_from(m, 0x20F8, 0x2617); m.come_back_to(0x7902); return ask_entry(m, 1); }
+inline bool entry_known(Core& m) {
+    if (m.cpu.a) { m.pop(); m.flag(pce::C, false); return m.done(16); }                                     // no more of them
+    request_from(m, 0x2617, 0x20F8); const int name = m.word(0x20F8); bool same = true;
+    for (int i = 11; i >= 0 && same; --i) { same = m.get(name + i) == m.get(0x78EB + i); m.spend(24); }
+    const int number = m.pop(); if (!same) return ask_entry(m, number + 1);
+    m.cpu.a = std::uint8_t(number); m.flag(pce::C, true); return m.done(20);
+}
+inline bool write_file(Core& m) { request_from(m, 0x2617, 0x20F8); m.come_back_to(0x7921); return m.jump(0xE051, 7); }
+inline bool file_room(Core& m) { if (m.cpu.p & pce::C) return write_file(m); m.come_back_to(0x7907); return m.jump(0xE04B, 9); }
+inline bool room_known(Core& m) { if (m.cpu.a) return m.done(12); if (m.word(0x20FC) < m.word(0x261B)) { m.cpu.a = 1; return m.done(30); } return write_file(m); }
+
 // --- tables
 
 inline constexpr std::array<Routine, 0> table{};
 inline constexpr LiveRoutine live_table[] = {
+    {"program wanted", 0x6E, 0x73A3, {0x7A,0xB1,0x93,0xC9,0x80,0xB0,0x04,0x44}, live<program_wanted>},
+    {"program is left", 0x68, 0x40CA, {0x48,0x27,0xF3,0x64,0xF5,0x20,0x69,0x48}, live<leave_program>},
+    {"program is left, end", 0x68, 0x40D5, {0x68,0xA2,0x00,0x9A,0x60,0x48,0xDA,0x5A}, live<program_left>, false, 2},
+    {"file is kept", 0x6B, 0x78F9, {0x73,0xF8,0x20,0x17,0x26,0x08,0x00,0x44}, live<keep_file>, true},
+    {"file, room", 0x6B, 0x7902, {0xB0,0x13,0x20,0x4B,0xE0,0xC9,0x00,0xD0}, live<file_room>, true},
+    {"file, room is known", 0x6B, 0x7907, {0xC9,0x00,0xD0,0x19,0xA5,0xFC,0xCD,0x1B}, live<room_known>, true},
+    {"file is written", 0x6B, 0x7917, {0x73,0x17,0x26,0xF8,0x20,0x08,0x00,0x20}, live<write_file>, true},
+    {"file, entry", 0x6B, 0x7935, {0xC9,0x00,0xD0,0x17,0x73,0x17,0x26,0xF8}, live<entry_known>, true},
+    {"song, place on the disc", 0xF8, 0x3B12, {0x4C,0xD1,0x3B,0x4C,0x63,0x3D,0x4C,0x81}, live<song_place>, true},
+    {"song, place on the disc", 0xF8, 0x3BD1, {0xA9,0x02,0x18,0x65,0xFE,0x85,0xFE,0xA9}, live<song_place>, true},
+    {"program, its place", 0xF8, 0x3B09, {0x4C,0x07,0x3C,0x4C,0xE4,0x3B,0x4C,0xF1}, live<program_place_of>, true},
+    {"program is loaded", 0xF8, 0x3B2D, {0x20,0x55,0x3B,0xAA,0x10,0xFA,0x29,0x03}, live<load_program>, true},
+    {"program is there", 0xF8, 0x3B30, {0xAA,0x10,0xFA,0x29,0x03,0x48,0x62,0x53}, live<program_loaded>, true},
+    {"program is read", 0xF8, 0x3B55, {0x20,0x07,0x3C,0xA9,0x02,0x85,0xFF,0xA9}, live<read_program>, true},
+    {"program starts", 0xF8, 0x3B6A, {0x68,0x53,0x04,0x1A,0x53,0x08,0x1A,0x53}, live<start_program>, true},
+    {"program on the disc", 0xF8, 0x3C07, {0x8D,0x16,0x26,0xA8,0x85,0xFD,0x64,0xFE}, live<program_place>, true},
     {"frame interrupt begins", 0xF8, 0x3CB1, {0x48,0x43,0x80,0x48,0x62,0x53,0x80,0xA9}, live<screen_interrupt_begins>},
     {"timer interrupt begins", 0xF8, 0x3CC2, {0x48,0x43,0x80,0x48,0x62,0x53,0x80,0xA9}, live<timer_interrupt_begins>},
     {"disc interrupt begins", 0xF8, 0x3C8D, {0xDA,0xBA,0xB3,0x10,0x02,0x21,0xF0,0x0A}, live<disc_interrupt_begins>},

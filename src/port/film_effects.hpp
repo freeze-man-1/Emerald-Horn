@@ -76,6 +76,12 @@ inline bool blinds(Machine m) {
     return true;
 }
 
+// Film 49: where the sound's data is. The code lies across two banks, so it has a fixed place here.
+inline bool sound_banks_49(Machine m) {
+    const int bank = m.get(0x2021) + m.get(m.cpu.pc + 1); m.put(0x20F8, bank); m.put(0x20F9, bank + 1); m.result(3);
+    const int from = m.cpu.pc + 12, to = m.word(from + 1); call(m, to, from + 3); m.spend(40); return true;
+}
+
 namespace detail {
 constexpr auto figures() {
     std::array<LiveRoutine, std::size(film_layouts)> all{}; std::size_t n = 0;
@@ -88,6 +94,7 @@ inline constexpr auto effect_table = std::to_array<LiveRoutine>({
     {"film 23: wave",    0x69, 0x739A, {0xAD,0x86,0xE6,0xD0,0x03,0x4C,0x24,0x74}, wave},
     {"film 23: stretch", 0x69, 0x74D3, {0xA9,0x00,0x85,0x02,0xA9,0x7F,0x85,0x03}, stretch},
     {"film 23: tremble", 0x69, 0x7524, {0xAD,0x86,0xE6,0xD0,0x03,0x4C,0x7D,0x75}, tremble},
+    {"film 49: sound's banks", 0x68, 0x5FFC, {0xA9,0x15,0x18,0x65,0x21,0x85,0xF8,0x1A}, sound_banks_49},
     {"film 2a: blinds",  0x69, 0x6AA0, {0xBD,0x16,0x27,0x85,0x0E,0xBD,0x36,0x27}, blinds},
 });
 

@@ -5,11 +5,12 @@
 
 The first eight bytes at every address are taken from the disc, so that a routine is
 only used where that code is. "~1" behind a name: byte 1 of them changes while playing.
+"  !": also while the System Card is shown, as in interrupts and before the game runs.
 """
 import re
 import sys
 
-FILES = {'src/port/connecting_routines.hpp': 'live_table', 'src/port/connecting_menus.hpp': 'menu_live_table', 'src/port/connecting_story.hpp': 'story_live_table', 'src/port/connecting_map.hpp': 'map_live_table'}
+FILES = {'src/port/connecting_routines.hpp': 'live_table', 'src/port/connecting_menus.hpp': 'menu_live_table', 'src/port/connecting_story.hpp': 'story_live_table', 'src/port/connecting_map.hpp': 'map_live_table', 'src/port/connecting_start.hpp': 'start_live_table'}
 
 
 def main():
@@ -28,21 +29,21 @@ def make(file, name_of_table, disc, seen):
     head = text[:text.index('// table made by')]
     rows, waiting = [], []
     for line in head.split('\n'):
-        note = re.match(r'// @(\w\w):(\w{4}) (.+?)(?:  (?:~([\d,]+)|.*))?$', line)
+        note = re.match(r'// @(\w\w):(\w{4}) (.+?)(?:  (?:~([\d,]+)|(!)|.*))?$', line)
         if note:
             waiting.append(note.groups())
             continue
         function = re.match(r'(?:template .*> )?inline bool (\w+)\(Core& m\)', line)
         if function and waiting:
-            for bank, address, name, changes in waiting:
+            for bank, address, name, changes, always in waiting:
                 bank, address = int(bank, 16), int(address, 16)
                 at = 0x41000 + (bank - 0x68) * 0x2000 + (address & 0x1FFF)
-                code = disc[at:at + 8] if 0x68 <= bank < 0x74 and bank != 0x73 else seen.get((bank, address))
+                code = disc[at:at + 8] if 0x68 <= bank < (0x74 if name_of_table == 'start_live_table' else 0x73) else seen.get((bank, address))
                 if not code:
                     print(f'no code known for {bank:02x}:{address:04x} {name}')
                     continue
                 bytes_ = ','.join('0x%02X' % b for b in code)
-                more = f', false, {changes}' if changes else ''
+                more = f', false, {changes}' if changes else ', true' if always else ''
                 rows.append(f'    {{"{name}", 0x{bank:02X}, 0x{address:04X}, {{{bytes_}}}, kernel::live<{function[1]}>{more}}},')
             waiting = []
     assert not waiting, waiting

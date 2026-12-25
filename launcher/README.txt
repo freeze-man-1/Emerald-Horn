@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, build 23: items, story commands and the map in C++)
+EMERALD DRAGON - PC PORT (static recompilation, build 24: films, mini games, title and portraits in C++; much faster)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
@@ -10,7 +10,7 @@ Windows may warn about an unknown app, because the program is not signed.
 Updating from an older build: copy your data folder and mods\menu-choices.txt over.
 
 ORIGINAL CODE
-  Most of the game is C++ now, but not all of it. F1 > Extras > Original code:
+  Nearly the whole game is C++ now, with a few rare places left. F1 > Extras > Original code:
     Report  (as delivered) shows "Original code at ..." for three seconds now and
             then, and lists every place once in data\original-code.txt. The game
             goes on as always. That file is what helps to finish the port.

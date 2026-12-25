@@ -311,7 +311,7 @@ private:
 
     // --- keys, buttons and the mouse
 
-    void open_pads() { int count = 0; if (auto* ids = SDL_GetGamepads(&count)) { for (int i = 0; i < count; ++i) if (std::none_of(pads_.begin(), pads_.end(), [&](auto* p) { return SDL_GetGamepadID(p) == ids[i]; })) if (auto* p = SDL_OpenGamepad(ids[i])) pads_.push_back(p); SDL_free(ids); } }
+    void open_pads() { int count = 0; if (auto* ids = SDL_GetGamepads(&count)) { for (int i = 0; i < count; ++i) if (std::none_of(pads_.begin(), pads_.end(), [&](auto* p) { return SDL_GetGamepadID(p) == ids[i]; })) { pce::controllers::set_right(ids[i]); if (auto* p = SDL_OpenGamepad(ids[i])) pads_.push_back(p); } SDL_free(ids); } }
     void show_tab(int tab) { if (screen_ != Screen::menu || tab == tab_) return; tab_ = tab; selected_ = 0; refresh(); }
     void move(int by) { if (entries_.empty()) return; const int n = int(entries_.size()); int tries = n; do selected_ = (selected_ + by + n) % n; while (--tries > 0 && entries_[std::size_t(selected_)].line.kind == Line::note); dirty_ = true; }
     void change(int by) { if (selected_ < int(entries_.size())) { const auto what = entries_[std::size_t(selected_)].change; what(by); } dirty_ = true; }

@@ -10,7 +10,9 @@
 #include "connecting_routines.hpp"
 #include "connecting_menus.hpp"
 #include "connecting_story.hpp"
-#include "connecting_map.hpp"
+#include "connecting_start.hpp"
+#include "film_core_moved.hpp"
+#include "film_scenes_moved.hpp"
 #include "original_code.hpp"
 #include "../window/menu_window.hpp"
 #include "party_routines.hpp"
@@ -277,6 +279,7 @@ public:
         out << "rules:";
         for (std::size_t i = 0; i < routine_count; ++i) if (calls_[i]) { out << ' ' << routine(i).name << ' ' << calls_[i] << ','; total += calls_[i]; }
         for (std::size_t i = 0; i < live_count; ++i) if (live_calls_[i]) { out << ' ' << live(i).name << ' ' << live_calls_[i] << ','; total += live_calls_[i]; }
+        for (std::size_t i = 0; i < moved_calls_.size(); ++i) if (moved_calls_[i]) { out << ' ' << finder()[int(i)].name << ' ' << moved_calls_[i] << ','; total += moved_calls_[i]; }
         out << " script commands " << calls_[script_index] << ", texts " << calls_[text_index] << ",";
         out << " total " << total << ", turns " << turns_.passes << " (" << turns_.mismatches << " differ, " << turns_.cues_played << " cues played), mismatches " << mismatches_ << ", unchecked " << pending_.size() + dropped_;
         if (std::getenv("ED_SOAK")) { out << "\nactions played:"; for (int i = 0; i < 256; ++i) if (turns_.actions_done[i]) out << ' ' << std::hex << i << 'x' << std::dec << turns_.actions_done[i]; }
@@ -289,11 +292,11 @@ public:
 private:
     // Routines that work on the graphics chip as well as on memory.
     static constexpr std::size_t live_count = std::size(direction_live_table) + std::size(film_live_table) + std::size(letter_table) +
-        std::size(kernel::live_table) + std::size(menu::live_table) + std::size(shop::live_table) + std::size(saves::live_table) + std::size(fight_flow::live_table) + std::size(areas::live_table) + std::size(fight::live_table) + std::size(glue::live_table) + std::size(links::live_table) + std::size(links::menu_live_table) + std::size(links::story_live_table) + std::size(links::map_live_table);
+        std::size(kernel::live_table) + std::size(menu::live_table) + std::size(shop::live_table) + std::size(saves::live_table) + std::size(fight_flow::live_table) + std::size(areas::live_table) + std::size(fight::live_table) + std::size(glue::live_table) + std::size(links::live_table) + std::size(links::menu_live_table) + std::size(links::story_live_table) + std::size(links::map_live_table) + std::size(links::start_live_table);
     static const LiveRoutine& live(std::size_t i) {
         static const auto all = [] {
             std::vector<LiveRoutine> r; const auto add = [&](const auto& table) { r.insert(r.end(), std::begin(table), std::end(table)); };
-            add(direction_live_table); add(film_live_table); add(letter_table); add(kernel::live_table); add(menu::live_table); add(shop::live_table); add(saves::live_table); add(fight_flow::live_table); add(areas::live_table); add(fight::live_table); add(glue::live_table); add(links::live_table); add(links::menu_live_table); add(links::story_live_table); add(links::map_live_table);
+            add(direction_live_table); add(film_live_table); add(letter_table); add(kernel::live_table); add(menu::live_table); add(shop::live_table); add(saves::live_table); add(fight_flow::live_table); add(areas::live_table); add(fight::live_table); add(glue::live_table); add(links::live_table); add(links::menu_live_table); add(links::story_live_table); add(links::map_live_table); add(links::start_live_table);
             return r;
         }();
         return all[i];
@@ -320,7 +323,24 @@ private:
         return cpu.pc == r.address && cpu.mpr[cpu.pc >> 13] == r.bank && right_here(live_right(), i) && (cpu.mpr[7] == 0x87 || (r.anywhere && !cpu.mpr[7])) && code_matches(r, bus.bytes->data());
     }
     bool draw_and_move(pce::Bus& bus, pce::Cpu& cpu) {
-        if (cpu.pc >= 0x8000 || cpu.mpr[1] != 0xF8) return false;
+        if (cpu.mpr[1] != 0xF8) return false;
+        return at_its_place(bus, cpu) || somewhere(bus, cpu);
+    }
+    // The routines of the films, wherever this film has them.
+    static const moved::Finder& finder() { static const moved::Finder f(moved::core::table, moved::scenes::table); return f; }
+    static int moved_here(const pce::Bus& bus, const pce::Cpu& cpu) {
+        const auto* game = bus.bytes->data(); if (cpu.pc < 0x4000 || !moved::film_program(game)) return -1;
+        const int i = finder().find(game, std::uint32_t(cpu.mpr[cpu.pc >> 13]) << 13 | (cpu.pc & 0x1FFF)); if (i < 0) return -1;
+        return (cpu.mpr[7] == 0x87 || finder()[i].anywhere) && !left_out(finder()[i].name) ? i : -1;
+    }
+    bool somewhere(pce::Bus& bus, pce::Cpu& cpu) {
+        const int i = moved_here(bus, cpu); if (i < 0) return false;
+        unsigned cycles = 0; const DirectPicture direct(bus, cpu);
+        if (!finder()[i].run({bus, cpu, &cycles})) return false;
+        ++moved_calls_[std::size_t(i)]; work_time_.owe(cpu, cycles); return true;
+    }
+    bool at_its_place(pce::Bus& bus, pce::Cpu& cpu) {
+        if (cpu.pc >= 0x8000) return false;
         const auto& here = live_here(cpu.pc); if (here.none()) return false;
         for (std::size_t i = 0; i < live_count; ++i) if (here[i] && fits(i, bus, cpu)) {
             unsigned cycles = 0; const DirectPicture direct(bus, cpu);
@@ -330,14 +350,20 @@ private:
     }
     // On copies of the whole machine: once with the C++, once with the original.
     void check_live(pce::Bus& bus, pce::Cpu& cpu) {
-        if (!live_check_.on() || cpu.pc >= 0x8000 || cpu.mpr[1] != 0xF8) return;
+        if (!live_check_.on() || cpu.mpr[1] != 0xF8) return;
+        if (const int i = moved_here(bus, cpu); i >= 0) {       // compared like the others
+            static const auto all = [] { std::vector<LiveRoutine> l; for (std::size_t k = 0; k < finder().size(); ++k) l.push_back({finder()[int(k)].name, 0, 0, {}, finder()[int(k)].run}); return l; }(); const auto& same = all[std::size_t(i)];
+            if (live_check_.wants(same, bus.vdc.video.sequence())) live_check_(same, bus, cpu);
+            return;
+        }
+        if (cpu.pc >= 0x8000) return;
         const auto& here = live_here(cpu.pc); if (here.none()) return;
         for (std::size_t i = 0; i < live_count; ++i) if (here[i] && fits(i, bus, cpu) && live_check_.wants(live(i), bus.vdc.video.sequence())) live_check_(live(i), bus, cpu);
     }
     WorkTime work_time_;
     LiveCheck live_check_;
     bool ours_before_ = false;
-    std::uint64_t live_calls_[live_count]{};
+    std::uint64_t live_calls_[live_count]{}; std::vector<std::uint64_t> moved_calls_ = std::vector<std::uint64_t>(finder().size());
     // The script engine and the text decoder. Returns whether the C++ took over.
     bool tell_story(pce::Bus& bus, pce::Cpu& cpu) {
         const std::span<std::uint8_t> game{bus.bytes->data(), bus.bytes->size()};
