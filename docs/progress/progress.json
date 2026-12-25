@@ -44,7 +44,7 @@
     [
      "part",
      "Gamepad and sound",
-     "Both work on the player's PC. The D-pad, turned by a quarter there, is turned back in build 24."
+     "Both work on the player's PC. The D-pad, turned by a quarter there, is put right in build 25."
     ],
     [
      "part",
@@ -564,7 +564,7 @@
  "next": [
   [
    "Needs you",
-   "Play build 24",
+   "Play build 25",
    "A few hours of normal play would show whether the story works in order. Only separate scenes were tested here."
   ],
   [

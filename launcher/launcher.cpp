@@ -114,7 +114,7 @@ private:
     fs::path root_, data_; std::vector<fs::path> more_; Choices choices_; window::Letters letters_; window::MenuWindow menu_; std::optional<window::SavedParty> saved_;
     SDL_Window* window_ = nullptr; SDL_Renderer* renderer_ = nullptr; SDL_Texture* texture_ = nullptr; std::vector<SDL_Gamepad*> pads_;
     Screen screen_ = Screen::menu; int tab_ = window::play, selected_ = 0; std::vector<Entry> entries_; std::string problem_; languages::Lines told_; int told_line_ = 0;
-    bool quit_ = false, dirty_ = true, shown_ = false, pad_used_ = false; int result_ = 0; std::optional<std::pair<bool, int>> waiting_;      // for a key or button: on the pad?, which
+    bool new_game_ = false, quit_ = false, dirty_ = true, shown_ = false, pad_used_ = false; int result_ = 0; std::optional<std::pair<bool, int>> waiting_;      // for a key or button: on the pad?, which
     setup::Files files_; std::thread work_; bool working_ = false; std::mutex lock_; std::string doing_, went_wrong_, picked_; double part_ = 0; bool finished_ = false; int stick_ = 0;
 
     static bool shift_held() {
@@ -169,12 +169,13 @@ private:
     // --- the game
 
     std::vector<fs::path> arguments() const {
-        const bool card = fs::exists(data_ / "syscard.pce");
+        const bool card = fs::exists(data_ / "syscard.pce") && !choices_.get("built_in_card");
         std::vector<fs::path> a{"--system-card-reset", "super", card ? data_ / "syscard.pce" : fs::path("free"), "9000000000000000", "9000000000000000000", "hybrid",
             "--disc", data_ / "ed_en.cue", "--bram", data_ / "save.bram", "--bram-live", data_ / "save.bram", "--joypad", "2", "--joypad-region", "usa",
             "--video-output", "continuous", "--audio-output", "on", "--cd-unknown-status", "gear-good",
             "--input-profile", root_ / "input.json", "--quick-state-dir", data_ / "quicksave", "--screenshot-dir", root_ / "screenshots",
             "--marks-dir", data_ / "marks", "--language-data", data_ / "japanese.dif", "--from-launcher", "on"};
+        if (new_game_) { a.push_back("--new-game"); a.push_back("on"); }
 #ifndef PUBLIC_EDITION
         unsigned n = 1; char name[32]; do std::snprintf(name, sizeof name, "play-%04u.jsonl", n++); while (fs::exists(root_ / "playlogs" / name));
         a.push_back("--residual-log"); a.push_back(root_ / "playlogs" / name);
@@ -193,7 +194,8 @@ private:
         process::Running running(game, with, data_ / "last-run.txt");
         for (;;) { if (const auto code = running.ended(shown_ ? 50 : 1000)) return *code; if (shown_) { SDL_Event e; while (SDL_PollEvent(&e)) {} } }
     }
-    void start_game() {
+    void start_game(bool anew = false) {
+        new_game_ = anew;
         for (const auto& folder : {data_ / "quicksave", data_ / "marks", root_ / "screenshots"}) fs::create_directories(folder);
 #ifndef PUBLIC_EDITION
         fs::create_directories(root_ / "playlogs");
@@ -201,7 +203,7 @@ private:
         for (auto* p : pads_) SDL_CloseGamepad(p); pads_.clear(); if (shown_) SDL_HideWindow(window_);
         int code = 1; std::string wrong;
         try {
-            do code = play(arguments()); while (code == ed::language::start_again_code);
+            do code = play(arguments()); while (code == ed::language::start_again_code && !(new_game_ = false));
             // Some graphics drivers can't do the shaders. The plain picture always works.
             if (code && code != ed::language::to_launcher_code) {
                 std::ifstream log(data_ / "last-run.txt"); const std::string why((std::istreambuf_iterator<char>(log)), {});
@@ -250,12 +252,14 @@ private:
     void play_lines() {
         std::string newest; if (saved_ && saved_->files) { char time[16]; std::snprintf(time, sizeof time, "  %d:%02d", saved_->minutes / 60, saved_->minutes % 60); newest = saved_->place + time; }
         action("", "Play", newest, newest.empty() ? "Starts the game" : "Starts the game. At the right is your newest save", [this] { start_game(); });
+        if (!newest.empty()) action("", "New game", "", "Starts from the beginning. Your saves stay until you save over one", [this] { start_game(true); });
         const bool both = fs::exists(data_ / "japanese.dif"); const window::Standing start{window::play, 0, "Start"};
         std::vector<std::string> names{"English"}; std::vector<long> numbers{0}; if (both) { names.push_back("Japanese"); numbers.push_back(1); }
         for (const auto& f : ed::language::files_in(root_ / "languages")) { names.push_back(f.name); numbers.push_back(long(f.number)); }
         const auto chosen = std::find(numbers.begin(), numbers.end(), choices_.get("language")); const int language = chosen == numbers.end() ? 0 : int(chosen - numbers.begin());
         setting(start, "Language", names, language, both ? "Your saves work in all of them. More can be added: see below" : "For Japanese, copy your disc image (.bin) into this game's folder and open this window again", [this, numbers](int to) { choices_.set("language", numbers[std::size_t(to)]); speak(); refresh(); });
         const long resume = choices_.get("resume"); setting(start, "Resume where you quit", {"Off", "On"}, resume != 0, "Goes on at the very moment you left the game", [this](int to) { choices_.set("resume", to); refresh(); });
+        if (fs::exists(data_ / "syscard.pce")) setting(start, "System Card", {"Yours", "Built in"}, choices_.get("built_in_card") != 0, "Yours starts with its own program. Built in is quicker and all C++; a few instruments sound different. Quick saves only load with the same one", [this](int to) { choices_.set("built_in_card", to); refresh(); });
         setting(start, "Skip this window", {"Off", "On"}, choices_.get("launcher_skip") != 0, "Starts the game at once. Hold Shift while it starts, or choose Back to the launcher in the game's menu (F1), to see this again", [this](int to) { choices_.set("launcher_skip", to); refresh(); });
         action("Folders", "Screenshots", "", "Opens the folder with your pictures", [this] { open_folder(root_ / "screenshots"); });
         action("Folders", "Mods", "", "Opens the folder with the mods. README.txt in it says how to make one", [this] { open_folder(root_ / "mods"); });

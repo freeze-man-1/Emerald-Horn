@@ -33,7 +33,7 @@ public:
         entered_ = false;
         if (wish == allow && !listing_) return;
         const auto place = pce::Bus::physical(cpu, cpu.pc);
-        if (cpu.pc >> 13 == 7 && !cpu.mpr[7]) { if (ours) now_ = nullptr; ++card; return; }                      // the System Card, if there is one
+        if ((cpu.pc >> 13 == 7 && !cpu.mpr[7]) || place >> 13 < 0x20 || (cpu.pc >= 0x2200 && cpu.pc < 0x2300)) { if (ours) now_ = nullptr; ++card; return; }                      // the System Card, if there is one
         if (ours || !now_ || cpu.pc < last_ - 0x100 || cpu.pc > last_ + 0x100) {
             const auto key = std::uint64_t(place) << 8 | bus.bytes->data()[place]; auto& s = found[key]; now_ = &s;
             entered_ = true;

@@ -2,6 +2,7 @@
 // subtitles of speech. connecting_routines.hpp explains how these pieces work.
 #pragma once
 #include "connecting_map.hpp"
+#include <utility>
 
 namespace ed::links {
 
@@ -236,9 +237,12 @@ inline bool begin_new_area(Core& m) {                               // where a n
 inline bool begin_new(Core& m) { m.come_back_to(0x652F); return begin_new_area(m); }
 inline bool count_the_saves(Core& m) { m.put(wish, 0); return other_bank(m, 0x64EE, 0x6B); }
 inline bool saves_window(Core& m) { return call(m, 0x657F, 0x6722, 13); }
+// The launcher's "New game": the next start doesn't go on with a save. The saves stay.
+inline bool new_game_wanted = false;
 // @73:64c9 how to begin: as the title said
 inline bool as_the_title_said(Core& m) {
     if (m.cpu.a == 0xFF) { m.put(wish, 1); m.cpu.a = no_saves_warning; return m.jump(0x40CA, 15); }
+    if (std::exchange(new_game_wanted, false)) return count_the_saves(m);
     const int said = m.get(wish); m.spend(30);
     if (said & 0x80) return saves_window(m);
     if (said >= 0x24) return other_bank(m, 0x655D, 0x6B);
@@ -400,8 +404,41 @@ inline bool new_window_text(Core& m) {
 }
 // @6c:7990 remember the window's place
 inline bool keep_window_place(Core& m) { const int window = m.get(0x3121); m.cpu.y = std::uint8_t(window); for (int i = 0; i < 5; ++i) m.put(0x77C2 + 8 * i + window, m.get(0x2077 + i)); return m.done(55, m.get(0x207B)); }
+inline bool window_place_of(Core& m) { const int window = m.cpu.y; for (int i = 0; i < 5; ++i) m.put(0x2077 + i, m.get(0x77C2 + 8 * i + window)); return m.done(50, m.get(0x207B)); }
 // @6c:79ad the window's place again
-inline bool window_place_again(Core& m) { const int window = m.get(0x3121); m.cpu.y = std::uint8_t(window); for (int i = 0; i < 5; ++i) m.put(0x2077 + i, m.get(0x77C2 + 8 * i + window)); return m.done(55, m.get(0x207B)); }
+inline bool window_place_again(Core& m) { m.cpu.y = std::uint8_t(m.get(0x3121)); return window_place_of(m); }
+// @6c:79b0 the place of a certain window again
+inline bool certain_window_again(Core& m) { return window_place_of(m); }
+// @71:64b9 name of a kind of armour
+inline bool armour_kind(Core& m) { if (m.cpu.a >= 0x17) m.cpu.a = 0; m.cpu.y = 0x78; m.cpu.x = 0xAC; return m.jump(0x6520, 16); }
+inline void change_of_music(Core& m) {                                  // the song now, and the one before it
+    m.put(0x3277, m.get(0x3275)); m.put(0x3278, m.get(0x3276)); m.put(0x3275, m.cpu.a); m.put(0x3276, m.cpu.x); m.cpu.y = std::uint8_t(m.get(0x3278));
+}
+// @6e:6b19 command: the music from before
+inline bool music_before(Core& m) { m.cpu.a = m.get(0x3277); m.cpu.x = m.get(0x3278); return call(m, 0x6B1F, 0x6B36, 20); }
+// @6e:6b36 other music
+inline bool take_other_music(Core& m) { change_of_music(m); m.spend(60); if (!(m.get(0x2088) & 8)) return m.jump(0x6B4C, 6); std::swap(m.cpu.a, m.cpu.x); return m.jump(0x6B4C, 9); }
+// Another script beside this one, step by step: directions::run_beside does it at once, but
+// not for a script that itself runs beside another.
+// @6e:65c0 beside: whose script
+inline bool beside_whose(Core& m) {
+    m.push(m.get(0x20A8)); m.push(m.get(0x20A4)); m.put(0x20A8, operand(m, 1)); m.cpu.y = 2; m.cpu.a = std::uint8_t(operand(m, 2)); m.put(0x20A4, m.cpu.a); m.spend(50); return call(m, 0x65D1, 0x79D8);
+}
+inline bool beside_over(Core& m, int task) { m.cpu.x = std::uint8_t(task); m.put(0x2099, task); m.put(0x20A4, m.pop()); m.put(0x20A8, m.pop()); return next_command(m, 3); }
+// @6e:65d4 beside: its task
+inline bool beside_task(Core& m) { if (!(m.cpu.p & pce::C)) return beside_over(m, 0xFF); m.push(m.cpu.x); m.push(m.cpu.a); return call(m, 0x65D8, 0x4B33, 20); }
+// @6e:65df beside: it begins
+inline bool beside_begins(Core& m) {
+    const int task = m.cpu.x; const auto own = [&](int at, int value) { m.put(at + task, value); };
+    own(0x2A4A, 1); own(0x2A70, m.pop()); own(0x2A96, m.pop()); own(0x2ABC, m.cpu.mpr[4]); own(0x2AE2, 1); own(0x2B08, 0); own(0x2B2E, m.get(0x20A4)); own(0x29FE, m.get(0x2097));
+    m.spend(110); m.cpu.x = std::uint8_t(m.get(0x2097)); m.put(0x2A24 + m.cpu.x, 0); return beside_over(m, m.cpu.x);
+}
+// @6e:777e command: a certain person, in the party?
+inline bool certain_person_here(Core& m) { m.cpu.a = m.get(0x3280); return call(m, 0x7781, 0x7620); }
+// @6e:7784 command: a certain person's things to the store
+inline bool certain_person_stores(Core& m) { if (m.cpu.p & pce::C) return next_command(m, 1); m.cpu.a = m.cpu.y; return other_bank(m, 0x7787, 0x6B); }
+// @6e:778d command over, things are stored
+inline bool things_are_stored(Core& m) { return next_command(m, 1); }
 // The cursors of menus are kept in one list; each menu has its own part of it.
 // @6d:75ee menu: room for its cursors
 inline bool menu_room(Core& m) {
@@ -801,17 +838,6 @@ inline bool where_to_over(Core& m) { m.put(0x20A1, m.get(0x20A1) - 1); return m.
 
 // table made by tools/make_entries.py
 inline constexpr LiveRoutine start_live_table[] = {
-    {"start: the disc's own words", 0xF8, 0x2B26, {0xC2,0xA2,0x4A,0xA9,0x20,0x85,0xFA,0xA9}, kernel::live<boot_disc>, true},
-    {"start: the first program is there", 0xF8, 0x2CCA, {0xC9,0x00,0xD0,0x06,0xA2,0xFF,0x9A,0x6C}, kernel::live<boot_program>, true},
-    {"start: console", 0x80, 0x4000, {0x64,0x20,0xA9,0x7F,0x8D,0x1F,0x26,0x20}, kernel::live<boot_console>, true},
-    {"start: which System Card", 0x80, 0x4027, {0xE0,0x03,0x90,0x01,0x60,0x62,0x4C,0x35}, kernel::live<boot_card>, true},
-    {"start: Super System Card's memory", 0x80, 0x4095, {0x85,0x21,0x60,0x73,0x00,0x30,0x28,0x3C}, kernel::live<boot_memory>, true},
-    {"start: interrupts", 0x80, 0x403F, {0x60,0x00,0x85,0xFB,0xA9,0x00,0x85,0xF8}, kernel::live<boot_interrupts>, true},
-    {"start: is there a disc?", 0x80, 0x4057, {0x20,0xFF,0x3C,0x2C,0x7B,0xE0,0xAD,0x28}, kernel::live<boot_disc_there>, true},
-    {"start: buttons held", 0x80, 0x405D, {0xAD,0x28,0x22,0x29,0xF7,0xC2,0xD9,0x83}, kernel::live<boot_buttons>, true},
-    {"programs, one after another", 0xF8, 0x3B00, {0x4C,0x27,0x3B,0x4C,0x7C,0x3B,0x4C,0xA1}, kernel::live<programs>, true},
-    {"programs, one after another", 0xF8, 0x3B27, {0x20,0x00,0x40,0x20,0x57,0x40,0x20,0x55}, kernel::live<programs>, true},
-    {"programs: the first", 0xF8, 0x3B2A, {0x20,0x57,0x40,0x20,0x55,0x3B,0xAA,0x10}, kernel::live<first_program>, true},
     {"programs: the next", 0xF8, 0x3B2D, {0x20,0x55,0x3B,0xAA,0x10,0xFA,0x29,0x03}, kernel::live<next_program>, true},
     {"programs: and the next", 0xF8, 0x3B30, {0xAA,0x10,0xFA,0x29,0x03,0x48,0x62,0x53}, kernel::live<program_ended>, true},
     {"where a program is", 0xF8, 0x3B09, {0x4C,0x07,0x3C,0x4C,0xE4,0x3B,0x4C,0xF1}, kernel::live<where_program_is>, true},
@@ -928,6 +954,16 @@ inline constexpr LiveRoutine start_live_table[] = {
     {"a new window's text", 0x6C, 0x6606, {0xAD,0x1B,0x31,0x20,0x6D,0x45,0xA5,0x73}, kernel::live<new_window_text>},
     {"remember the window's place", 0x6C, 0x7990, {0xAC,0x21,0x31,0xA5,0x77,0x99,0xC2,0x77}, kernel::live<keep_window_place>},
     {"the window's place again", 0x6C, 0x79AD, {0xAC,0x21,0x31,0xB9,0xC2,0x77,0x85,0x77}, kernel::live<window_place_again>},
+    {"the place of a certain window again", 0x6C, 0x79B0, {0xB9,0xC2,0x77,0x85,0x77,0xB9,0xCA,0x77}, kernel::live<certain_window_again>},
+    {"name of a kind of armour", 0x71, 0x64B9, {0xC9,0x17,0x90,0x01,0x62,0xA0,0x78,0xA2}, kernel::live<armour_kind>},
+    {"command: the music from before", 0x6E, 0x6B19, {0xAD,0x77,0x32,0xAE,0x78,0x32,0x20,0x36}, kernel::live<music_before>},
+    {"other music", 0x6E, 0x6B36, {0xAC,0x75,0x32,0x8C,0x77,0x32,0xAC,0x76}, kernel::live<take_other_music>},
+    {"beside: whose script", 0x6E, 0x65C0, {0xA5,0xA8,0x48,0xA5,0xA4,0x48,0xA0,0x01}, kernel::live<beside_whose>},
+    {"beside: its task", 0x6E, 0x65D4, {0x90,0x3C,0xDA,0x48,0x20,0x33,0x4B,0x93}, kernel::live<beside_task>},
+    {"beside: it begins", 0x6E, 0x65DF, {0xA9,0x01,0x9D,0x4A,0x2A,0x68,0x9D,0x70}, kernel::live<beside_begins>},
+    {"command: a certain person, in the party?", 0x6E, 0x777E, {0xAD,0x80,0x32,0x20,0x20,0x76,0xB0,0x07}, kernel::live<certain_person_here>},
+    {"command: a certain person's things to the store", 0x6E, 0x7784, {0xB0,0x07,0x98,0x20,0x63,0x48,0x2C,0x81}, kernel::live<certain_person_stores>},
+    {"command over, things are stored", 0x6E, 0x778D, {0x4C,0x63,0x64,0x20,0x69,0x48,0x2C,0xC4}, kernel::live<things_are_stored>},
     {"menu: room for its cursors", 0x6D, 0x75EE, {0xAD,0x21,0x31,0xD0,0x05,0x9C,0x51,0x32}, kernel::live<menu_room>},
     {"menu: its cursors are gone", 0x6D, 0x760E, {0xAD,0x21,0x31,0xF0,0x06,0x20,0x77,0x45}, kernel::live<menu_room_back>},
     {"write small number: this many digits", 0x68, 0x51B4, {0x85,0x00,0x64,0x01,0x64,0x02,0x62,0x91}, kernel::live<small_number>},
@@ -1007,6 +1043,18 @@ inline constexpr LiveRoutine start_live_table[] = {
     {"where to: wait", 0x6E, 0x7869, {0x20,0xC4,0x54,0xBD,0x24,0x2A,0xF0,0xF8}, kernel::live<where_to_wait>},
     {"where to: chosen", 0x6E, 0x786C, {0xBD,0x24,0x2A,0xF0,0xF8,0x10,0x03,0x62}, kernel::live<where_to_chosen>},
     {"where to: script goes on", 0x6E, 0x7881, {0xC6,0xA1,0x4C,0xE1,0x54,0xA5,0x99,0x20}, kernel::live<where_to_over>},
+
+    {"start: the disc's own words", 0xF8, 0x2B26, {0xC2,0xA2,0x4A,0xA9,0x20,0x85,0xFA,0xA9}, kernel::live<boot_disc>, true},
+    {"start: the first program is there", 0xF8, 0x2CCA, {0xC9,0x00,0xD0,0x06,0xA2,0xFF,0x9A,0x6C}, kernel::live<boot_program>, true},
+    {"start: console", 0x80, 0x4000, {0x64,0x20,0xA9,0x7F,0x8D,0x1F,0x26,0x20}, kernel::live<boot_console>, true},
+    {"start: which System Card", 0x80, 0x4027, {0xE0,0x03,0x90,0x01,0x60,0x62,0x4C,0x35}, kernel::live<boot_card>, true},
+    {"start: Super System Card's memory", 0x80, 0x4095, {0x85,0x21,0x60,0x73,0x00,0x30,0x28,0x3C}, kernel::live<boot_memory>, true},
+    {"start: interrupts", 0x80, 0x403F, {0x60,0x00,0x85,0xFB,0xA9,0x00,0x85,0xF8}, kernel::live<boot_interrupts>, true},
+    {"start: is there a disc?", 0x80, 0x4057, {0x20,0xFF,0x3C,0x2C,0x7B,0xE0,0xAD,0x28}, kernel::live<boot_disc_there>, true},
+    {"start: buttons held", 0x80, 0x405D, {0xAD,0x28,0x22,0x29,0xF7,0xC2,0xD9,0x83}, kernel::live<boot_buttons>, true},
+    {"programs, one after another", 0xF8, 0x3B00, {0x4C,0x27,0x3B,0x4C,0x7C,0x3B,0x4C,0xA1}, kernel::live<programs>, true},
+    {"programs, one after another", 0xF8, 0x3B27, {0x20,0x00,0x40,0x20,0x57,0x40,0x20,0x55}, kernel::live<programs>, true},
+    {"programs: the first", 0xF8, 0x3B2A, {0x20,0x57,0x40,0x20,0x55,0x3B,0xAA,0x10}, kernel::live<first_program>, true},
 };
 
 } // namespace ed::links

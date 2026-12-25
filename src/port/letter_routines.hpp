@@ -8,6 +8,7 @@
 #include "language.hpp"
 #include "live_routine.hpp"
 #include "rewritten_routines.hpp"
+#include <cstdio>
 #include <map>
 #include <utility>
 
@@ -259,8 +260,17 @@ inline bool put_small_letter(Desk& desk) {
     return true;
 }
 
-inline bool text_up(Desk& desk) { return sensible(desk) && scroll_up(desk, desk.pool, desk.window(), desk.frame()); }
-inline bool text_down(Desk& desk) { return sensible(desk) && scroll_down(desk, desk.pool, desk.window(), desk.frame()); }
+// For data/last-run.txt: C++ that stepped aside, and in what state.
+inline bool declined(const Desk& desk, const char* what) {
+    static int told = 0; const auto w = desk.window();
+    if (told++ < 20) std::fprintf(stderr, "left to the original: %s, window %d %d %d %d, pen %d, colours %02x %02x %02x, tiles %d\n", what, w.left, w.top, w.width, w.height, desk.get(memory::pen_y),
+        desk.get(memory::in_code(0x6C, 0x6210)), desk.get(memory::in_code(0x6C, 0x621D)), desk.get(memory::in_code(0x6C, 0x622A)), desk.pool.used);
+    return false;
+}
+// Moving whole lines doesn't depend on the pen or its colours.
+inline bool window_is_sensible(const Desk& desk) { const auto w = desk.window(); return w.width >= 3 && w.width <= 64 && w.height >= 3 && w.height <= 32; }
+inline bool text_up(Desk& desk) { return (window_is_sensible(desk) && scroll_up(desk, desk.pool, desk.window(), desk.frame())) || declined(desk, "text up"); }
+inline bool text_down(Desk& desk) { return (window_is_sensible(desk) && scroll_down(desk, desk.pool, desk.window(), desk.frame())) || declined(desk, "text down"); }
 inline bool frame_around(Desk& desk) {
     if (desk.get(memory::keep_frame)) { desk.put(memory::keep_frame, 0); return true; }
     if (!sensible(desk)) return false;

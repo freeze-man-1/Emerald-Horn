@@ -17,6 +17,7 @@ SYSTEM CARD
   Not needed any more. Without one, a few instruments of the sound chip are
   this port's own and sound slightly different. To use yours, copy it (Super
   System Card 3.0 USA, or Super CD 3.1) into this folder before setup.
+  With yours in place, the launcher lets you choose: Yours or Built in.
   Quick saves only load with the same choice. In-game saves always do.
 
 CONTROLS
@@ -24,6 +25,8 @@ CONTROLS
   Enter   Run             X  button II (menu, cancel)
   Shift   Select          Hold Z while walking to run
   Gamepads work too: A = I, B = II, Start = Run, Back = Select.
+  New game: in the launcher, below Play. Your saves stay until you save over one.
+  (In the original: hold X while the game starts, for a list of saves with New game.)
   If the D-pad walks the wrong way: Controls page, Gamepad, Up, Right, Down
   and Left; press the direction you want for each.
 
