@@ -560,7 +560,8 @@ inline bool defeated_over(Core& m) { return other_bank(m, 0x7DBD, 0x70); }
 struct Room { int slot, way, first, top; };
 inline int in_the_way(Core& m, const Room& r) {                     // -1 nobody, $ff the edge, or who
     m.put(0x3225, r.first); const int x = (m.get(0x41E7 + r.way) + m.get(0xE817 + r.slot)) & 0xFF, y = (m.get(0x41F9 + r.way) + m.get(0xE824 + r.slot)) & 0xFF, wide = m.get(0xE983 + r.slot), high = m.get(0xE990 + r.slot);
-    m.put(0x6C66, r.top); m.put(0x6C82, r.first); m.put(0x6C87, r.slot); m.put(0x5340, x);
+    for (const auto& [at, value] : {std::array{0x6C66, r.top}, std::array{0x6C82, r.first}, std::array{0x6C87, r.slot}}) m.ram(memory::in_code(0x6F, std::uint32_t(at))) = std::uint8_t(value);
+    m.put(0x5340, x);
     if (x >= 20 || x + wide >= 21) return 0xFF;
     m.put(0x5356, y); if (y < r.top || y >= 18 || y + high >= 19) return 0xFF;
     m.put(0x5350, wide); m.put(0x5366, high);
