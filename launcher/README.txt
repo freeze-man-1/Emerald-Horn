@@ -15,7 +15,7 @@ ORIGINAL CODE (new in build 22)
             then, and lists every place once in data\original-code.txt. The game
             goes on as always. That file is what helps to finish the port.
     Stop    the game ends at the first such place, as if that code were gone.
-            Save first. The opening film ends it at once.
+            Choose it in F1 after loading a save; the opening film ends it at once.
     Allow   says nothing.
   A note is no fault of the game.
 
