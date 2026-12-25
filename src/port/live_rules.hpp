@@ -204,9 +204,13 @@ public:
                 }
                 if (wish == OriginalCode::Wish::tell && fresh) {
                     const auto path = folder_.empty() ? std::filesystem::path("data/original-code.txt") : folder_ / "original-code.txt";
-                    std::error_code error; if (!path.parent_path().empty()) std::filesystem::create_directories(path.parent_path(), error);
-                    std::ofstream out(path, std::ios::app); if (out) out << OriginalCode::line(*fresh) << '\n';
-                    notice_ = OriginalCode::line(*fresh);
+                    const auto line = OriginalCode::line(*fresh);
+                    if (!told_read_) { told_read_ = true; std::ifstream in(path); for (std::string old; std::getline(in, old);) told_.insert(old.substr(0, 31)); }
+                    if (told_.insert(line.substr(0, 31)).second) {                       // each place once, however often one plays
+                        std::error_code error; if (!path.parent_path().empty()) std::filesystem::create_directories(path.parent_path(), error);
+                        std::ofstream out(path, std::ios::app); if (out) out << line << '\n';
+                    }
+                    if (const auto picture = bus.vdc.video.sequence(); !note_at_ || picture > note_at_ + 900) { note_at_ = picture; notice_ = line; }     // not one after another during films
                 }
                 return false;
             }
@@ -422,7 +426,7 @@ private:
 
     std::filesystem::path folder_;
     char last_command_[80] = "";
-    bool stop_requested_ = false;
+    bool stop_requested_ = false, told_read_ = false; std::set<std::string> told_; std::uint64_t note_at_ = 0;
     std::string notice_;
     std::optional<OriginalCode::Stretch> stopped_at_;
     TurnPlayer turns_;
