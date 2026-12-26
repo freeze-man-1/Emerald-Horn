@@ -565,13 +565,16 @@ struct SubtitleHost {
 struct SubtitleBar {
     static constexpr int up = 0xB7;                                                // the lines where it stands
     int part, motion, edge, speed, there;                                          // places of its state: motion 1 goes up, 2 goes down, bit 7 begins anew
-    int down = 0xDE; bool stays = false;                                           // stays: it can only go down
+    int down = 0xDE; bool stays = false; int still = 0xF7;                                           // stays: it can only go down
     static std::optional<SubtitleBar> find(const FilmMemory& reach, int at) {
         if (film_code(reach, at, "a900f012")) at += 0x16;                          // something that is only used at the end
         const bool stays = film_code(reach, at, "a9018d....ad....480a68297f8d....f0313af02e9007a9b78d");
         if (!stays && !film_code(reach, at, "a9018d....ad....480a68297f8d....f04d3af02e9007a9b78d")) return std::nullopt;
         const int motion = *reach.word(at + 6);
-        return SubtitleBar{*reach.word(at + 3), motion, motion + 1, motion + 2, *reach.word(at + 0x2D), *reach.read(at + 0x29), stays};
+        SubtitleBar bar{*reach.word(at + 3), motion, motion + 1, motion + 2, *reach.word(at + 0x2D), *reach.read(at + 0x29), stays};
+        // The line where the picture ends; film 2e changes it in the code.
+        for (int i = 0x30; i < 0x80; ++i) if (film_code(reach, at + i, "030613..2300a7f3")) { bar.still = *reach.read(at + i + 3); break; }
+        return bar;
     }
     void step(Machine& m) const {
         m.put(part, 1);
@@ -579,23 +582,24 @@ struct SubtitleBar {
         const auto split_at = [&](int line) { m.video(0, 6); m.video_word(line); };         // not noted in $F7: that belongs to whoever was interrupted
         if (way == 1 && !stays) {
             const int line = anew ? down : m.get(edge) - m.get(speed); m.put(edge, line);
-            if (!anew && line <= up) { m.put(motion, 0); split_at(0xF7); } else split_at(line + 0x40);
+            if (!anew && line <= up) { m.put(motion, 0); split_at(still); } else split_at(line + 0x40);
         } else if (way > 1) {
             const int line = anew ? up : (m.get(edge) + m.get(speed)) & 0xFF; m.put(edge, line);
             if (!anew && line >= down) { m.put(there, 0); m.put(motion, 0); return; }
             split_at(line + 0x40);
-        } else split_at(0xF7);
+        } else split_at(still);
         m.put(0x20F3, m.get(0x20F3) | 4); m.video(0, 5); m.video(1, m.get(0x20F3));          // the interrupt is wanted
     }
 };
 // What the film's routine does around the subtitles: it begins with a call to the film's
 // own part, moves the bar, and can give the line interrupt back to the console.
-struct SubtitleCaller { int own = 0, bar = 0, step = 0; bool can_rest = false; int gives_back = 0; };
+struct SubtitleCaller { int own = 0, bar = 0, step = 0, shift = 0; bool can_rest = false; int gives_back = 0; };
 inline std::optional<SubtitleCaller> subtitle_caller(const FilmMemory& reach, int at) {
     SubtitleCaller c; const auto is = [&](std::string_view pattern) { return film_code(reach, at, pattern); };
     if (!is("20....")) return std::nullopt;
     c.own = *reach.word(at + 1); at += 3;
-    if (is("a900f0069c....20....")) at += 10;                                       // film 2e: pieces it never uses
+    if (is("a9..f0069c....20....a9..f011ad....f00c1f44099c....20....ee")) { c.shift = at; at += 31; }      // film 2e: the picture becomes smaller, and larger again
+    if (is("a900f0069c....20....")) at += 10;
     if (is("a900f011ad....f00c")) at += 21;
     if (is("ad....f00320....")) { c.bar = *reach.word(at + 6); at += 8; }
     else if (is("ad....f006ef2e0320....")) { c.can_rest = true; c.bar = *reach.word(at + 9); at += 11; }
@@ -607,6 +611,32 @@ inline std::optional<SubtitleCaller> subtitle_caller(const FilmMemory& reach, in
     c.step = *reach.word(at + 1);
     return c;
 }
+// Film 2e makes its picture 32 lines smaller for a while and moves the subtitles along.
+// Its script puts in what is to be done, and the code changes numbers in itself: the
+// lines where the picture ends and where the letters begin and end.
+struct SubtitleShift {
+    Machine& m; const FilmMemory& reach; SubtitleState& s;
+    void now(int at) {                                                             // at: two switches, each with the routine it is for
+        if (m.get(at + 1)) { m.put(at + 1, 0); run(m.word(at + 8)); }
+        if (m.get(at + 11) && m.get(m.word(at + 15)) && m.get(0x2044) & 2) { m.put(at + 11, 0); run(m.word(at + 26)); m.put(at + 1, m.get(at + 1) + 1); }
+    }
+private:
+    void run(int at) {
+        if (film_code(reach, at, "a9..8d....a9..20....20....")) { s.bottom = std::uint8_t(m.get(at + 1)); letters(std::int8_t(m.get(at + 6))); at += 13; }
+        for (; film_code(reach, at, "ad....1869..8d....ad....69..8d...."); at += 17) {
+            const int low = m.word(at + 1), high = m.word(at + 10), line = (m.get(low) | m.get(high) << 8) + (m.get(at + 5) | m.get(at + 13) << 8);
+            m.put(low, line); m.put(high, line >> 8); m.spend(45);
+        }
+        if (film_code(reach, at, "a9..8d....60")) m.put(m.word(at + 3), m.get(at + 1));       // the bar is there at once
+    }
+    void letters(int down) {                                                       // those that are shown now
+        const int count = s.list_bytes / 8; if (!count) return;
+        for (int i = 0; i < count; ++i) { const int at = int(s.list) + i * 8, y = m.word(at) + down; m.word(at, y); }
+        if (s.busy) return;
+        m.video(0, 0); m.video_word(0x7F00); m.video(0, 2); for (int i = 0; i < count * 8; ++i) m.video(1 + (i & 1), m.get(int(s.list) + i));
+        m.video(0, 0x13); m.video_word(0x7F00); m.spend(unsigned(count) * 190);
+    }
+};
 // Everything after the film's own part. `after`: where that comes back to.
 inline bool film_subtitles_frame(Machine& m, const FilmSubtitles& film, const SubtitleCaller& caller) {
     auto* ram = m.bus.bytes->data(); auto state = subtitle_state(ram, film); const Ram view{ram, m.bus.bytes->size()}; const auto reach = film_memory(view, 0x69);
@@ -615,6 +645,7 @@ inline bool film_subtitles_frame(Machine& m, const FilmSubtitles& film, const Su
     SubtitleHost host{m, ram, ram + memory::stats(std::uint32_t(0xE987 + film.moved))}; Subtitles subtitles(state, host);
     if (!subtitles.can_step()) return false;
     const bool idle = !state.running;
+    if (caller.shift) { SubtitleShift{m, reach, state}.now(caller.shift); if (bar) bar = SubtitleBar::find(reach, caller.bar); else if (caller.bar && m.get(film.state + 8)) bar = SubtitleBar::find(reach, caller.bar); }
     if (bar) bar->step(m);
     if (const int at = caller.gives_back) { m.put(m.word(at + 7), m.get(at + 5)); m.put(m.word(at + 12), m.get(at + 10)); m.put(m.word(at + 15), 0); }
     const auto work = subtitles.step();

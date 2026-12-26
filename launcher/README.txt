@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, build 29: clean item explanations at higher resolutions)
+EMERALD DRAGON - PC PORT (static recompilation, build 30: next goal and stats preview corrected, new CRT and LCD filters, the original marked in every menu)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
@@ -69,6 +69,13 @@ IN-GAME MENU (F1)
   statistics, jukebox, language, back to the launcher), Picture, Sound, Controls,
   Game, Battle, Extras (randomizer, mistakes of the original) and Mods. Mods and
   some others say "next start". Gamepad: Back + Start.
+  A small golden gem at the right of a line says that this is how the original
+  game is. Below the list you read what the original has. On a bar, the golden
+  tick is the original's place. Lines without either belong to something that
+  only this port has. Not everything starts as in the original: smooth edges,
+  rewind, the mouse, skipping spoken lines, the map, the next goal and the
+  comparison in shops are switched on. "Set everything to original" (page Play,
+  here and in the launcher) turns all of that back, after asking.
   Your choices are kept in mods\menu-choices.txt. Delete it to forget them.
   Smooth motion is for screens faster than 60 Hz. While you walk about, pictures
   between two steps are shown. Battles, menus and films stay as they were, and
@@ -79,12 +86,23 @@ IN-GAME MENU (F1)
   Shader has old screens to choose from: fine lines, an old television with a
   bent screen, a handheld, an arcade screen, soft, and more. Shader strength
   makes the lines and grids weaker or stronger. They need a graphics card that
-  can do it; otherwise the plain picture is shown.
+  can do it; otherwise the plain picture is shown. Three are the most careful:
+    CRT, glowing        a flat tube with stripes in three colours, lines that get
+                        wider where it is bright, and a glow (in the style of
+                        CRT-Royale)
+    CRT, curved glass   bent, with round corners and a slot mask (in the style of
+                        CRT-Geom)
+    LCD, coloured cells every dot is a red, a green and a blue cell with a dark
+                        gap around it, as on a handheld (in the style of LCD-Grid)
+  The CRTs are nearly as bright as the plain picture. All three look best full
+  screen, from about 1080 lines on; at 4K their stripes get wider by themselves.
   Internal resolution (2x to 4x) draws the ground and every figure in more dots.
   Pixel style says how: Sharp squares (exactly the original's dots), Clean lines
   (finer steps, no new colours), Smooth edges (slanted lines), Rounded (corners
   and dots become round too), Painted (dot patterns become mixed colours, with
-  soft shades). Original is the original look. Windows of 960 x 720 and more
+  soft shades), Long slopes (as Smooth edges, but lines that climb one dot in
+  many become straight as well, which shows most in films and portraits; in the
+  style of ScaleFX and xBRZ). Original is the original look. Windows of 960 x 720 and more
   show the difference best.
   Show enemy HP puts a bar, the number, or both under every enemy.
   Battle speed (2x to 4x) speeds up everyone's moves. The music, your own

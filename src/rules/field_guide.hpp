@@ -27,10 +27,11 @@ struct Source {
 };
 
 struct Area { int x = 0, y = 0, width = 1, height = 1; bool operator==(const Area&) const = default; };      // in tiles
-struct Exit { std::vector<Area> places; int area = 0, room = 0, entrance = 0; bool operator==(const Exit&) const = default; };
+// `there`: false if it belongs to a figure that isn't in the room now, but may be later in the story.
+struct Exit { std::vector<Area> places; int area = 0, room = 0, entrance = 0; bool there = true; bool operator==(const Exit&) const = default; };
 // What a room's scripts do somewhere: `places` is empty if it can be anywhere in the room.
 struct Named { int name = 0; std::vector<Area> places; };            // the place's name, as a number of the save list
-struct Noted { int flag = 0; std::vector<Area> places; };            // makes a note of something: see `flag_number`
+struct Noted { int flag = 0; std::vector<Area> places; bool there = true; };            // makes a note of something: see `flag_number`
 struct Entrance { int room = 0, name = -1; };
 inline constexpr int flag_number(int set, int number) { return set * 256 + number; }     // set 0: story flags
 inline constexpr int first_room = 0x13;
@@ -60,6 +61,7 @@ private:
     int word(int at) const { return s.script(at) | s.script(at + 1) << 8; }
     std::vector<int> tables(int group) const;
     std::vector<Area> place_of(int table, std::size_t number) const; // where somebody stands
+    bool is_there(int table, std::size_t number) const;              // ... and whether, as things are now
     int entry(int table, int id) const;                              // where a script of a table begins, or 0
     void follow(int start, bool every_way, Found&, int room = 0) const;
 };

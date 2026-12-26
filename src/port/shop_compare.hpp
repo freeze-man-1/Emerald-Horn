@@ -71,7 +71,7 @@ inline void write(Screen& s, int number) {
         if (!can) say(17, line++, worse, "Can't use it");
         else if (now.equipment[std::size_t(PartyRules::equipment_slot(thing))] == number) say(17, line++, white, "Wears it");
         else {
-            Party then = party; PartyRules(then, tables).equip_new(slot, number); const auto& after = then.members[std::size_t(slot)];
+            Party then = party; PartyRules(then, tables).try_on(slot, number); const auto& after = then.members[std::size_t(slot)];
             int x = 17;                                              // in narrow letters; what finds no room is in the details at the left too
             const auto change = [&](const char* label, int by, bool good) {
                 const auto size = std::to_string(std::abs(by)); const int wide = 6 + (int(size.size()) * 5 + 8) / 4;

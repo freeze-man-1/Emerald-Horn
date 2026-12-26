@@ -20,7 +20,7 @@ inline Standing standing(std::string_view id, std::string_view section) {
     static constexpr Known known[] = {
         {"quick_save", play, "Quick saves"}, {"quick_load", play, "Quick saves"}, {"slots", play, "Quick saves"},
         {"party", play, "Your journey"}, {"guide", play, "Your journey"}, {"atlas", play, "Your journey"}, {"statistics", play, "Your journey"}, {"jukebox", play, "Your journey"},
-        {"language", play, "The game"}, {"screenshot", play, "The game"}, {"launcher", play, "The game"}, {"quit", play, "The game"},
+        {"language", play, "The game"}, {"screenshot", play, "The game"}, {"originals", play, "The game"}, {"launcher", play, "The game"}, {"quit", play, "The game"},
         {"port_view", picture, "Window"}, {"fullscreen", picture, "Window"}, {"shader", picture, "Window"}, {"filter_strength", picture, "Window"}, {"fill_sides", picture, "Window"},
         {"internal_resolution", picture, "Dots and letters"}, {"pixel_style", picture, "Dots and letters"}, {"sharp_letters", picture, "Dots and letters"}, {"smooth_motion", picture, "Dots and letters"},
         {"colours", picture, "Colours"}, {"colour_filter", picture, "Colours"}, {"less_flashing", picture, "Colours"},
@@ -49,9 +49,10 @@ inline Standing standing(std::string_view id, std::string_view section) {
 }
 
 // How a setting with these choices is drawn.
-inline Line setting_line(const Standing& where, std::string label, const std::vector<std::string>& choices, int at) {
+inline Line setting_line(const Standing& where, std::string label, const std::vector<std::string>& choices, int at, int original = -1) {
     Line line; line.heading = where.heading; line.label = std::move(label); line.at = at; line.last = int(choices.size()) - 1;
     if (at >= 0 && at <= line.last) line.value = choices[std::size_t(at)];
+    if (original >= 0 && original <= line.last) { line.original = original; line.original_name = choices[std::size_t(original)]; }
     const auto percent = std::count_if(choices.begin(), choices.end(), [](const std::string& c) { return c.ends_with('%'); });
     line.kind = choices.size() == 2 && choices[0] == "Off" && choices[1] == "On" ? Line::on_off : percent > 3 ? Line::amount : Line::choice;
     return line;
@@ -59,6 +60,7 @@ inline Line setting_line(const Standing& where, std::string label, const std::ve
 
 // What the window itself can do, in the order of their numbers in menu-choices.txt.
 inline const std::vector<std::string> widescreen_choices{"Off", "16:9", "21:9", "Fit window", "32:9"},
-    shader_choices{"Off", "Sharp", "CRT", "Smooth", "LCD", "Mono", "CRT mask", "Fine lines", "Old television", "Handheld", "Arcade", "Soft"};
+    shader_choices{"Off", "Sharp", "CRT", "Smooth", "LCD", "Mono", "CRT mask", "Fine lines", "Old television", "Handheld", "Arcade", "Soft", "CRT, glowing", "CRT, curved glass", "LCD, coloured cells"};
+inline constexpr const char* shader_names[]{"off", "sharp", "crt", "smooth", "lcd", "mono", "crt-mask", "fine-lines", "television", "handheld", "arcade", "soft", "crt-glow", "crt-curved", "lcd-cells"};      // in options.txt
 
 } // namespace ed::window

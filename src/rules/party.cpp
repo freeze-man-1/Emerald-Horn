@@ -301,6 +301,9 @@ void PartyRules::equip_new(int slot, int number) {
     refresh_weapon(slot);
 }
 
+// With a full bag, equip_new() would leave the bonus of the old thing on top of the new one's.
+void PartyRules::try_on(int slot, int number) { discard_equipped(slot, equipment_slot(item(number))); equip_new(slot, number); }
+
 void PartyRules::equip_from_bag(int slot, int position) {
     equip_new(slot, std::exchange(at(slot).bag[position], std::uint8_t(0)));
 }

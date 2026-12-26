@@ -460,7 +460,7 @@
     [
      "done",
      "Next goal on the maps",
-     "The name of the next place, the way there as dots with a star, or what the party says about it. Each of the 77 steps of the story leads to a place found on the disc, 70 of them to the very person or spot."
+     "The name of the next place, the way there as dots with a star, or what the party says about it. Each of the 83 steps of the story leads to a place found on the disc, 76 of them to the very room, person or fight."
     ],
     [
      "done",
@@ -530,7 +530,7 @@
     [
      "done",
      "Smooth motion, more filters, 32:9",
-     "In-between pictures on fast screens while walking, twelve display styles, and very wide windows."
+     "In-between pictures on fast screens while walking, fifteen display styles (new: a glowing tube, curved glass, coloured LCD cells), and very wide windows."
     ],
     [
      "done",
@@ -604,7 +604,7 @@
  "next": [
   [
    "Needs you",
-   "Play build 29",
+   "Play build 30",
    "A few hours of normal play would show whether the story works in order. Only separate scenes were tested here."
   ],
   [
@@ -615,7 +615,7 @@
   [
    "Being made",
    "New features",
-   "Next: a map of the journey, then text read aloud."
+   "Ideas from other ports are listed; the player picks what comes next."
   ],
   [
    "Needs you",

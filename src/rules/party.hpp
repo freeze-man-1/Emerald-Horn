@@ -157,6 +157,7 @@ public:
     static int equipment_slot(const ItemInfo&);                  // 0-3, or 0 if it isn't equipment
     void equip_from_bag(int slot, int position);
     void equip_new(int slot, int item);                          // whatever was there goes in the bag
+    void try_on(int slot, int item);                             // for a look at the numbers: the old thing just goes, full bag or not
     bool unequip(int slot, int where);                           // into the bag; false if there's no room
     bool discard_equipped(int slot, int where);
 

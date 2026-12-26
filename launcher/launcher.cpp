@@ -47,14 +47,13 @@ public:
         kept.load(folder_ / ed::MenuChoices::file_name);
         for (const auto& s : settings) if (const auto found = kept.values.find(s.name); found != kept.values.end()) *s.value = unsigned(std::clamp(found->second, s.low, s.high));
         shader_ = 0; std::ifstream options(root_ / "options.txt"); std::string word;
-        while (options >> word) { if (word[0] == '#') { std::getline(options, word); continue; } if (word == "--display-shader" && options >> word) for (std::size_t i = 0; i < std::size(shader_names); ++i) if (word == shader_names[i]) shader_ = long(i); }
+        while (options >> word) { if (word[0] == '#') { std::getline(options, word); continue; } if (word == "--display-shader" && options >> word) for (std::size_t i = 0; i < std::size(window::shader_names); ++i) if (word == window::shader_names[i]) shader_ = long(i); }
     }
     long get(const std::string& name, long otherwise = 0) const { const auto found = kept.values.find(name); return found == kept.values.end() ? otherwise : found->second; }
     long shader() const { return std::clamp(get("shader", shader_), 0L, long(window::shader_choices.size()) - 1); }
     void set(const std::string& name, long value) { for (const auto& s : settings) if (name == s.name) *s.value = unsigned(value); kept.set(name, value); }
     std::vector<ed::Setting> settings; ed::ModFolders mods; ed::MenuChoices kept;
 private:
-    static constexpr const char* shader_names[] = {"off", "sharp", "crt", "smooth", "lcd", "mono", "crt-mask", "fine-lines", "television", "handheld", "arcade", "soft"};
     ed::Tuning tuning_; ed::ExtraSettings extra_; fs::path folder_, root_; long shader_ = 0;
 };
 
@@ -121,7 +120,7 @@ public:
 
 private:
     struct Entry { Line line; std::string help; std::function<void(int)> change; };         // -1: left, 1: right, 0: Enter
-    enum class Screen { menu, setup, working, problem, told };
+    enum class Screen { menu, setup, working, problem, told, originals };
 
     fs::path root_, data_; std::vector<fs::path> more_; Choices choices_; window::Letters letters_; window::MenuWindow menu_; std::optional<window::SavedParty> saved_;
     SDL_Window* window_ = nullptr; SDL_Renderer* renderer_ = nullptr; SDL_Texture* texture_ = nullptr; std::vector<SDL_Gamepad*> pads_;
@@ -236,10 +235,10 @@ private:
     void open_folder(const fs::path& what) { std::error_code none; if (!what.has_extension()) fs::create_directories(what, none); auto path = utf8(what); std::replace(path.begin(), path.end(), '\\', '/'); SDL_OpenURL(((path.starts_with('/') ? "file://" : "file:///") + path).c_str()); }
     void add(Line line, std::string help, std::function<void(int)> change) { entries_.push_back({std::move(line), std::move(help), std::move(change)}); }
     void action(const char* heading, std::string label, std::string value, std::string help, std::function<void()> what) { Line l; l.heading = heading; l.label = std::move(label); l.value = std::move(value); add(std::move(l), std::move(help), [what](int by) { if (!by) what(); }); }
-    // A setting with these choices; `set` gets the number of the new one.
-    void setting(const window::Standing& where, std::string label, const std::vector<std::string>& names, int at, std::string help, std::function<void(int)> set) {
+    // A setting with these choices; `set` gets the number of the new one. `original`: which one is the original game's, or -1.
+    void setting(const window::Standing& where, std::string label, const std::vector<std::string>& names, int at, std::string help, std::function<void(int)> set, int original = -1) {
         const int last = int(names.size()) - 1;
-        add(window::setting_line(where, std::move(label), names, at), std::move(help), [=](int by) { const int to = by ? std::clamp(at + by, 0, last) : at == last ? 0 : at + 1; if (to != at) set(to); });
+        add(window::setting_line(where, std::move(label), names, at, original), std::move(help), [=](int by) { const int to = by ? std::clamp(at + by, 0, last) : at == last ? 0 : at + 1; if (to != at) set(to); });
     }
     void refresh() {
         entries_.clear(); dirty_ = true;
@@ -249,6 +248,14 @@ private:
             action("", "Back", "", "", [this] { screen_ = Screen::menu; told_.clear(); selected_ = told_line_; refresh(); });
             action("", "Open the folder", "", "", [this] { open_folder(root_ / "languages"); });
             for (const auto& t : told_) { Line l; l.kind = Line::note; l.heading = " "; l.label = t; add(std::move(l), "", [](int) {}); }
+        } else if (screen_ == Screen::originals) {
+            const char* what = "Language, System Card and keys stay. Mods are switched off"; const auto back = [this] { screen_ = Screen::menu; selected_ = told_line_; refresh(); };
+            action("Set everything to original?", "No, keep my settings", "", what, back);
+            action("Set everything to original?", "Yes", "", what, [this, back] {
+                for (const auto& s : choices_.settings) if (const auto original = ed::original_value(s.name)) choices_.set(s.name, *original);
+                for (const char* name : {"widescreen", "shader"}) choices_.set(name, *ed::original_value(name));
+                const auto mods = choices_.mods.mods; for (const auto& mod : mods) if (mod.on) choices_.mods.set(mod.name, false);
+                choices_.read(); back(); });
         } else if (screen_ == Screen::menu) { if (tab_ == window::play) play_lines(); else if (tab_ == window::controls) control_lines(); else setting_lines(); }
         selected_ = std::clamp(selected_, 0, std::max(0, int(entries_.size()) - 1));
     }
@@ -269,10 +276,11 @@ private:
         std::vector<std::string> names{"English"}; std::vector<long> numbers{0}; if (both) { names.push_back("Japanese"); numbers.push_back(1); }
         for (const auto& f : ed::language::files_in(root_ / "languages")) { names.push_back(f.name); numbers.push_back(long(f.number)); }
         const auto chosen = std::find(numbers.begin(), numbers.end(), choices_.get("language")); const int language = chosen == numbers.end() ? 0 : int(chosen - numbers.begin());
-        setting(start, "Language", names, language, both ? "Your saves work in all of them. More can be added: see below" : "For Japanese, copy your disc image (.bin) into this game's folder and open this window again", [this, numbers](int to) { choices_.set("language", numbers[std::size_t(to)]); speak(); refresh(); });
-        const long resume = choices_.get("resume"); setting(start, "Resume where you quit", {"Off", "On"}, resume != 0, "Goes on at the very moment you left the game", [this](int to) { choices_.set("resume", to); refresh(); });
-        if (fs::exists(data_ / "syscard.pce")) setting(start, "System Card", {"Yours", "Built in"}, choices_.get("built_in_card") != 0, "Yours starts with its own program. Built in is quicker and all C++; a few instruments sound different. Quick saves only load with the same one", [this](int to) { choices_.set("built_in_card", to); refresh(); });
+        setting(start, "Language", names, language, both ? "Your saves work in all of them. More can be added: see below" : "For Japanese, copy your disc image (.bin) into this game's folder and open this window again", [this, numbers](int to) { choices_.set("language", numbers[std::size_t(to)]); speak(); refresh(); }, both ? 1 : -1);
+        const long resume = choices_.get("resume"); setting(start, "Resume where you quit", {"Off", "On"}, resume != 0, "Goes on at the very moment you left the game", [this](int to) { choices_.set("resume", to); refresh(); }, 0);
+        if (fs::exists(data_ / "syscard.pce")) setting(start, "System Card", {"Yours", "Built in"}, choices_.get("built_in_card") != 0, "Yours starts with its own program. Built in is quicker and all C++; a few instruments sound different. Quick saves only load with the same one", [this](int to) { choices_.set("built_in_card", to); refresh(); }, 0);
         setting(start, "Skip this window", {"Off", "On"}, choices_.get("launcher_skip") != 0, "Starts the game at once. Hold Shift while it starts, or choose Back to the launcher in the game's menu (F1), to see this again", [this](int to) { choices_.set("launcher_skip", to); refresh(); });
+        action("Start", "Set everything to original", "", "Asks first. Looks, sound and rules as on the console", [this] { screen_ = Screen::originals; told_line_ = selected_; selected_ = 0; refresh(); });
         action("Folders", "Screenshots", "", "Opens the folder with your pictures", [this] { open_folder(root_ / "screenshots"); });
         action("Folders", "Mods", "", "Opens the folder with the mods. README.txt in it says how to make one", [this] { open_folder(root_ / "mods"); });
         action("Folders", "Save editor", "", "Opens a page in your browser that changes save files", [this] { open_folder(root_ / "save-editor.html"); });
@@ -294,16 +302,17 @@ private:
         struct Placed { window::Standing where; std::function<void()> put; }; std::vector<Placed> all;
         const auto place = [&](std::string id, const char* section, std::function<void(const window::Standing&)> put) { const auto where = window::standing(id, section); if (where.tab == tab_) all.push_back({where, [=] { put(where); }}); };
         const auto keep = [this](const char* name) { return [this, name](int to) { choices_.set(name, to); refresh(); }; };
-        place("host.port_view", "Video", [=, this](const auto& w) { setting(w, "Widescreen", window::widescreen_choices, int(std::clamp(choices_.get("widescreen"), 0L, 4L)), "Off shows the original picture. Battles, menus and films keep their own width", keep("widescreen")); });
+        place("host.port_view", "Video", [=, this](const auto& w) { setting(w, "Widescreen", window::widescreen_choices, int(std::clamp(choices_.get("widescreen"), 0L, 4L)), "Off shows the original picture. Battles, menus and films keep their own width", keep("widescreen"), 0); });
         place("host.fullscreen", "Video", [=, this](const auto& w) { setting(w, "Fullscreen", {"Off", "On"}, choices_.get("fullscreen") != 0, "F11 changes it in the game", keep("fullscreen")); });
-        place("host.shader", "Video", [=, this](const auto& w) { setting(w, "Shader", window::shader_choices, int(choices_.shader()), "How the dots are drawn on your screen", keep("shader")); });
+        place("host.shader", "Video", [=, this](const auto& w) { setting(w, "Shader", window::shader_choices, int(choices_.shader()), "How the dots are drawn on your screen", keep("shader"), 0); });
         for (const auto& s : choices_.settings) if (!s.choices.empty()) place(std::string("rule.") + s.name, s.section, [this, &s](const auto& w) {
             // A value from the files that isn't offered gets a place of its own.
             std::vector<std::string> names; std::vector<unsigned> values; for (const auto& [n, v] : s.choices) { names.push_back(n); values.push_back(v); }
             auto at = std::find(values.begin(), values.end(), *s.value) - values.begin();
             if (at == std::ptrdiff_t(values.size())) { at = std::upper_bound(values.begin(), values.end(), *s.value) - values.begin(); values.insert(values.begin() + at, *s.value); names.insert(names.begin() + at, std::to_string(*s.value)); }
-            setting(w, s.label, names, int(at), s.help, [this, name = std::string(s.name), values](int to) { choices_.set(name, values[std::size_t(to)]); refresh(); }); });
-        for (const auto& mod : choices_.mods.mods) place("mod." + mod.name, "Mods", [this, mod](const auto& w) { setting(w, mod.name, {"Off", "On"}, mod.on, "A folder in mods", [this, name = mod.name](int to) { choices_.mods.set(name, to != 0); choices_.read(); refresh(); }); });
+            const auto original = ed::original_value(s.name); const auto there = original ? std::find(values.begin(), values.end(), unsigned(*original)) : values.end();
+            setting(w, s.label, names, int(at), s.help, [this, name = std::string(s.name), values](int to) { choices_.set(name, values[std::size_t(to)]); refresh(); }, there == values.end() ? -1 : int(there - values.begin())); });
+        for (const auto& mod : choices_.mods.mods) place("mod." + mod.name, "Mods", [this, mod](const auto& w) { setting(w, mod.name, {"Off", "On"}, mod.on, "A folder in mods", [this, name = mod.name](int to) { choices_.mods.set(name, to != 0); choices_.read(); refresh(); }, 0); });
         std::stable_sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.where.order < b.where.order; });
         for (const auto& p : all) p.put();
         if (tab_ == window::mods) action("", "Open the folder", "", "Every folder in there is a mod. README.txt says how to make one", [this] { open_folder(root_ / "mods"); });
@@ -385,7 +394,7 @@ private:
         int w = 0, h = 0; SDL_GetRenderOutputSize(renderer_, &w, &h); if (w < 64 || h < 64) return;
         window::Page page; page.pattern = &menu_.art.marble; page.selected = selected_; for (const auto& e : entries_) page.lines.push_back(e.line);
         if (screen_ == Screen::menu) { page.tabs = window::tab_names; page.tab = tab_; }
-        else if (screen_ == Screen::setup) page.title = "Welcome"; else if (screen_ == Screen::problem) page.title = "Something is in the way"; else if (screen_ == Screen::told) page.title = "Languages";
+        else if (screen_ == Screen::setup) page.title = "Welcome"; else if (screen_ == Screen::problem) page.title = "Something is in the way"; else if (screen_ == Screen::told) page.title = "Languages"; else if (screen_ == Screen::originals) page.title = "The original game";
         else { const std::lock_guard hold(lock_); page.title = "One moment"; page.progress = float(part_); page.help = doing_; }
         if (selected_ < int(entries_.size())) page.help = entries_[std::size_t(selected_)].help;
         if (screen_ != Screen::working) page.keys = pad_used_ ? "D-pad: choose and change    A: change    " + std::string(screen_ == Screen::menu ? "LB / RB: page    Start: play" : "B: back") : "Arrows: choose and change    " + std::string(screen_ == Screen::menu ? (tab_ == window::play ? "Q / E: page    Esc: quit" : "Q / E: page    Esc: back") : "Enter: choose    Esc: back");

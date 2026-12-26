@@ -78,6 +78,7 @@ struct ScriptReader::Found {
     std::map<int, int> written;                                      // the first number written to each address
     std::vector<std::pair<int, int>> flags_set, flags_asked;         // address, bit
     std::vector<Named> names; std::vector<Noted> notes;
+    std::map<int, std::vector<Area>> set_off;                        // figures whose script runs, and where one has to step for it
     std::vector<int> said;                                           // lines of text, in the order they come up
     bool gives_gold = false; std::optional<EnemyNumbers> enemy;
 };
@@ -121,6 +122,7 @@ void ScriptReader::follow(int start, bool every_way, Found& found, int room) con
             if (command == 0xB0) { if (t.back.empty()) break; next = t.back.back(); t.back.pop_back(); }          // the end, or back to who called
             else if (command == 0xA0 || command == 0xA2) {           // another script, of a table or of somebody
                 const int table = command == 0xA0 ? wide(2) : byte(2) < int(people.size()) ? people[std::size_t(byte(2))] : 0;
+                if (room && command == 0xA2) { auto& at = found.set_off[byte(2)]; for (const auto& p : t.where) if (std::find(at.begin(), at.end(), p) == at.end()) at.push_back(p); }
                 const bool wanted = room ? table != 0 : command == 0xA0 && std::find(deciding.begin(), deciding.end(), table) != deciding.end();
                 if (const int there = wanted && t.back.size() < 3 ? entry(table, byte(1)) : 0) { t.back.push_back(next); next = there; }
             }
@@ -213,7 +215,8 @@ std::vector<Exit> ScriptReader::ways(int room, bool every_way) const {
     Found found; if (const int start = entry(all[0], on_every_step)) follow(start, every_way, found, room);
     for (std::size_t i = 0; i < all.size(); ++i) {                   // somebody opens, takes along, or a scene ends elsewhere
         const auto stands = place_of(all[i], i); Found does; for (int id = 1; id < 0x80; ++id) if (id != set_up && !(i == 0 && id == on_every_step)) if (const int start = entry(all[i], id)) follow(start, every_way, does, room);
-        for (auto& e : does.exits) { if (e.places.empty()) e.places = stands; found.exits.push_back(std::move(e)); }
+        const bool there = does.exits.empty() || is_there(all[i], i);
+        for (auto& e : does.exits) { if (e.places.empty()) { e.places = stands; e.there = there; } found.exits.push_back(std::move(e)); }
     }
     std::vector<Exit> out; for (auto& e : found.exits) if (std::find(out.begin(), out.end(), e) == out.end()) out.push_back(std::move(e));
     return out;
@@ -223,6 +226,10 @@ std::vector<Area> ScriptReader::place_of(int table, std::size_t number) const {
     const auto x = figure.written.find(person_x), y = figure.written.find(person_y);
     if (x == figure.written.end() || y == figure.written.end() || !x->second || !y->second) return {};
     return {{x->second, y->second, 2, 2}};
+}
+bool ScriptReader::is_there(int table, std::size_t number) const {
+    const int start = number ? entry(table, set_up) : 0; if (!start || place_of(table, number).empty()) return true;      // nobody to be seen: a scene
+    Found figure; follow(start, false, figure); return figure.written.contains(person_x);
 }
 std::vector<Named> ScriptReader::names(int room) const {
     const auto all = tables(room); if (all.empty()) return {};
@@ -248,9 +255,10 @@ std::vector<Noted> ScriptReader::notes(int room) const {
     Found steps; for (const int id : {0x26, int(on_every_step)}) if (const int start = entry(all[0], id)) follow(start, true, steps, room);
     for (const auto& n : steps.notes) if (!n.places.empty()) { out.push_back(n); found_at_a_step.insert(n.flag); }
     for (std::size_t i = 0; i < all.size(); ++i) {
-        const auto stands = place_of(all[i], i);
+        // Nobody to be seen, but a scene set off by a step: a fight at a gate, say, which is noted once it is won.
+        auto stands = place_of(all[i], i); if (stands.empty()) if (const auto step = steps.set_off.find(int(i)); step != steps.set_off.end()) stands = step->second;
         Found does; for (int id = 1; id < 0x80; ++id) if (id != set_up && !(i == 0 && id == on_every_step)) if (const int start = entry(all[i], id)) follow(start, true, does);
-        for (const auto& n : does.notes) if (!found_at_a_step.contains(n.flag)) out.push_back({n.flag, stands});
+        for (const auto& n : does.notes) if (!found_at_a_step.contains(n.flag)) out.push_back({n.flag, stands, is_there(all[i], i)});
     }
     return out;
 }

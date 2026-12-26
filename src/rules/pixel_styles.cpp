@@ -7,7 +7,7 @@
 namespace ed {
 namespace {
 
-constexpr int side = DotImage::square, reach = DotImage::reach;
+constexpr int side = DotImage::square, nearby = 3;                    // nearby: how many dots away a corner can still change a square
 
 // How different two colours look, 0 to about 380. Brightness counts most. Something and nothing differ more than any two colours.
 inline int difference(Dot a, Dot b) {
@@ -121,6 +121,12 @@ template <int right, int down> struct Corner {
         const auto sideways = [&](int x, int y) { return int(across_it[x * right + y * below]); };
         return sideways(1, -1) + sideways(0, 0) + sideways(1, 1) + sideways(2, 0) + 4 * sideways(1, 0) < inward(-1, 0) + inward(0, 1) + inward(1, 0) + inward(0, -1) + 4 * inward(0, 0);
     }
+    // The same without the tables, for single corners.
+    static bool there(const Dot* e, std::ptrdiff_t line) {
+        if (e[0] == e[right] || e[0] == e[down * line]) return false;
+        const auto at = [&](int x, int y) { return e[x * right + y * down * line]; }; const auto inward = [&](int x, int y) { return difference(at(x, y), at(x + 1, y + 1)); }; const auto sideways = [&](int x, int y) { return difference(at(x, y), at(x - 1, y + 1)); };
+        return sideways(1, -1) + sideways(0, 0) + sideways(1, 1) + sideways(2, 0) + 4 * sideways(1, 0) < inward(-1, 0) + inward(0, 1) + inward(1, 0) + inward(0, -1) + 4 * inward(0, 0);
+    }
     // Which line, and the colour behind it.
     static Cut kind(const Dot* e, std::ptrdiff_t line, bool round, Dot& colour) {
         const auto at = [&](int x, int y) { return e[x * right + y * down * line]; };
@@ -148,6 +154,66 @@ template <int n> void cut_corners(const Dot* from, std::ptrdiff_t line, int widt
             const auto& share = shares[n][which];                    // for the lower right corner, turned here
             for (int j = 0; j < n; ++j) for (int i = 0; i < n; ++i) if (const unsigned s = share[std::size_t(j * n + i)]) {
                 auto& dot = block[(down > 0 ? j : n - 1 - j) * to_line + (right > 0 ? i : n - 1 - i)]; dot = s == 64 ? colour : mix(dot, colour, s); }
+        };
+        look(Corner<1, 1>{}); look(Corner<-1, 1>{}); look(Corner<1, -1>{}); look(Corner<-1, -1>{});
+    }
+}
+
+// ---------------------------------------------------------------- long slopes
+
+// A line that climbs one dot in many looks like a stair with long steps. Smoothing
+// only the corner of a step leaves the stair; here the edge falls evenly from the
+// middle of one step to the middle of the next. `far`: how many dots a step has, 3 to 8.
+// The edge is half a dot deep at the corner and ends halfway along the step.
+constexpr int longest = 8;
+constexpr auto long_shares = [] {
+    std::array<std::array<std::array<Shares, 4>, longest + 1>, most_scale + 1> all{};      // scale, length of the step, dots from the corner
+    for (int n = least_scale; n <= most_scale; ++n) for (int far = 3; far <= longest; ++far) for (int k = 0; k < 4; ++k) for (int y = 0; y < n; ++y) for (int x = 0; x < n; ++x) {
+        int count = 0; for (int i = 0; i < 64; ++i) { const double along = k + 1 - (x + (i % 8 + 0.5) / 8) / n; count += (y + (i / 8 + 0.5) / 8) / n > 0.5 + along / far; }
+        all[std::size_t(n)][std::size_t(far)][std::size_t(k)][std::size_t(y * n + x)] = std::uint8_t(count);
+    }
+    return all;
+}();
+// How long the step is that ends at the dot `e`: `along` leads away from its corner, `out` across the edge.
+// Not more than twice the next step, so that a box with a blunt corner doesn't lean.
+int step_length(const Dot* e, std::ptrdiff_t along, std::ptrdiff_t out) {
+    const int edge = difference(e[0], e[out]); const auto alike = [&](Dot a, Dot b) { return a == b || 3 * difference(a, b) < edge; };
+    int next = 0; while (next < 4 && alike(e[-(next + 1) * along - out], e[0]) && alike(e[-(next + 1) * along], e[out])) ++next;
+    const int most = std::min(longest, 2 * next); int length = 1; while (length < most && alike(e[length * along], e[0]) && alike(e[length * along + out], e[out])) ++length;
+    return length;
+}
+template <int n> void long_slopes(const Dot* from, std::ptrdiff_t line, int width, int height, Dot* to, std::ptrdiff_t to_line) {
+    const Slopes slopes(from, line, width, height);
+    for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x) for (int j = 0; j < n; ++j) std::fill_n(to + (y * n + j) * to_line + x * n, n, from[y * line + x]);
+    // Corners outside the square count too: their steps lead into it. Always in the same order, so that squares fit together.
+    for (int y = -nearby; y < height + nearby; ++y) for (int x = -nearby; x < width + nearby; ++x) {
+        const int above = std::max(-y, y - height + 1), aside = std::max(-x, x - width + 1); if (above > 0 && aside > 0) continue;
+        const Dot *e = from + y * line + x, E = *e; if ((E == e[-1] && E == e[1]) || (E == e[-line] && E == e[line])) continue;
+        const auto look = [&]<int right, int down>(Corner<right, down>) {
+            if (E == e[right] || E == e[down * line]) return;
+            using Here = Corner<right, down>; Dot colour; Cut which; int far = 0;
+            if (aside > 0 || above > 0) {
+                if (aside > 0 ? (x < 0) == (right > 0) : (y < 0) == (down > 0)) return;      // its step leads away
+                far = aside > 0 ? step_length(e, -right, down * line) : step_length(e, -down * line, right);
+                if (far <= 2 * std::max(aside, above) || !Here::there(e, line) || Here::kind(e, line, false, colour) != (aside > 0 ? flat : steep)) return;
+                which = aside > 0 ? flat : steep;
+            } else {
+                const auto at = std::size_t((y + Slopes::margin) * Slopes::line + x + Slopes::margin); if (!Here::there(e, line, &slopes.falls[at], &slopes.rises[at])) return;
+                which = Here::kind(e, line, false, colour); if (which == none) return;
+                far = which == flat ? step_length(e, -right, down * line) : which == steep ? step_length(e, -down * line, right) : 0;
+            }
+            const auto put = [&](int px, int py, const Shares& share, Dot over, bool turned) {
+                if (px < 0 || px >= width || py < 0 || py >= height) return;
+                Dot* block = to + py * n * to_line + px * n;
+                for (int j = 0; j < n; ++j) for (int i = 0; i < n; ++i) if (const unsigned s = share[std::size_t(turned ? i * n + j : j * n + i)]) {
+                    auto& dot = block[(down > 0 ? j : n - 1 - j) * to_line + (right > 0 ? i : n - 1 - i)]; dot = s == 64 ? over : mix(dot, over, s); }
+            };
+            if (far < 3) return put(x, y, shares[n][which], colour, false);
+            for (int k = 0; 2 * k < far; ++k) {
+                const auto& share = long_shares[n][std::size_t(far)][std::size_t(k)];
+                if (which == flat) put(x - k * right, y, share, e[-k * right + down * line], false);
+                else put(x, y - k * down, share, e[-k * down * line + right], true);
+            }
         };
         look(Corner<1, 1>{}); look(Corner<-1, 1>{}); look(Corner<1, -1>{}); look(Corner<-1, -1>{});
     }
@@ -250,7 +316,7 @@ template <int n> void painted(const Dot* from, std::ptrdiff_t from_line, int wid
     soften<n>(to + n * to_line + n, to_line, (width - 2) * n, (height - 2) * n, out, out_line);
 }
 
-constexpr int reach_of(PixelStyle style) { return style == PixelStyle::sharp ? 0 : style == PixelStyle::painted ? reach : style == PixelStyle::rounded ? 3 : 2; }
+constexpr int reach_of(PixelStyle style) { return style == PixelStyle::sharp ? 0 : style == PixelStyle::long_slopes ? DotImage::reach : style == PixelStyle::painted ? 5 : style == PixelStyle::rounded ? 3 : 2; }
 
 void scale_square(const Dot* from, std::ptrdiff_t line, int width, int height, int n, PixelStyle style, Dot* to, std::ptrdiff_t to_line) {
     switch (style) {
@@ -258,6 +324,7 @@ void scale_square(const Dot* from, std::ptrdiff_t line, int width, int height, i
     case PixelStyle::smooth_edges: return cut_corners(from, line, width, height, n, false, to, to_line);
     case PixelStyle::rounded: return n == 2 ? rounded<2>(from, line, width, height, to, to_line) : n == 3 ? rounded<3>(from, line, width, height, to, to_line) : rounded<4>(from, line, width, height, to, to_line);
     case PixelStyle::painted: return n == 2 ? painted<2>(from, line, width, height, to, to_line) : n == 3 ? painted<3>(from, line, width, height, to, to_line) : painted<4>(from, line, width, height, to, to_line);
+    case PixelStyle::long_slopes: return n == 2 ? long_slopes<2>(from, line, width, height, to, to_line) : n == 3 ? long_slopes<3>(from, line, width, height, to, to_line) : long_slopes<4>(from, line, width, height, to, to_line);
     default: return sharp(from, line, width, height, n, to, to_line);
     }
 }

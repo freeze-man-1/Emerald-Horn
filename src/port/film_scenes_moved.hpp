@@ -317,7 +317,23 @@ inline bool draw_own_20(Core& m) {                                // two packed 
 struct Bar { int step, edge, showing, shown_before, age, colours; explicit Bar(int at) : step(at), edge(at - 8), showing(at - 6), shown_before(at - 5), age(at - 4), colours(at - 2) {} };
 inline void control(Core& m, int value) { m.video(0, 5); m.video(1, value); }
 inline void next_line(Core& m, int line) { m.video(0, 6); m.video_word(line); }
-inline void bar_waits(Core& m, const Bar& b) { m.put(b.step, 4); next_line(m, 0x120); }
+// The lines are in the film's code, and film 2e changes them there: it moves the bar up when the picture gets smaller.
+// From here on: where the interrupt comes last in a frame.
+inline int last_line(Core& m, int at) {
+    for (int i = 0; i < 0xE0; ++i, ++at) if (m.get(at) == 0x03 && m.get(at + 1) == 0x06 && m.get(at + 2) == 0x13 && m.get(at + 4) == 0x23 && m.get(at + 6) == 0x60) return m.get(at + 3) | m.get(at + 5) << 8;
+    return 0x120;
+}
+// Two lines, for a bar with one line of text or with two; the code jumps there after it has gone a step on.
+inline int line_by_edge(Core& m, const Bar& b, int at, int with_edge, int without) {
+    for (int i = 0; i < 0xC0; ++i, ++at) if (m.get(at) == 0xEE && m.word(at + 1) == b.step && m.get(at + 3) == 0x4C) {
+        const int to = m.word(at + 4); if (m.get(to) != 0x03 || m.get(to + 2) != 0xAD || m.word(to + 3) != b.edge || m.get(to + 7) != 0x13 || m.get(to + 13) != 0x13) break;
+        const int line = to + (m.get(b.edge) ? 14 : 8); return m.get(line) | m.get(line + 2) << 8;
+    }
+    return m.get(b.edge) ? with_edge : without;
+}
+inline void bar_waits(Core& m, const Bar& b, int at) { m.put(b.step, 4); next_line(m, last_line(m, at)); }
+inline void text_begins(Core& m, const Bar& b, int at) { const int line = line_by_edge(m, b, at, 0xF9, 0x101); m.put(b.step, m.get(b.step) + 1); next_line(m, line); }
+inline void text_ends(Core& m, const Bar& b, int at) { const int line = line_by_edge(m, b, at, 0x119, 0x111); m.put(b.step, 3); next_line(m, line); }
 inline bool line_done(Core& m) {                                  // back from the interrupt
     m.video(0, m.get(0x20F7)); m.cpu.y = m.pop(); m.cpu.x = m.pop(); m.cpu.a = m.pop(); m.cpu.p = std::uint8_t(m.pop() & ~pce::B);
     const int low = m.pop(); return m.jump(low | m.pop() << 8, 30);
@@ -328,10 +344,11 @@ inline bool bar_line(Core& m) {
     const Bar b(code_word(m, 1)); const int table = m.word(code_word(m, 4) + 2 + 1), now = m.get(b.step), at = m.word(table + now * 2);
     if (now < 1 || now > 4) return false;
     if (now == 1 || (now == 2 && m.get(at) == 0xAD && m.word(at + 1) != b.shown_before)) { m.come_back_to(m.cpu.pc + 6); return m.jump(at, 45); }
+    m.cpu.cycles += 65; m.cpu.ticks += 65ull * m.cpu.clock_divisor; m.bus.sync_now(m.cpu);                           // as late in the line as the original: what is switched on now shows from the next line on
     if (now == 2) {
-        if (m.get(b.shown_before) && m.get(b.age) == 2) { control(m, (m.get(0x20F3) & 0x7F) | 0x40); m.put(b.step, 3); next_line(m, m.get(b.edge) ? 0x119 : 0x111); }
-        else bar_waits(m, b);
-    } else if (now == 3) { control(m, m.get(0x20F3) & 0x3F); bar_waits(m, b); }
+        if (m.get(b.shown_before) && m.get(b.age) == 2) { control(m, (m.get(0x20F3) & 0x7F) | 0x40); text_ends(m, b, at); }
+        else bar_waits(m, b, at);
+    } else if (now == 3) { control(m, m.get(0x20F3) & 0x3F); bar_waits(m, b, at); }
     else {                                                        // the next frame can begin
         control(m, m.get(0x20F3)); int more = at + 0x27; const bool lit = !m.get(b.colours);
         if (lit) { const int colours = m.word(0x2220); first_colour(m, m.get(colours), m.get(colours + 1)); }
@@ -342,7 +359,7 @@ inline bool bar_line(Core& m) {
         }
         next_line(m, 0); m.put(b.step, 0);
     }
-    m.spend(120); return line_done(m);
+    m.spend(55); return line_done(m);
 }
 // @8c462d-8c4636 bar: line done  any
 inline bool bar_line_done(Core& m) { return line_done(m); }
@@ -350,8 +367,8 @@ inline bool bar_line_done(Core& m) { return line_done(m); }
 inline bool line_ends(Core& m) { const int turns = code(m, 1); m.cpu.x = 0; m.cpu.nz(0); return m.jump(m.cpu.pc + 6, unsigned(2 + turns * 8)); }
 // @8c4649-8c466f bar: the picture ends here  any
 inline bool bar_begins(Core& m) {
-    const Bar b(code_word(m, 0x1C)); control(m, m.get(0x20F3) & 0x3F); first_colour(m, 0, 0);
-    if (!m.get(code_word(m, 0x0F + 1)) && m.get(b.showing)) { m.put(b.step, m.get(b.step) + 1); next_line(m, m.get(b.edge) ? 0xF9 : 0x101); } else bar_waits(m, b);
+    const int at = m.cpu.pc; const Bar b(code_word(m, 0x1C)); control(m, m.get(0x20F3) & 0x3F); first_colour(m, 0, 0);
+    if (!m.get(code_word(m, 0x0F + 1)) && m.get(b.showing)) { text_begins(m, b, at); } else bar_waits(m, b, at);
     return m.done(150);
 }
 // Film 47 has two more things to do there: a light below the picture, and white figures.
@@ -359,14 +376,14 @@ inline bool bar_begins(Core& m) {
 inline bool bar_begins_47(Core& m) {
     const int at = m.cpu.pc; const Bar b(m.word(at + 0x2C)); control(m, m.get(0x20F3) & 0x3F); first_colour(m, 0, 0);
     if (m.get(at + 0x10)) { m.put(0x0402, 0xD1); m.put(0x0403, 0); m.put(0x0404, 0); m.put(0x0405, 0); m.put(0x0404, 0xFF); m.put(0x0405, 1); m.put(b.step, m.get(b.step) + 1); next_line(m, 0xF9); return m.done(180); }
-    if (m.get(at + 0x34)) { m.put(0x0403, 1); for (int i = 0; i < 0x3F; ++i) { m.put(0x0404, 0); m.put(0x0405, 0); } control(m, (m.get(0x20F3) & 0x7F) | 0x40); bar_waits(m, b); return m.done(1000); }
-    if (!m.get(m.word(at + 0x4D)) && m.get(b.showing)) { m.put(b.step, m.get(b.step) + 1); next_line(m, m.get(b.edge) ? 0xF9 : 0x101); } else bar_waits(m, b);
+    if (m.get(at + 0x34)) { m.put(0x0403, 1); for (int i = 0; i < 0x3F; ++i) { m.put(0x0404, 0); m.put(0x0405, 0); } control(m, (m.get(0x20F3) & 0x7F) | 0x40); bar_waits(m, b, at); return m.done(1000); }
+    if (!m.get(m.word(at + 0x4D)) && m.get(b.showing)) { text_begins(m, b, at); } else bar_waits(m, b, at);
     return m.done(160);
 }
 // @11c4e50-11c4e57 film 47 bar: the light?  any
 inline bool light_47(Core& m) {
     if (m.get(code_word(m, 1))) return m.jump(m.cpu.pc + 5, 12);
-    const Bar b(m.word(m.cpu.pc + 0x39)); if (m.get(b.shown_before) && m.get(b.age) == 2) { control(m, (m.get(0x20F3) & 0x7F) | 0x40); m.put(b.step, 3); next_line(m, m.get(b.edge) ? 0x119 : 0x111); } else bar_waits(m, b);
+    const Bar b(m.word(m.cpu.pc + 0x39)); if (m.get(b.shown_before) && m.get(b.age) == 2) { control(m, (m.get(0x20F3) & 0x7F) | 0x40); text_ends(m, b, m.cpu.pc); } else bar_waits(m, b, m.cpu.pc);
     return m.done(90);
 }
 // @11c4e5b-11c4e7a film 47 bar: the light  any
@@ -686,8 +703,8 @@ inline bool sound_command(Core& m) { m.result(code(m, 1)); return off_to(m, 2); 
 // @128324f-12832a7 film 4a bar: the picture ends here  ~16  any
 inline bool bar_begins_4a(Core& m) {
     const int at = m.cpu.pc; const Bar b(m.word(at + 0x35)); control(m, m.get(0x20F3) & 0x3F); first_colour(m, 0, 0);
-    if (m.get(at + 0x10)) { m.put(0x0403, 1); for (int i = 0; i < m.get(at + 0x19); ++i) { m.put(0x0404, 0); m.put(0x0405, 0); } control(m, (m.get(0x20F3) & 0x7F) | 0x40); bar_waits(m, b); return m.done(1900); }
-    if (!m.get(m.word(at + 0x29)) && m.get(b.showing)) { m.put(b.step, m.get(b.step) + 1); next_line(m, m.get(b.edge) ? 0xF9 : 0x101); } else bar_waits(m, b);
+    if (m.get(at + 0x10)) { m.put(0x0403, 1); for (int i = 0; i < m.get(at + 0x19); ++i) { m.put(0x0404, 0); m.put(0x0405, 0); } control(m, (m.get(0x20F3) & 0x7F) | 0x40); bar_waits(m, b, at); return m.done(1900); }
+    if (!m.get(m.word(at + 0x29)) && m.get(b.showing)) { text_begins(m, b, at); } else bar_waits(m, b, at);
     return m.done(160);
 }
 

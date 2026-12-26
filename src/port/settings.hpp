@@ -9,8 +9,10 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -46,7 +48,7 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
     const auto volume = percent({0, 10, 25, 50, 75, 100, 125, 150, 200});
     return {
         {"internal_resolution", &extra.internal_resolution, 1, 4, "Video", "Internal resolution", "Ground and figures are drawn in this many times the dots", {{"Original", 1}, {"2x", 2}, {"3x", 3}, {"4x", 4}}},
-        {"pixel_style", &extra.pixel_style, 0, unsigned(PixelStyle::count) - 1, "Video", "Pixel style", "From an internal resolution of 2x on", {{"Sharp squares", 0}, {"Clean lines", 1}, {"Smooth edges", 2}, {"Rounded", 3}, {"Painted", 4}}},
+        {"pixel_style", &extra.pixel_style, 0, unsigned(PixelStyle::count) - 1, "Video", "Pixel style", "From an internal resolution of 2x on", {{"Sharp squares", 0}, {"Clean lines", 1}, {"Smooth edges", 2}, {"Rounded", 3}, {"Painted", 4}, {"Long slopes", 5}}},
         {"sharp_letters", &extra.sharp_letters, 0, 1, "Video", "Letters", "Outlines stay clean at any size", {{"Original", 0}, {"Smooth outlines", 1}}},
         {"smooth_motion", &extra.smooth_motion, 0, 1, "Video", "Smooth motion", "On screens faster than 60 Hz, while walking about", off_on},
         {"filter_strength", &extra.filter_strength, 0, 300, "Video", "Shader strength", "Of lines, masks and grids", percent({25, 50, 75, 100, 150, 200, 300})},
@@ -114,6 +116,26 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
         {"hit_roll", &tuning.battle.hit_roll, 1, 255, "", "", "", {}},
     };
 }
+
+// What each setting is in the original game, for the mark in the menu and in the launcher.
+// Those that belong to something the port has added have no such value: they stand in the second list.
+inline std::optional<long> original_value(std::string_view name) {
+    static constexpr std::pair<std::string_view, long> values[] = {
+        {"internal_resolution", 1}, {"pixel_style", 0}, {"sharp_letters", 0}, {"smooth_motion", 0}, {"fill_sides", 0}, {"colours", original_colours}, {"colour_filter", 0}, {"less_flashing", 0},
+        {"play_timer", 0}, {"show_fps", 0}, {"show_boxes", 0}, {"music_volume", 100}, {"voice_volume", 100}, {"effects_volume", 100},
+        {"walk_speed_percent", 100}, {"encounter_percent", 100}, {"skip_weak_encounters", 1}, {"disc_speed", 1}, {"always_run", 0}, {"instant_text", 0}, {"skip_voices", 0},
+        {"shop_compare", 0}, {"explain", 0}, {"mouse", 0}, {"sort_bags", 0}, {"resume", 0}, {"rewind", 0}, {"live_map", 0}, {"goal_help", 0}, {"debug_menu", 0},
+        {"battle_speed", 1}, {"control_allies", 0}, {"enemy_hp", 0}, {"party_damage_percent", 100}, {"party_magic_damage_percent", 100}, {"party_action_points_percent", 100}, {"party_initiative_bonus", 0},
+        {"enemy_damage_percent", 100}, {"enemy_magic_damage_percent", 100}, {"enemy_action_points_percent", 100}, {"enemy_hp_percent", 100}, {"enemy_attack_percent", 100}, {"enemy_defense_percent", 100},
+        {"most_enemies", 8}, {"hit_bonus", 160}, {"escape_bonus", 0}, {"exp_percent", 100}, {"allies_grow", 0}, {"gold_percent", 100}, {"level_gain_bonus", 0},
+        {"random_seed", 0}, {"fix_confuse_spell", 0}, {"fix_bow_beam", 0},
+        {"widescreen", 0}, {"shader", 0},                            // the window's own; see pages.hpp for their names
+    };
+    for (const auto& [known, value] : values) if (known == name) return value;
+    return std::nullopt;
+}
+inline constexpr std::string_view without_original[] = {"filter_strength", "original_code", "map_look", "map_chests", "map_corner", "map_size", "guide_map",
+    "random_items", "random_shops", "random_enemies"};          // which parts a seed mixes up; without one they do nothing
 
 // "Smooth picture" of the builds up to 27 became two settings. Old files keep their meaning.
 template <class Set> bool from_older_builds(const std::string& name, long value, const Set& set) {

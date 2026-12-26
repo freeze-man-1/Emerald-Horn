@@ -124,7 +124,7 @@ private:
     static window::Page big_page() { window::Page p; p.tabs = window::tab_names; return p; }
     static window::Line line(const pce::DesktopMenuItem& item, bool settings) {
         window::Line l;
-        if (item.kind == pce::DesktopMenuItem::Kind::setting) l = window::setting_line(window::standing(item.id, item.section), item.label, item.choices, int((item.value - item.min) / item.step));
+        if (item.kind == pce::DesktopMenuItem::Kind::setting) l = window::setting_line(window::standing(item.id, item.section), item.label, item.choices, int((item.value - item.min) / item.step), item.original ? int((*item.original - item.min) / item.step) : -1);
         else {
             l.label = item.label; l.heading = settings ? window::standing(item.id, item.section).heading : item.section == " " ? "" : item.section;
             // "Up: W" and the numbers of the statistics stand at the right.

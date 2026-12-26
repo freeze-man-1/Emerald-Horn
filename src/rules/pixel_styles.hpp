@@ -26,13 +26,14 @@ enum class PixelStyle : unsigned {
     smooth_edges,                                    // slanted lines (after Hyllian's xBR)
     rounded,                                         // the same, and corners and single dots become round
     painted,                                         // patterns of dots become mixed colours, gentle steps gentle slopes
+    long_slopes,                                     // as smooth_edges, and a line that climbs one dot in up to eight is straight
     count
 };
 inline constexpr int least_scale = 2, most_scale = 4;
 
 // Width x height dots with room around them, so that nobody has to ask where the edge is.
 struct DotImage {
-    static constexpr int square = 8, reach = 5, border = square + reach;      // a style looks at most `reach` dots away
+    static constexpr int square = 8, reach = 8, border = square + reach;      // a style looks at most `reach` dots away
     int width = 0, height = 0; std::vector<Dot> dots;
     void resize(int w, int h) { width = w; height = h; dots.assign(std::size_t(line()) * std::size_t(h + 2 * border), 0); }
     std::ptrdiff_t line() const { return width + 2 * border; }

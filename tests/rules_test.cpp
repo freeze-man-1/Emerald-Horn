@@ -43,6 +43,12 @@ struct Room : Ground {                                  // a room with a pillar,
 };
 
 int main() {
+    {   // Trying something on shows the same numbers with a full bag as with an empty one, and the same as really putting it on.
+        GameTables t; t.records[0] = {1, 10, 10, 10, 25, 10, 60}; const auto armor = [&](int n, int by) { auto& i = t.items[std::size_t(n)]; i.kind = item_kind::armor; i.effect = ItemEffect::defense; i.amount = std::int16_t(by); i.price = 10; };
+        armor(20, 70); armor(21, 90); Party p; PartyRules rules(p, t); rules.join(1); rules.equip_new(0, 20); auto& m = p.members[0]; const int bare = m.stats.defense - 70;
+        for (const int filling : {0, 9}) { m.bag.fill(std::uint8_t(filling)); m.bag[7] = 21; Party look = p, really = p; PartyRules(look, t).try_on(0, 21); PartyRules(really, t).equip_from_bag(0, 7);
+            CHECK(look.members[0].stats == really.members[0].stats && look.members[0].stats.defense == bare + 90 && really.members[0].bag[7 * (filling != 0)] == 20); }
+    }
     {   // Choosing companions: nothing carried gets lost, nobody comes twice, and the story can have its place back.
         GameTables t; for (int i = 0; i < record_count; ++i) { t.records[std::size_t(i)] = {std::uint8_t(i < 2 ? i + 1 : 3 + (i - 2) % 9), 10, 10, 10, std::uint16_t(25 + 20 * i), std::uint16_t(10 + 15 * i), std::uint16_t(60 + 25 * i)}; t.records[std::size_t(i)].equipment = {std::uint8_t(i + 1), 0, 0, 0}; }
         t.gains[0] = {2, 8, 6, 10, 3}; for (int i = 1; i < item_count; ++i) { t.items[std::size_t(i)].price = 10; t.items[std::size_t(i)].kind = 1; }
@@ -182,6 +188,11 @@ int main() {
         for (int roll = 0; roll < 256; ++roll) { const std::uint8_t value = std::uint8_t(roll); RandomTape tape{&value, 1}; Random random; random.tape = &tape; ++count[spin(random)]; }
         CHECK((count == std::array<int, 6>{1, 3, 10, 15, 20, 207})); CHECK(after_win(50, 5) == 50); CHECK(after_win(50, 4) == 150); CHECK(after_win(most_gold - 1, 0) == most_gold);
     }
+    {   // The next goal: a scene that waits for another one comes after it.
+        const auto all = goal::all_steps(); std::set<int> noted; const auto flag = [](int n) { return guide::flag_number(0, n); };
+        const auto wants = [&] { const auto now = goal::step_now(all, [&](int f) { return noted.contains(f); }); return now ? all[*now].until[0] : -1; };
+        for (const auto& [done, next] : {std::pair{52, 12}, {12, 13}, {13, 14}, {14, 53}, {17, 212}, {212, 215}, {19, 211}, {211, 56}, {37, 74}, {74, 38}, {204, 4}, {4, 5}}) { noted = {flag(done)}; CHECK(wants() == flag(next)); }
+    }
     {   // Settings: the menu always offers the original's value, and every choice is allowed.
         Tuning tuning; ExtraSettings extra;
         for (const auto* name : {"instant_text", "always_run"}) {               // comforts: the player asks for them
@@ -193,7 +204,12 @@ int main() {
             CHECK(long(*s.value) >= s.low && long(*s.value) <= s.high); bool offered = s.choices.empty(); long before = -1;
             for (const auto& [label, value] : s.choices) { CHECK(!label.empty() && long(value) >= s.low && long(value) <= s.high && long(value) > before); before = value; offered |= value == *s.value; }
             CHECK(offered);
+            // Every line of the menu says what the original's value is, or is known to have none; and the menu offers it.
+            const auto original = original_value(s.name); const bool none = std::find(std::begin(without_original), std::end(without_original), std::string_view(s.name)) != std::end(without_original);
+            if (!s.choices.empty()) CHECK(original.has_value() != none); if (original && !s.choices.empty()) CHECK(std::any_of(s.choices.begin(), s.choices.end(), [&](const auto& c) { return long(c.second) == *original; }));
         }
+        // The rules start as the original's, apart from the player's own files.
+        for (const auto& s : all_settings(tuning, extra)) { const auto* at = reinterpret_cast<const char*>(s.value); if (at >= reinterpret_cast<const char*>(&tuning) && at < reinterpret_cast<const char*>(&tuning + 1)) if (const auto original = original_value(s.name)) CHECK(long(*s.value) == *original); }
         const auto folder = std::filesystem::temp_directory_path() / "emerald-horn-test"; std::filesystem::remove_all(folder);
         for (auto name : {"b", "a", "c"}) std::filesystem::create_directories(folder / name);
         ModFolders mods; mods.load(folder); CHECK(mods.mods.size() == 3 && !mods.mods[0].on && mods.mods[0].name == "a");
@@ -222,7 +238,7 @@ int main() {
         for (int y = 0; y < 33; ++y) for (int x = 0; x < 40; ++x) { seed = seed * 1103515245 + 12345; const unsigned v = seed >> 16; noise.row(y)[x] = v % 5 ? dot_of(std::uint8_t(v % 4 * 80), std::uint8_t(v / 4 % 3 * 100), std::uint8_t(v % 7 * 30)) : 0; }
         stairs.extend(); board.extend();
         for (int style = 0; style < int(PixelStyle::count); ++style) for (int n = least_scale; n <= most_scale; ++n) {
-            const auto how = PixelStyle(style); const bool soft_edges = how >= PixelStyle::rounded;
+            const auto how = PixelStyle(style); const bool soft_edges = how == PixelStyle::rounded || how == PixelStyle::painted;
             const auto even = scaled(flat, n, how); CHECK(std::all_of(even.begin(), even.end(), [&](Dot d) { return d == grey; }));
             const auto b = scaled(box, n, how); bool same = true, inside = true;
             for (int y = 0; y < 20 * n; ++y) for (int x = 0; x < 24 * n; ++x) { const Dot d = b[std::size_t(y * 24 * n + x)], was = box.row(y / n)[x / n]; same &= d == was; const int gx = x / n, gy = y / n; if (gx > 6 && gx < 17 && gy > 5 && gy < 14) inside &= d == white; if (gx < 5 || gx > 18 || gy < 4 || gy > 15) inside &= !d; }
@@ -244,6 +260,11 @@ int main() {
         const auto cut = scaled(stairs, 4, PixelStyle::smooth_edges); const auto dot = [&](int x, int y) { return cut[std::size_t(y * 96 + x)]; };
         CHECK(dot(4 * 10 + 1, 4 * 10 + 2) == black && dot(4 * 10 + 3, 4 * 10) == white && dot(4 * 11, 4 * 10 + 3) == black);      // the corners at the step are cut
         const auto fine = scaled(stairs, 4, PixelStyle::clean_lines); CHECK(std::all_of(fine.begin(), fine.end(), [&](Dot d) { return d == black || d == white; }));
+        DotImage hill; hill.resize(48, 16); for (int y = 0; y < 16; ++y) for (int x = 0; x < 48; ++x) hill.row(y)[x] = y >= 4 + x / 6 ? white : black;
+        hill.extend(); const auto unevenness = [&](PixelStyle how) {      // how far the edge is from a straight line, in dots
+            const auto h = scaled(hill, 4, how); double most = 0;
+            for (int x = 48; x < 144; ++x) { double dark = 0; for (int y = 0; y < 64; ++y) dark += (255 - double(h[std::size_t(y * 192 + x)] & 255)) / 255 / 4; most = std::max(most, std::abs(dark - (4 - 0.5 + (x + 0.5) / 4 / 6))); } return most; };
+        CHECK(unevenness(PixelStyle::long_slopes) < 0.05 && unevenness(PixelStyle::smooth_edges) > 0.3);
         // More squares than the store holds: old ones go, the result stays right.
         LayerPainter small_store; small_store.choose(PixelStyle::sharp, 2); DotImage many; many.resize(8 * 100, 8 * 150); for (int i = 0; i < 800 * 1200; ++i) many.row(i / 800)[i % 800] = solid | Dot(i);
         std::vector<std::uint8_t> all(std::size_t(1600 * 2400 * 3)); for (int k = 0; k < 2; ++k) small_store.draw(many, 0, 0, 0, 0, {all.data(), 1600, 2400}); bool right = true;

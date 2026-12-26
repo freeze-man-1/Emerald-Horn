@@ -47,6 +47,7 @@ public:
     }
 
 private:
+    Route search(Place from, const Step&, const Memory&, const Variables&, bool every_way, bool only_present) const;
     Route route(Place from, const Step&, const Memory&, const Variables&, bool every_way) const;
     std::map<int, std::vector<std::uint8_t>> data_;
     // As seen from there: the scripts ask where the party is.

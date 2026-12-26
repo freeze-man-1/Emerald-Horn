@@ -120,7 +120,7 @@ private:
                 say(66, y + 0.6, 8, pale, cut(item(ram, now.equipment[slot_of_thing]), 8, 74));
                 if (has) say(146, y + 0.6, 8, white, window::say("Wears it"));
                 else {
-                    Party then = party; PartyRules(then, tables).equip_new(slot, note.number); const auto all = changes(now, then.members[std::size_t(slot)], weapon);
+                    Party then = party; PartyRules(then, tables).try_on(slot, note.number); const auto all = changes(now, then.members[std::size_t(slot)], weapon);
                     arrow(10, y + 5, verdict(all, weapon)); double at = 146; bool any = false;
                     for (const auto& c : all) if (c.before != c.after) {
                         const std::string name = window::say(c.name), a = std::to_string(c.before), b = std::to_string(c.after); const double room = wide(name, 7.6) + wide(a, 8.4) + wide(b, 8.4) + 12;
@@ -137,7 +137,7 @@ private:
 
     void equipment(std::span<const std::uint8_t> ram, const Party& party, const GameTables& tables, const ItemInfo& thing, const shop_note::Note& note) {
         const auto& now = party.members[std::size_t(note.slot % party_slots)]; Party then = party; const bool wearable = thing.kind & 15, can = wearable && thing.usable_by(now.type), weapon = thing.kind & item_kind::weapon;
-        const int instead = wearable ? now.equipment[std::size_t(PartyRules::equipment_slot(thing))] : 0; const bool compare = can && !note.worn && instead != note.number; if (compare) PartyRules(then, tables).equip_new(note.slot % party_slots, note.number);
+        const int instead = wearable ? now.equipment[std::size_t(PartyRules::equipment_slot(thing))] : 0; const bool compare = can && !note.worn && instead != note.number; if (compare) PartyRules(then, tables).try_on(note.slot % party_slots, note.number);
         box(100.4, 97.4, 108, 126); say(106, 101.5, 9.4, gold, cut(item(ram, note.number), 9.4, 96));
         const std::string below = !note.number ? "" : note.worn || (can && instead == note.number) ? window::say("Worn now") : !wearable ? window::say("Not to wear") : !can ? window::say("Can't use it") : instead ? cut(window::say("Now:") + " " + item(ram, instead), 7.8, 96) : window::say("Nothing worn yet");
         say(106, 112.5, 7.8, !note.worn && wearable && !can ? red : pale, below); line(104, 123, 101); double y = 126.5;

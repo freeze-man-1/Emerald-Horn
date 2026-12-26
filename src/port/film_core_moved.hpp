@@ -212,6 +212,12 @@ inline bool set_edges(Core& m) {
     if (changed & 2) {
         const int half = m.get(edge_height) >> 1, first = (0x89 - half) & 0xFF; m.put(0x2000, half);
         set(12, 2, first); set(13, m.get(edge_height) - 1, 0); set(14, first - 13, 0); m.spend(60);
+        // The translation leaves here in film 2e. Its script can ask for a height of its own: room for the bar with the subtitles.
+        for (int at = here(m) + 0x30; at < here(m) + 0x68; ++at) if (m.get(at) == 0x03 && m.get(at + 1) == 0x0E && m.get(at + 2) == 0x4C) {
+            const int to = m.word(at + 3); if (m.get(to + 5) != 0xA9 || m.get(to + 7) != 0xF0 || m.get(to + 9) != 0x9C || m.word(to + 10) != to + 6 || m.get(to + 18) != 0x13 || m.get(to + 28) != 0x13) break;
+            if (m.get(to + 6)) { m.put(to + 6, 0); set(13, m.get(to + 19), m.get(to + 21)); set(14, m.get(to + 29), m.get(to + 31)); m.spend(60); }
+            break;
+        }
     }
     m.put(edges, 0); return m.done(25);
 }

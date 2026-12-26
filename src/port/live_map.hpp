@@ -170,9 +170,10 @@ private:
         if (set.goal_help != LiveGoal::way || !n.known || n.area != now_.area || n.room != now_.room || !n.route.found || found == book.plans.end()) return;
         const int w = found->second.width, h = found->second.height; if (w < 1 || h < 1 || floor_.size() != std::size_t(w * h)) return;
         const auto cut = [&](guide::Area a) { const int right = std::min(a.x + a.width, w), bottom = std::min(a.y + a.height, h); a.x = std::max(a.x, 0); a.y = std::max(a.y, 0); a.width = right - a.x; a.height = bottom - a.y; return a; };
-        constexpr int nothing = 1 << 20; std::vector<int> worth(std::size_t(w * h), nothing); int best = nothing;      // doors from there on
+        constexpr int nothing = 1 << 20; std::vector<int> worth(std::size_t(w * h), nothing); int best = nothing; bool large = false;      // doors from there on
         const auto mark = [&](guide::Area a, int doors, int around) {
-            a = cut(a); if (a.width < 1 || a.height < 1 || a.width * a.height > 2500) return;              // half a map is no place to point at
+            a = cut(a); if (a.width < 1 || a.height < 1 || (a.width * a.height > 2500 && (a.width * a.height > w * h / 2 || (x >= a.x && y >= a.y && x < a.x + a.width && y < a.y + a.height)))) return;     // half a map is no place to point at, nor a part of it that we are in
+            large = a.width * a.height > 2500;
             if (!star_ || doors < best) star_ = {a.x + a.width / 2.0, a.y + a.height / 2.0};
             best = std::min(best, doors);
             for (int v = std::max(a.y - around, 0); v < std::min(a.y + a.height + around, h); ++v) for (int u = std::max(a.x - around, 0); u < std::min(a.x + a.width + around, w); ++u) { auto& to = worth[std::size_t(v * w + u)]; to = std::min(to, doors); }
@@ -188,7 +189,7 @@ private:
             go(u - 1, v); go(u + 1, v); go(u, v - 1); go(u, v + 1);
         }
         if (here < 0) return;                                        // no way on foot from here: only the star
-        if (!n.route.here) star_ = {here % w + 0.5, here / w + 0.5};
+        if (!n.route.here || large) star_ = {here % w + 0.5, here / w + 0.5};
         for (int at = here; ; at = before[std::size_t(at)]) { trail_.push_back({at % w, at / w}); if (before[std::size_t(at)] == at) break; }
     }
     void draw_trail(atlas::Layer& to, const atlas::View& view, double unit) const {

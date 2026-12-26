@@ -15,6 +15,7 @@ struct Line {
     Kind kind = action;
     std::string heading, label, value;                               // a heading that differs from the line above gets a line of its own
     int at = 0, last = 0;                                            // which of the values it is, counted from 0
+    int original = -1; std::string original_name;                    // which value is the original game's; -1: it has none
     bool later = false, changed = false, off = false;                // later: from the next start; off: can't be chosen now
 };
 struct Member { std::string name, level, hp; };

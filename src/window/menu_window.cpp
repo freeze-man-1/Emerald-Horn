@@ -28,6 +28,12 @@ std::string cut_to(Letters& letters, std::string text, float size, float room) {
     return text + "...";
 }
 
+// The mark of the original game's value: a small golden gem.
+void gem(Canvas& c, int cx, int cy, int r) {
+    for (int v = -r; v <= r; ++v) { const int w = r - std::abs(v); c.fill({cx - w, cy + v, 2 * w + 1, 1}, v < 0 ? gold : Colour{218, 145, 0}); }
+    c.fill({cx - r / 3, cy - r / 2, std::max(1, r / 2), std::max(1, r / 3)}, white, 200);
+}
+
 } // namespace
 
 // Everything is measured in units that are about a dot of the console: a window as
@@ -78,7 +84,9 @@ void MenuWindow::draw_line(Canvas& c, const Layout& l, const Line& english, Area
     if (line.changed) c.fill({a.x + int(2.5f * u), a.y + a.h / 2 - d, 2 * d, 2 * d}, emerald);
     if (line.later) { const float small = size * 0.72f; const std::string text = say("next start"); if (end + 6 * u + letters.width(text, small) < middle_x) c.text(letters, end + 5 * u, y + size * 0.2f, small, dim, text); }
     if (!valued) { if (!line.value.empty()) c.text(letters, float(a.x + a.w) - 6 * u - letters.width(line.value, size), y, size, cyan, line.value); return; }
-    const float right = float(a.x + a.w) - 5 * u; const int half = a.y + a.h / 2;
+    // The golden gems stand in a column of their own, so that a look down the page shows what isn't as it was.
+    const float right = float(a.x + a.w) - 13 * u; const int half = a.y + a.h / 2;
+    if (line.original >= 0 && line.at == line.original) gem(c, int(right + 6.5f * u), half, std::max(2, int(2.7f * u)));
     if (line.kind == Line::on_off) {                                 // a small emerald that is lit or not
         const bool on = line.at > 0; const int r = int(4.2f * u); const int cx = int(middle_x + 5 * u);
         for (int v = -r; v <= r; ++v) { const int w = r - std::max(0, std::abs(v) - r / 3) * 3 / 2; if (w > 0) c.fill({cx - w, half + v, 2 * w + 1, 1}, on ? bright : dark); }
@@ -95,7 +103,9 @@ void MenuWindow::draw_line(Canvas& c, const Layout& l, const Line& english, Area
     float from = middle_x + 9 * u, to = right - 9 * u;
     if (line.kind == Line::amount && line.last > 0) {                // a bar like the one of hit points
         const int bar = int((to - from) * 0.5f), high = std::max(3 * d, int(4 * u)), x = int(from), full = (bar - 2 * d) * line.at / line.last;
-        c.fill({x, half - high / 2 - d, bar, high + 2 * d}, dark); c.fill({x + d, half - high / 2, bar - 2 * d, high}, black); c.fade({x + d, half - high / 2, full, high}, emerald, deep_emerald); from += float(bar) + 4 * u;
+        c.fill({x, half - high / 2 - d, bar, high + 2 * d}, dark); c.fill({x + d, half - high / 2, bar - 2 * d, high}, black); c.fade({x + d, half - high / 2, full, high}, emerald, deep_emerald);
+        if (line.original >= 0) c.fill({x + d + (bar - 2 * d) * line.original / line.last - d / 2, half - high / 2 - 2 * d, d, high + 4 * d}, gold);      // where the original is
+        from += float(bar) + 4 * u;
     }
     const auto value = cut_to(letters, line.value, size, to - from); c.text(letters, from + (to - from - letters.width(value, size)) / 2, y, size, cyan, value);
 }
@@ -181,8 +191,17 @@ void MenuWindow::draw(Canvas& c, const Page& page) {
     }
 
     window(l.help); const auto h = l.help.inside(px(6)); float y = float(l.help.y) + 5 * u; int shown = 0;
-    for (const auto& t : wrapped(letters, say(page.help), size, float(h.w))) { if (shown++ == 2) break; c.text(letters, float(h.x), y, size, white, t); y += 11 * u; }
-    if (!page.keys.empty()) { const float s = size * 0.8f; c.text(letters, float(h.x), float(l.help.y + l.help.h) - 5 * u - s, s, middle, cut_to(letters, say(page.keys), s, float(h.w))); }
+    const auto help = wrapped(letters, say(page.help), size, float(h.w));
+    for (const auto& t : help) { if (shown++ == 2) break; c.text(letters, float(h.x), y, size, white, t); y += 11 * u; }
+    float keys_room = float(h.w); const float s = size * 0.8f, keys_y = float(l.help.y + l.help.h) - 5 * u - s;
+    // What the original has, in words: below a short explanation, at the end of a long one, or beside the keys.
+    if (page.selected >= 0 && page.selected < int(page.lines.size())) if (const auto& line = page.lines[std::size_t(page.selected)]; line.original >= 0) {
+        const auto text = line.at == line.original ? say("As in the original") : say("Original") + ": " + say(line.original_name); const float wide = letters.width(text, size) + 9 * u;
+        const bool beside = help.size() > 1 && letters.width(help[1], size) + wide + 6 * u > float(h.w) - 2 * u; const float tall = beside ? s : size, w = beside ? letters.width(text, s) + 9 * u : wide;
+        const float x = help.size() < 2 ? float(h.x) : float(h.x + h.w) - w, at = help.size() > 1 ? (beside ? keys_y : float(l.help.y) + 16 * u) : help.empty() || help[0].empty() ? float(l.help.y) + 5 * u : float(l.help.y) + 16 * u;
+        gem(c, int(x + 3 * u), int(at + tall * 0.55f), std::max(2, int(2.4f * u))); c.text(letters, x + 9 * u, at, tall, gold, text); if (beside) keys_room -= w + 6 * u;
+    }
+    if (!page.keys.empty()) c.text(letters, float(h.x), keys_y, s, middle, cut_to(letters, say(page.keys), s, keys_room));
 }
 
 MenuWindow::Spot MenuWindow::at(int x, int y) const {

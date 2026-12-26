@@ -8,25 +8,26 @@ constexpr int story(int n) { return guide::flag_number(0, n); }
 constexpr int note(int n) { return guide::flag_number(1, n); }       // of the second set
 
 // In the order of the story: go there, until this has been noted. Side stories are left
-// out. The conversations behind the Start button were a good check of it.
+// out. The conversations behind the Start button were a good check of it. A step whose
+// scene waits for another one first needs that one before it, also in the same room.
 constexpr Step steps[] = {
     // The home of the dragons, and to Ishbern
     {64, {story(205)}}, {65, {story(202)}}, {65, {story(0)}},
     // Urvan, the hill and the cave, Eirvad
-    {2, {note(223)}}, {2, {story(3)}}, {1, {story(1)}}, {1, {note(224)}}, {10, {story(204)}}, {10, {story(5)}}, {6, {story(6), note(234)}}, {15, {story(7)}}, {7, {story(8)}},
+    {2, {note(223)}}, {2, {story(3)}}, {1, {story(1)}}, {1, {note(224)}}, {10, {story(204)}}, {10, {story(4)}}, {10, {story(5)}}, {6, {story(6), note(234)}}, {15, {story(7)}}, {7, {story(8)}},
     // The two forts
     {4, {story(9)}}, {5, {story(11)}}, {5, {story(164)}},
     // Kerdir and the two caves
-    {17, {story(52)}}, {18, {story(14)}}, {17, {story(53)}}, {19, {story(16)}}, {17, {story(54)}}, {17, {story(17)}},
+    {17, {story(52)}}, {18, {story(12)}}, {18, {story(13)}}, {18, {story(14)}}, {17, {story(53)}}, {19, {story(16)}}, {17, {story(54)}}, {17, {story(17)}},
     // Past the fort, Hvovi and the forest
-    {20, {story(215)}}, {20, {story(214)}}, {28, {story(58)}}, {28, {story(18)}}, {34, {story(19)}}, {28, {story(56)}},
+    {20, {story(212)}}, {20, {story(215)}}, {20, {story(214)}}, {28, {story(58)}}, {28, {story(18)}}, {34, {story(19)}}, {28, {story(211)}}, {28, {story(56)}},
     {29, {story(20)}}, {27, {story(59)}}, {31, {story(68)}}, {32, {story(22)}}, {33, {story(23)}},
     // The way back to Eirvad
     {20, {story(220)}}, {20, {story(24)}}, {20, {story(25)}}, {17, {story(104)}}, {5, {story(26)}}, {5, {story(155)}}, {15, {story(223)}}, {15, {story(27)}},
     // Avesta
     {31, {story(29)}}, {29, {story(31)}}, {30, {story(32)}}, {11, {story(105)}}, {13, {story(33)}},
     // Mithramihr, Helrode and the castle in the desert
-    {23, {story(34)}}, {24, {story(36)}}, {25, {story(243)}}, {26, {story(37)}}, {24, {story(38)}}, {37, {story(156)}}, {37, {story(40)}},
+    {23, {story(34)}}, {24, {story(36)}}, {25, {story(243)}}, {26, {story(37)}}, {26, {story(74)}}, {24, {story(38)}}, {37, {story(156)}}, {37, {story(40)}},
     // The bay, the islands and the Infernum
     {42, {story(41)}}, {66, {note(59)}}, {42, {note(16)}}, {49, {story(43)}}, {51, {note(54)}}, {54, {story(100)}}, {52, {note(220)}}, {54, {story(101)}},
     {53, {note(204)}}, {54, {note(50)}}, {57, {story(102)}}, {45, {story(110)}}, {44, {story(45)}},
@@ -65,9 +66,15 @@ std::optional<guide::ScriptReader> World::reader(int area, int room, int entranc
 // From room to room, the nearest first, until one makes the note that is waited for. If
 // nobody does, or not on this way, the first room with the right name will do.
 World::Route World::route(Place from, const Step& step, const Memory& memory, const Variables& variables, bool every_way) const {
+    // Whoever isn't in this room now can neither open a door nor be the one to talk to. If nothing is left then, the story will bring them.
+    const auto now = search(from, step, memory, variables, every_way, true); if (now.found && now.goal.exact) return now;
+    const auto later = search(from, step, memory, variables, every_way, false); return later.found && (later.goal.exact || !now.found) ? later : now;
+}
+World::Route World::search(Place from, const Step& step, const Memory& memory, const Variables& variables, bool every_way, bool only_present) const {
     const auto rooms_after = [&](Place at) {
         std::vector<std::pair<guide::Exit, Place>> out; const auto here = reader(at.first, at.second, 0, memory, variables); if (!here) return out;
         for (const auto& e : here->ways(at.second, every_way)) {
+            if (only_present && at == from && !e.there) continue;
             Place to{e.area, e.room}; if (!e.room) if (const auto other = reader(e.area, 0, e.entrance, memory, variables)) to.second = other->entrance(e.entrance).room;
             if (to.second && to != at) out.push_back({e, to});
         }
@@ -79,7 +86,7 @@ World::Route World::route(Place from, const Step& step, const Memory& memory, co
         const auto at = todo.front(); todo.pop_front(); const auto here = reader(at.first, at.second, 0, memory, variables); if (!here) continue;
         const int doors = been[at].doors; if (named && doors > named_at + 6) break;                  // too far from the place that is meant
         Goal g{at, {}, true}; bool notes = false;
-        for (const auto& n : here->notes(at.second)) if (n.flag == step.until[0]) { notes = true; g.places.insert(g.places.end(), n.places.begin(), n.places.end()); }
+        for (const auto& n : here->notes(at.second)) if (n.flag == step.until[0] && (n.there || !only_present || at != from)) { notes = true; g.places.insert(g.places.end(), n.places.begin(), n.places.end()); }
         if (notes) {
             if (g.places.empty()) for (const auto& n : here->names(at.second)) if (n.name == step.place) g.places.insert(g.places.end(), n.places.begin(), n.places.end());
             exact = g; break;

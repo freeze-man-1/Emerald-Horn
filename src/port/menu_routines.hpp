@@ -76,10 +76,9 @@ inline void draw_panel(Screen& s, int place) {
     s.print(words::panel, place);
     s.pen(either(14, 13), top);
     if (const int trouble = s.bit(0x2083, 0) ? s.look(0xE95C + slot) : 0) {      // in battle: poisoned, asleep ...
-        if (!language::is_japanese()) { s.give_up(); return; }
         int told = 0;                                                // two of them at most; who is defeated has nothing else
         for (int i = 0; i < 8 && told < 2; ++i) if (trouble & 0x80 >> i) {
-            if (told++) { s.pen(16, top); s.print(s.nth(words::short_status_names, i)); } else s.print(s.nth(words::status_names, i));
+            if (told++) { s.pen(either(17, 16), top); s.print(s.nth(words::short_status_names, i)); } else s.print(s.nth(words::status_names, i));
             if (!i) return;
         }
         return;

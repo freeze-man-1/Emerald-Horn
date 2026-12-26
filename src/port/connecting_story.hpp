@@ -481,6 +481,10 @@ inline bool effect_looks(Core& m) {
     m.put(0x2B2E + me, m.get(0x7D55 + at)); m.put(0x2B08 + me, m.get(0x7D56 + at)); m.put(0x2AE2 + me, 0); m.put(0x2ABC + me, 0);
     const int speed = m.get(at::buttons) & 1 ? 5 : m.get(0x7D57 + at); m.put(0x28F4 + me, speed); m.put(0x7BA5, -(speed >> 1)); m.put(0x7BB1, speed >> 2); return m.done(170);
 }
+// @70:79ea effect has its figure
+inline bool effect_has_figure(Core& m) { m.cpu.x = std::uint8_t(now(m)); m.put(at::task_figure + m.cpu.x, m.cpu.a); return call(m, 0x79EF, 0x7D17, 18); }
+// @70:79fe effect: goes to somebody
+inline bool effect_goes_on(Core& m) { m.cpu.x = std::uint8_t(now(m)); return call(m, 0x7A00, 0x7A1D, 16); }
 // @70:79f2 effect: which way
 inline bool effect_way(Core& m) { m.cpu.x = std::uint8_t(m.get(0x285C + m.cpu.x) * 2); m.cpu.a = m.cpu.x; return m.jump(m.word(0x79FA + m.cpu.x), 18); }
 // @70:7a00 effect: on somebody
@@ -1222,6 +1226,8 @@ inline constexpr LiveRoutine story_live_table[] = {
     {"effect: its figure", 0x70, 0x79DD, {0xA9,0x10,0x20,0x52,0x4D,0x80,0x06,0x00}, kernel::live<effect_figure>},
     {"effect: figure is made", 0x70, 0x79E2, {0x80,0x06,0x00,0x81,0x00,0x00,0x00,0x00}, kernel::live<effect_figure_made>},
     {"effect: how it looks", 0x70, 0x7D17, {0xAD,0xBC,0x35,0xC2,0xD9,0x53,0x7D,0xF0}, kernel::live<effect_looks>},
+    {"effect has its figure", 0x70, 0x79EA, {0xA6,0x2C,0x9D,0x8C,0x29,0x20,0x17,0x7D}, kernel::live<effect_has_figure>},
+    {"effect: goes to somebody", 0x70, 0x79FE, {0xA6,0x2C,0x20,0x1D,0x7A,0x20,0xC4,0x54}, kernel::live<effect_goes_on>},
     {"effect: which way", 0x70, 0x79F2, {0xBD,0x5C,0x28,0x0A,0xAA,0x7C,0xFA,0x79}, kernel::live<effect_way>},
     {"effect: on somebody", 0x70, 0x7A00, {0x20,0x1D,0x7A,0x20,0xC4,0x54,0x20,0xC2}, kernel::live<effect_on>},
     {"figure on somebody", 0x70, 0x7A1D, {0xA6,0x2C,0xBC,0x10,0x28,0x62,0x20,0xB6}, kernel::live<figure_on>},

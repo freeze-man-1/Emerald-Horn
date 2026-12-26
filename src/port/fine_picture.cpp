@@ -210,13 +210,28 @@ const pce::VideoFrame& FinePicture::of(const pce::DesktopFrameInput& input, cons
     // An added dot can have the colour that was there before. It belongs to the bar or the number all the same, or its edge gets a hole.
     const auto added_at = [&](int x, int y) { const auto i = (std::size_t(y) * std::size_t(width) + std::size_t(x)) * 3; return std::memcmp(&game.rgb[i], &added.rgb[i], 3) != 0; };
     const auto beside_added = [&](int x, int y) { return (x > 0 && added_at(x - 1, y)) + (x + 1 < width && added_at(x + 1, y)) + (y > 0 && added_at(x, y - 1)) + (y + 1 < height && added_at(x, y + 1)) >= 2; };
+    // Where the real picture isn't what the layers say (a film blacks out lines for its text), figures end there: not only at the dots that
+    // differ but also beside them, for a dark dot of a figure is black either way, and its smoothed edge would show.
+    std::vector<std::uint8_t> not_so(std::size_t(width) * std::size_t(height));
+    for (int y = 0; y < height; ++y) {
+        const auto at = std::size_t(y) * std::size_t(width); const auto* ground = l.row(y); const auto* seen = &l.seen[at]; const auto* was = &game.rgb[at * 3];
+        for (int x = from_x; x < until_x; ++x) if (const int tile = ground[x]; tile != Layers::unknown) {
+            const int who = seen[x]; const auto number = std::size_t(who && (who & 0x8000 || !tile) ? who & 0x1FF : tile);
+            if (dot_at(was + x * 3) != plain[number]) not_so[at + std::size_t(x)] = 1;
+        }
+    }
+    const auto near_wrong = [&](int x, int y) {
+        for (int v = std::max(y - 2, 0); v <= std::min(y + 2, height - 1); ++v) for (int u = std::max(x - 2, 0); u <= std::min(x + 2, width - 1); ++u) if (not_so[std::size_t(v) * std::size_t(width) + std::size_t(u)]) return true;
+        return false;
+    };
     for (int y = 0; y < height; ++y) {
         const auto at = std::size_t(y) * std::size_t(width); const auto *was = &game.rgb[at * 3], *with = &added.rgb[at * 3], *is = &finished.rgb[at * 3]; const auto* ground = l.row(y); const auto* seen = &l.seen[at]; auto* to = image.row(y);
         for (int x = from_x; x < until_x; ++x) {
             const int tile = ground[x], who = seen[x]; const Dot now = dot_at(is + x * 3); if (tile == Layers::unknown) { to[x] = now; if (who) l.take_away(x, y); continue; }
             const bool visible = who && (who & 0x8000 || !tile); const auto number = std::size_t(visible ? who & 0x1FF : tile); const Dot before = dot_at(was + x * 3);
             if (more && (before != dot_at(with + x * 3) || beside_added(x, y))) { put_over(x, y, now); to[x] = palette[std::size_t(tile)]; continue; }
-            if (before != plain[number]) { ++wrong; if (who) { put_over(x, y, now); to[x] = palette[std::size_t(tile)]; } else to[x] = now; continue; }
+            if (before != plain[number]) { ++wrong; to[x] = now; if (who) l.take_away(x, y); continue; }
+            if (who && near_wrong(x, y)) { to[x] = now; l.take_away(x, y); continue; }
             if (!visible) { to[x] = now; continue; }
             if (now == palette[number]) to[x] = palette[std::size_t(tile)]; else { to[x] = now; l.take_away(x, y); }      // letters that the window draws itself
         }
