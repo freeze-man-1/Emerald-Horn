@@ -207,12 +207,15 @@ const pce::VideoFrame& FinePicture::of(const pce::DesktopFrameInput& input, cons
     // Both only where they are needed; `over` holds what lies on top of everything.
     auto& image = l.ground_image; image.resize(width, height); bool any_over = false; int wrong = 0; const int from_x = scene ? 0 : l.left, until_x = scene ? width : l.left + normal; const bool more = &game != &added && game.rgb != added.rgb;
     const auto put_over = [&](int x, int y, Dot c) { if (!any_over) { l.over.resize(width, height); any_over = true; } l.over.row(y)[x] = c; };
+    // An added dot can have the colour that was there before. It belongs to the bar or the number all the same, or its edge gets a hole.
+    const auto added_at = [&](int x, int y) { const auto i = (std::size_t(y) * std::size_t(width) + std::size_t(x)) * 3; return std::memcmp(&game.rgb[i], &added.rgb[i], 3) != 0; };
+    const auto beside_added = [&](int x, int y) { return (x > 0 && added_at(x - 1, y)) + (x + 1 < width && added_at(x + 1, y)) + (y > 0 && added_at(x, y - 1)) + (y + 1 < height && added_at(x, y + 1)) >= 2; };
     for (int y = 0; y < height; ++y) {
         const auto at = std::size_t(y) * std::size_t(width); const auto *was = &game.rgb[at * 3], *with = &added.rgb[at * 3], *is = &finished.rgb[at * 3]; const auto* ground = l.row(y); const auto* seen = &l.seen[at]; auto* to = image.row(y);
         for (int x = from_x; x < until_x; ++x) {
             const int tile = ground[x], who = seen[x]; const Dot now = dot_at(is + x * 3); if (tile == Layers::unknown) { to[x] = now; if (who) l.take_away(x, y); continue; }
             const bool visible = who && (who & 0x8000 || !tile); const auto number = std::size_t(visible ? who & 0x1FF : tile); const Dot before = dot_at(was + x * 3);
-            if (more && before != dot_at(with + x * 3)) { put_over(x, y, now); to[x] = palette[std::size_t(tile)]; continue; }
+            if (more && (before != dot_at(with + x * 3) || beside_added(x, y))) { put_over(x, y, now); to[x] = palette[std::size_t(tile)]; continue; }
             if (before != plain[number]) { ++wrong; if (who) { put_over(x, y, now); to[x] = palette[std::size_t(tile)]; } else to[x] = now; continue; }
             if (!visible) { to[x] = now; continue; }
             if (now == palette[number]) to[x] = palette[std::size_t(tile)]; else { to[x] = now; l.take_away(x, y); }      // letters that the window draws itself
@@ -222,7 +225,7 @@ const pce::VideoFrame& FinePicture::of(const pce::DesktopFrameInput& input, cons
     if (wrong * 5 > (until_x - from_x) * height) return of(finished, resolution, style, unsigned(scene ? width : normal));
     if (!scene && width > normal) for (int y = 0; y < height; ++y) { Dot* r = image.row(y); std::fill_n(r, l.left, r[l.left]); std::fill_n(r + l.left + normal, width - l.left - normal, r[l.left + normal - 1]); }
     image.extend(); l.colour_figures(palette); const Canvas canvas{shown_.rgb.data(), int(shown_.width), int(shown_.height)};
-    l.draw(painter_, canvas, 0, 0, [](int) { return 0; }); if (any_over) painter_.draw(l.over, 0, 0, 0, 0, canvas);
+    l.draw(painter_, canvas, 0, 0, [](int) { return 0; }); if (any_over) { l.over.extend(); painter_.draw(l.over, 0, 0, 0, 0, canvas); }
     if (!scene) sides(finished, normal);
     // Developer check (--port-setting check=1): with "Sharp squares" it has to be the real picture.
     if (painter_.style() == PixelStyle::sharp && input.setting("check").value_or(0)) for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x)

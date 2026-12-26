@@ -46,6 +46,10 @@ inline Explanation explanation(std::span<const std::uint8_t> ram, const Tuning& 
         Explanation::Letter l; if (shape) { l.rows = translation::ten_rows(*shape); l.width = shape->width; } e.others[letter] = l;
     }
     e.letters['+' - ' '] = {{0, 0, 0, 0x40, 0x40, 0xE0, 0x40, 0x40, 0, 0}, 4};      // the game has none
+    // Two short sentences share a line, so that less of the menu is hidden.
+    const bool spells = e.lines[0].find("):") != std::string::npos;
+    const auto wide = [&](const std::string& line) { int n = 0; for (std::size_t i = 0; i < line.size();) n += e.letter(translation::next_letter(line, i)).width; return n; };
+    for (std::size_t i = 0; !spells && i + 1 < e.lines.size();) if (const std::string gap = e.lines[i].ends_with(',') ? " " : "  "; wide(e.lines[i] + gap + e.lines[i + 1]) <= 246) { e.lines[i] += gap + e.lines[i + 1]; e.lines.erase(e.lines.begin() + std::ptrdiff_t(i) + 1); } else ++i;
     return e;
 }
 

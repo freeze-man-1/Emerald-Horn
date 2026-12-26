@@ -26,8 +26,12 @@ void draw_collision_boxes(const pce::DesktopFrameInput& input, pce::VideoFrame& 
 struct Explanation {
     struct Letter { std::array<std::uint8_t, 10> rows{}; int width = 0; };
     std::vector<std::string> lines; std::array<Letter, 95> letters{}; std::map<char32_t, Letter> others;      // UTF-8; others: letters of another language
+    int line_height() const { return lines.size() > 2 ? 9 : 10; }        // the letters are ten dots high; a long list of magic needs the room
+    int height() const { return int(lines.size()) * line_height() + 3; }
     Letter letter(char32_t c) const { const auto it = others.find(c); return it != others.end() ? it->second : letters[std::size_t(c < ' ' || c > '~' ? 0 : c - ' ')]; }
 };
+// The strip hides all that is below it, also where both have the same colour. `before`: the picture without it, for FinePicture.
+void strip_is_solid(pce::VideoFrame& before, const pce::VideoFrame& with, const Explanation& text);
 void draw_explanation(pce::VideoFrame& frame, unsigned guest_width, const Explanation& text, bool letters = true);
 void fill_sides(pce::VideoFrame& frame, unsigned guest_width);
 

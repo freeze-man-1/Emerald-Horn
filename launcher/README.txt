@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, build 28: Japanese, too, runs as C++; internal resolution; save and load on any button)
+EMERALD DRAGON - PC PORT (static recompilation, build 29: clean item explanations at higher resolutions)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.

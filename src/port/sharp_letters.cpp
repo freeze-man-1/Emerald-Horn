@@ -202,7 +202,7 @@ std::shared_ptr<const pce::TextLayer> outline_explanation(const pce::VideoFrame&
     static std::shared_ptr<const pce::TextLayer> last;
     auto now = std::make_shared<pce::TextLayer>(); if (frame.text) *now = *frame.text;
     now->width = frame.width; now->height = frame.height;
-    const int left = (int(frame.width) - int(guest_width)) / 2, top = int(frame.height) - int(text.lines.size()) * 9 - 3;
+    const int left = (int(frame.width) - int(guest_width)) / 2, line_height = text.line_height(), top = int(frame.height) - text.height();
     for (auto& l : now->letters) for (auto& a : l.shown) a.height = std::clamp(top - a.y, 0, a.height);       // what the strip lies on
     if (!now->covered.empty()) std::fill(now->covered.begin() + std::ptrdiff_t(std::max(top, 0)) * std::ptrdiff_t(now->width), now->covered.end(), std::uint8_t(0));      // nothing lies on the strip itself
     for (std::size_t n = 0; n < text.lines.size(); ++n) {
@@ -211,7 +211,7 @@ std::shared_ptr<const pce::TextLayer> outline_explanation(const pce::VideoFrame&
             const auto c = next_letter(text.lines[n], i);
             const int wide = text.letter(c).width;
             if (c != ' ') {
-                pce::TextLayer::Letter l; l.code = c; l.x = float(x); l.room = float(wide); l.baseline = float(top + 10 + int(n) * 9); l.capital = 7; l.narrow = 0.8f;
+                pce::TextLayer::Letter l; l.code = c; l.x = float(x); l.room = float(wide); l.baseline = float(top + 10 + int(n) * line_height); l.capital = 7; l.narrow = 0.8f;
                 if (name) { l.g = 219; l.b = 73; }
                 l.shown.push_back({x - 2, top + 1, wide + 4, int(frame.height) - top - 1}); now->letters.push_back(std::move(l));
             }

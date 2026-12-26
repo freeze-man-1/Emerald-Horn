@@ -297,10 +297,13 @@ void ed::draw_area_map(const pce::Bus& bus, const std::array<std::uint16_t, 512>
     }
 }
 
+void ed::strip_is_solid(pce::VideoFrame& before, const pce::VideoFrame& with, const Explanation& text) {
+    if (before.rgb.size() != with.rgb.size() || int(with.height) < text.height()) return;
+    for (auto i = std::size_t(int(with.height) - text.height()) * with.width * 3; i < with.rgb.size(); ++i) before.rgb[i] = std::uint8_t(~with.rgb[i]);
+}
 void ed::draw_explanation(pce::VideoFrame& frame, unsigned guest_width, const Explanation& text, bool letters) {
     if (text.lines.empty() || frame.height < 200 || frame.width < guest_width) return;
-    constexpr int line_height = 9;
-    const int width = int(frame.width), left = (width - int(guest_width)) / 2, high = int(text.lines.size()) * line_height + 3, top = int(frame.height) - high;
+    const int line_height = text.line_height(), width = int(frame.width), left = (width - int(guest_width)) / 2, high = text.height(), top = int(frame.height) - high;
     const auto dot = [&](int x, int y, Colour c) { if (x < 0 || x >= int(guest_width) || y < 0 || y >= int(frame.height)) return; auto* to = &frame.rgb[std::size_t(y * width + left + x) * 3]; to[0] = c.r; to[1] = c.g; to[2] = c.b; };
     for (int y = 0; y < high; ++y) for (int x = 0; x < int(guest_width); ++x) dot(x, top + y, y ? Colour{0, 0, 73} : Colour{182, 182, 219});
     for (std::size_t n = 0; letters && n < text.lines.size(); ++n) {
