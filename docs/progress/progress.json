@@ -460,7 +460,7 @@
     [
      "done",
      "Next goal on the maps",
-     "The name of the next place, the way there as dots with a star, or what the party says about it. Each of the 83 steps of the story leads to a place found on the disc, 76 of them to the very room, person or fight."
+     "The name of the next place, the way there as dots with a star, or what the party says about it. Each of the 83 steps of the story leads to a place found on the disc, 78 of them to the very room, person or fight."
     ],
     [
      "done",
@@ -526,6 +526,31 @@
      "done",
      "Changing the party anywhere",
      "Places 3 to 5, from the people you have met or from everybody."
+    ],
+    [
+     "done",
+     "Before and after, side by side",
+     "While you change the look of the picture, the old one stands at the left and the new one at the right."
+    ],
+    [
+     "done",
+     "Undo, and recommended extras",
+     "Takes back the last changes, step by step. One press turns on a good set for a first time through."
+    ],
+    [
+     "done",
+     "Your own notes on the maps",
+     "A sign and a few words wherever you stand, on every map and in a list."
+    ],
+    [
+     "done",
+     "Where enemies were met",
+     "The field guide remembers the places, and leads to their maps."
+    ],
+    [
+     "done",
+     "Jukebox with order, repeat and shuffle",
+     "Also favourites, names of your own, and playing on while you walk."
     ],
     [
      "done",
@@ -604,7 +629,7 @@
  "next": [
   [
    "Needs you",
-   "Play build 30",
+   "Play build 31",
    "A few hours of normal play would show whether the story works in order. Only separate scenes were tested here."
   ],
   [

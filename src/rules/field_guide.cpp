@@ -85,9 +85,9 @@ struct ScriptReader::Found {
 
 std::vector<int> ScriptReader::tables(int group) const {
     std::vector<int> out; const int start = word(s.groups + 2 * group); if (!start) return out;
-    int first = 0x6000;
+    int first = 0x8000;
     for (int at = start; at < first && out.size() < 64; at += 2) {
-        const int table = word(at); if (table <= 0 || table >= 0x6000 || std::find(out.begin(), out.end(), table) != out.end()) break;
+        const int table = word(at); if (table <= 0 || table >= 0x8000 || std::find(out.begin(), out.end(), table) != out.end()) break;
         out.push_back(table); first = std::min(first, table);
     }
     return out;
@@ -315,6 +315,8 @@ bool Notebook::see(int area, int room, int squares_wide, int squares_high, int l
 // Two kinds of lines, with the name at the end:
 //   room 0d 1f 24 16 <a hexadecimal digit for four cells> Castle Druguant
 //   enemy 2c <met> <beaten> <int agi ap atk def hp exp gold> Dark Knight
+// and for each place where that enemy was met, with area and room:
+//   met 2c 0d 1f <times> Castle Druguant
 void Notebook::write(std::ostream& out) const {
     out << "# The field guide's notes. Delete this file to begin again.\n";
     for (const auto& [at, r] : rooms) {
@@ -326,6 +328,7 @@ void Notebook::write(std::ostream& out) const {
         const auto& n = e.numbers;
         out << "enemy " << std::hex << type << std::dec; for (const int v : {e.met, e.beaten, n.intelligence, n.agility, n.points, n.attack, n.defense, n.hp, n.exp, n.gold}) out << ' ' << v;
         out << ' ' << e.name << '\n';
+        for (const auto& [at, p] : e.places) out << "met " << std::hex << type << ' ' << at.first << ' ' << at.second << std::dec << ' ' << p.times << ' ' << p.name << '\n';
     }
 }
 void Notebook::read(std::istream& in) {
@@ -343,10 +346,26 @@ void Notebook::read(std::istream& in) {
         } else if (kind == "enemy") {
             Enemy e; auto& n = e.numbers;
             if (!(text >> std::hex >> n.type >> std::dec >> e.met >> e.beaten >> n.intelligence >> n.agility >> n.points >> n.attack >> n.defense >> n.hp >> n.exp >> n.gold) || n.type < 1 || n.type > 255) continue;
-            e.name = rest(); enemies[n.type] = std::move(e);
+            e.name = rest(); e.places = std::move(enemies[n.type].places); enemies[n.type] = std::move(e);
+        } else if (kind == "met") {
+            int type = 0, area = 0, room = 0; Place p;
+            if (!(text >> std::hex >> type >> area >> room >> std::dec >> p.times) || type < 1 || type > 255 || area < 0 || area > 255 || room < 0 || room > 255 || p.times < 1) continue;
+            p.name = rest(); enemies[type].places[{area, room}] = std::move(p);
         }
     }
+    std::erase_if(enemies, [](const auto& e) { return !e.second.met && e.second.name.empty(); });      // places of nobody
 }
+
+std::vector<MetAt> met_at(const Enemy& e) {
+    std::vector<MetAt> out;
+    for (const auto& [at, p] : e.places) {
+        auto same = std::find_if(out.begin(), out.end(), [&](const MetAt& m) { return m.area == at.first && m.name == p.name; });
+        if (same == out.end()) same = out.insert(out.end(), {p.name, 0, at.first, at.second, 0});
+        same->times += p.times; if (p.times > same->most) { same->most = p.times; same->room = at.second; }
+    }
+    std::stable_sort(out.begin(), out.end(), [](const MetAt& a, const MetAt& b) { return a.times > b.times; }); return out;
+}
+int met_somewhere(const Enemy& e) { int all = e.met; for (const auto& [at, p] : e.places) all -= p.times; return std::max(all, 0); }
 
 std::vector<std::string> enemy_lines(const Enemy& e) {
     const auto line = [](const char* what, int n) { const auto number = n < 0 ? std::string("?") : std::to_string(n); std::string text = what; text.resize(std::max<std::size_t>(16 - std::min<std::size_t>(number.size(), 15), text.size()), ' '); return text + number; };

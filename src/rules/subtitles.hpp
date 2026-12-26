@@ -228,7 +228,7 @@ private:
             if (pages) host.put(s.place + 4, pages - 1); else host.put(s.place + 5, 0);
             host.copy_from(byte(1), from, s.copy_to, pages ? 0x100 : rest); host.put(s.place + 3, byte(3) + 1);
             return; }
-        case 0x18: host.call(word(1)); go_on(3); return;
+        case 0x18: if (host.call(word(1))) go_on(3); return;
         case 0x15: if (!s.busy) { send_list(word(1)); go_on(3); } return;
         case 0x0E: if (!s.busy) { host.copy_picture(byte(1), word(2), word(4), word(6)); go_on(8); } return;
         case 0x0F: s.place = s.place + word(1); return;

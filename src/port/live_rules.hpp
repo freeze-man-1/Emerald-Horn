@@ -22,6 +22,7 @@
 #include "settings.hpp"
 #include "../rules/statistics.hpp"
 #include "own_music.hpp"
+#include "music_routines.hpp"
 #include "direction_routines.hpp"
 #include "film_routines.hpp"
 #include "letter_routines.hpp"
@@ -82,6 +83,7 @@ public:
     Explanation explanation(const pce::Bus& bus) const { return explain::explanation(view(bus), tuning); }      // of what a menu's cursor is on
     void look_around(const pce::Bus& bus) { if (const auto now = bus.vdc.video.sequence(); now != looked_) { looked_ = now; if (!film(bus)) guide.watch(view(bus), bus.vce.palette); } }
     const ExtraSettings& extra() const { return extra_; }
+    ExtraSettings exchange(const ExtraSettings& other) { return std::exchange(extra_, other); }      // for a moment, to draw the same picture as it was
     OwnMusic music;
     std::vector<Look> looks;                                 // from colours.txt, besides the built-in ones
     const Look& look() const {
@@ -256,7 +258,7 @@ public:
     // the game's memory. Saving waits for it to finish.
     bool busy() const { return turns_.playing(); }
     // After loading a saved state.
-    void reset() { shop_compare::shown = -1; turns_.reset(); work_time_.clear(); pending_.clear(); watcher.forget(); guide.reset(); mouse.reset(); }
+    void reset() { shop_compare::shown = -1; turns_.reset(); work_time_.clear(); pending_.clear(); watcher.forget(); guide.reset(); mouse.reset(); music_port::chip_song = -1; }
 
     // For the list of quick saves: where the party is, as the game's own save list says it.
     static std::string place_name(const pce::Bus& bus) { return place_name(view(bus)); }
@@ -266,6 +268,7 @@ public:
     static std::string place_name(std::span<const std::uint8_t> game, int number) {
         return number >= 0xFD ? story::listed_name(game, 0x6595, number - 0xFD) : story::listed_name(game, 0x6BCF, number < 0x52 ? number : 0);
     }
+    static bool fighting(const pce::Bus& bus) { return view(bus)[memory::work(0x2083)] & 1; }
     // Minutes played; nothing before a game has begun.
     std::optional<int> time_played(const pce::Bus& bus) const {
         const auto game = view(bus); const int minutes = game[memory::work(0x2635)] | game[memory::work(0x2636)] << 8;

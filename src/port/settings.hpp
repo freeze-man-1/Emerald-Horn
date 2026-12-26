@@ -30,9 +30,10 @@ inline bool speech_cut = false;                                       // the pla
 struct ExtraSettings { unsigned sort_bags = 0, debug_menu = 0, disc_speed = 1, music_volume = 100, voice_volume = 100, effects_volume = 100, show_fps = 0, show_boxes = 0, battle_speed = 1, enemy_hp = 0, internal_resolution = 1, pixel_style = unsigned(PixelStyle::smooth_edges), fill_sides = 0,
     resume = 0, rewind = 1, shop_compare = 2, instant_text = 0, skip_voices = 1, always_run = 0,
     less_flashing = 0, colour_filter = 0, colours = 0, play_timer = 0, guide_map = 0, explain = 0, sharp_letters = 0,
-    smooth_motion = 0, filter_strength = 100,
+    smooth_motion = 0, filter_strength = 100, compare_looks = 1,
     mouse = 1,
-    goal_help = 2, live_map = 2, map_look = 0, map_chests = 1, map_corner = 0, map_size = 1,
+    goal_help = 2, live_map = 2, map_look = 0, map_chests = 1, map_corner = 0, map_size = 1, map_notes = 1,
+    after_song = 1, only_favourites = 0, jukebox_along = 0,           // the jukebox
     original_code = 1, language = 0; };
 
 // For the parts of the port that have no way to LiveRules, which sets it.
@@ -59,6 +60,7 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
         {"play_timer", &extra.play_timer, 0, 1, "Video", "Show play time", "The game's own clock, in a corner", off_on},
         {"show_fps", &extra.show_fps, 0, 1, "Video", "Show FPS", "Pictures shown per second, in a corner", off_on},
         {"show_boxes", &extra.show_boxes, 0, 1, "Video", "Show collision boxes", "Red: walls, green: you, blue: others", off_on},
+        {"compare_looks", &extra.compare_looks, 0, 1, "Video", "Before and after", "While you change the look: the old one at the left, the new one at the right", off_on},
         {"music_volume", &extra.music_volume, 0, 200, "Sound", "Music", "The music on the disc", volume},
         {"voice_volume", &extra.voice_volume, 0, 200, "Sound", "Voices", "", volume},
         {"effects_volume", &extra.effects_volume, 0, 200, "Sound", "Sound effects", "And the music made by the sound chip", volume},
@@ -82,6 +84,7 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
         {"map_chests", &extra.map_chests, 0, 2, "Game", "Chests on the map", "Golden: closed. Grey with an open lid: opened", {{"Off", 0}, {"The ones you saw", 1}, {"All", 2}}},
         {"map_corner", &extra.map_corner, 0, 3, "Game", "Corner", "Where the small map stands", {{"Upper right", 0}, {"Upper left", 1}, {"Lower right", 2}, {"Lower left", 3}}},
         {"map_size", &extra.map_size, 0, 2, "Game", "Size of the small map", "", {{"Small", 0}, {"Medium", 1}, {"Large", 2}}},
+        {"map_notes", &extra.map_notes, 0, 1, "Game", "Your own notes", "Put one with B, or X on a gamepad. The atlas shows them all", {{"Only in the atlas", 0}, {"On every map", 1}}},
         {"guide_map", &extra.guide_map, 0, 1, "Game", "Maps show", "The field guide, too, and what is in the chests", {{"What you saw", 0}, {"Everything", 1}}},
         {"debug_menu", &extra.debug_menu, 0, 1, "Game", "Developers' menu", "Hold Run, press Select while walking", off_on},
         {"battle_speed", &extra.battle_speed, 1, 4, "Battle", "Battle speed", "The music and your own decisions keep their pace", {{"Original", 1}, {"2x", 2}, {"3x", 3}, {"4x", 4}}},
@@ -112,6 +115,8 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
         {"fix_bow_beam", &tuning.actions.fix_bow_beam, 0, 1, "Original mistakes", "Fix piercing arrow", "It was meant to widen as it flies", off_on},
         // Only in the files; the menu has a page of its own for the language.
         {"language", &extra.language, 0, translation::last_number, "", "", "", {}},
+        // And the jukebox has them on its page.
+        {"after_song", &extra.after_song, 0, 4, "", "", "", {}}, {"only_favourites", &extra.only_favourites, 0, 1, "", "", "", {}}, {"jukebox_along", &extra.jukebox_along, 0, 1, "", "", "", {}},
         {"critical_start", &tuning.battle.critical_start, 0, 255, "", "", "", {}},
         {"hit_roll", &tuning.battle.hit_roll, 1, 255, "", "", "", {}},
     };
@@ -134,8 +139,24 @@ inline std::optional<long> original_value(std::string_view name) {
     for (const auto& [known, value] : values) if (known == name) return value;
     return std::nullopt;
 }
-inline constexpr std::string_view without_original[] = {"filter_strength", "original_code", "map_look", "map_chests", "map_corner", "map_size", "guide_map",
+inline constexpr std::string_view without_original[] = {"filter_strength", "compare_looks", "original_code", "map_look", "map_chests", "map_corner", "map_size", "map_notes", "guide_map", "after_song", "only_favourites", "jukebox_along",
     "random_items", "random_shops", "random_enemies"};          // which parts a seed mixes up; without one they do nothing
+
+// Those that a comparison of before and after is for. What can only be seen while something moves isn't among them.
+inline bool changes_the_look(std::string_view name) {
+    for (const std::string_view one : {"shader", "filter_strength", "fill_sides", "internal_resolution", "pixel_style", "sharp_letters", "colours", "colour_filter"}) if (one == name) return true;
+    return false;
+}
+
+// "Recommended extras": comfort and a clearer picture for somebody who plays for the first time.
+// Nothing here makes fights easier. `or_more`: a player who has chosen more keeps it.
+struct Recommended { const char* name; unsigned value; bool or_more = false; };
+inline constexpr Recommended recommended_extras[] = {
+    {"sharp_letters", 1}, {"internal_resolution", 3, true}, {"pixel_style", unsigned(PixelStyle::smooth_edges)}, {"smooth_motion", 1},
+    {"always_run", 1}, {"disc_speed", 4, true}, {"skip_voices", 1}, {"explain", 1}, {"shop_compare", 2}, {"live_map", 3}, {"goal_help", 2, true}, {"map_chests", 1, true}, {"mouse", 1}, {"rewind", 1},
+};
+// Does a setting have to change for that?
+inline bool still_to_do(const Recommended& r, long now) { return r.or_more ? now < long(r.value) : now != long(r.value); }
 
 // "Smooth picture" of the builds up to 27 became two settings. Old files keep their meaning.
 template <class Set> bool from_older_builds(const std::string& name, long value, const Set& set) {

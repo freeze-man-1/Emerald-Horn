@@ -6,6 +6,7 @@
 #include "../rules/area_atlas.hpp"
 #include "field_guide.hpp"
 #include "live_goal.hpp"
+#include "own_notes.hpp"
 #include "settings.hpp"
 
 extern "C" const unsigned char ed_font_begin[];
@@ -18,7 +19,7 @@ public:
     enum Mode : unsigned { off, corner, see_through, both }; enum Chests : unsigned { no_chests, seen_chests, all_chests };
     // `x` to `h`: where in the window, in its pixels. The layer may have fewer.
     struct Shown { atlas::Layer layer; double x = 0, y = 0, w = 0, h = 0; };
-    atlas::Book book; LiveGoal goal;
+    atlas::Book book; LiveGoal goal; OwnNotes own;
     std::function<std::string(FieldGuide::Ram, int number)> name_of_place;       // the save list's names
 
     ~LiveMap() { keep(); }
@@ -47,7 +48,7 @@ public:
         const bool ready = walking && here == now_ && !work(0x3121) && width >= 200 && height >= 200;       // no window of the game is open
         const Kind kind = !ready ? nothing : (set.live_map == see_through || set.live_map == both) && held ? laid_over : set.live_map == corner && large_ ? big : set.live_map == corner || set.live_map == both ? small : nothing;
         const int x = work(0x2068) | work(0x2069) << 8, y = work(0x206A) | work(0x206B) << 8;
-        const std::array<int, 11> look{int(goal.changes), int(set.goal_help), x, y, int(kind), width, height, int(set.map_corner), int(set.map_size), int(set.map_look * 4 + set.map_chests), int(set.show_fps + set.play_timer)};
+        const std::array<int, 12> look{own.book.changes * 2 + int(set.map_notes), int(goal.changes), int(set.goal_help), x, y, int(kind), width, height, int(set.map_corner), int(set.map_size), int(set.map_look * 4 + set.map_chests), int(set.show_fps + set.play_timer)};
         const bool same = look == look_; look_ = look;
         if (kind == nothing) { const bool had = shown_; shown_ = false; return had; }
         if (same && ++age_ < 30) return false;                        // nobody moved
@@ -58,11 +59,13 @@ public:
     // ---- the atlas: a page for every room that was visited, sorted by area
     struct Page {
         std::string title; int chests = 0, opened = 0; std::vector<std::string> ways; std::string next; bool here = false;
+        std::vector<std::string> met; int notes = 0;                 // who was met here, and how many of your own notes stand here
+        bool pointing = false, on_a_note = false; notes::Sign sign{}; std::string words;      // the chosen note
         struct Part { std::string name, note; bool chosen = false, here = false; atlas::Layer picture; };
         std::vector<Part> parts; int more_above = 0, more_below = 0; atlas::Layer map; bool closer = false;
     };
     bool open_atlas(const FieldGuide::Ram ram) {
-        keep(); closer_ = false; if (book.plans.empty()) return false;
+        keep(); own.look_again(); closer_ = pointing_ = false; picked_ = -1; if (book.plans.empty()) return false;
         const auto here = FieldGuide::here(ram, false); at_ = {here.area, here.room};
         if (!book.plans.contains(at_)) { const auto next = book.plans.lower_bound({here.area, 0}); at_ = next != book.plans.end() ? next->first : book.plans.begin()->first; }
         here_ = {here.area, here.room}; if (!here.on_a_map) here_ = {-1, -1};
@@ -72,10 +75,57 @@ public:
     void turn(FieldGuide::Key key) {                                 // up and down: a part of this place; left and right: another place
         using K = FieldGuide::Key; const auto& all = book.plans; auto i = all.find(at_); if (i == all.end()) return;
         if (key == K::zoom) { closer_ = !closer_; return; }
+        if (pointing_) {                                             // about four dots of the map at a time, but whole tiles
+            const int by = std::max(1, int(std::lround(4 * unit_ / view_.scale)));
+            point_at_tile(cursor_x_ + (key == K::left ? -by : key == K::right ? by : 0), cursor_y_ + (key == K::up ? -by : key == K::down ? by : 0)); return;
+        }
+        picked_ = -1;
         if (key == K::down) { if (++i != all.end() && i->first.first == at_.first) at_ = i->first; }
         else if (key == K::up) { if (i != all.begin() && (--i)->first.first == at_.first) at_ = i->first; }
         else if (key == K::right) { i = all.lower_bound({at_.first + 1, 0}); at_ = (i == all.end() ? all.begin() : i)->first; }
         else { i = all.lower_bound({at_.first, 0}); if (i == all.begin()) i = all.end(); --i; at_ = all.lower_bound({i->first.first, 0})->first; }
+    }
+    // ---- your own notes in the atlas. `picked` is the one whose words are shown, or -1.
+    bool has_map(int area, int room) const { return book.plans.contains({area, room}); }
+    void go_to(int area, int room) { if (has_map(area, room)) { at_ = {area, room}; pointing_ = false; picked_ = -1; } }
+    void go_to_part(int which) { int n = 0; for (const auto& [at, plan] : book.plans) if (at.first == at_.first && n++ == first_part_ + which) { go_to(at.first, at.second); return; } }
+    void go_to_note(int number) { if (const auto* n = own.book.find(number)) { go_to(n->area, n->room); picked_ = number; } }
+    bool pointing() const { return pointing_; }
+    int picked() const { return picked_; }
+    void stop_pointing() { pointing_ = false; picked_ = -1; }
+    // The pointer begins at the note that is shown, or where the party is, or in the middle.
+    void start_pointing() {
+        const auto* n = own.book.find(picked_); pointing_ = true;
+        if (n) point_at_tile(n->x, n->y); else if (at_ == here_) point_at_tile(leader_x_, leader_y_);
+        else point_at_tile(int(view_.left + view_.room.w / view_.scale / 2) - 1, int(view_.top + view_.room.h / view_.scale / 2) - 1);
+    }
+    // The mouse is there, in dots of the drawn map.
+    void point_at(double x, double y) {
+        const double tx = view_.left + (x - view_.room.x) / view_.scale, ty = view_.top + (y - view_.room.y) / view_.scale;
+        if (pointing_ && !closer_) point_at_tile(int(tx - 0.5), int(ty - 0.5));      // closer, the map would run away under it
+        else if (!pointing_) { picked_ = own.book.nearest(at_.first, at_.second, tx, ty + 8 * unit_ / view_.scale, 7 * unit_ / view_.scale); if (picked_ < 0) picked_ = own.book.nearest(at_.first, at_.second, tx, ty, 3 * unit_ / view_.scale); }
+    }
+    void click_at(double x, double y) { if (pointing_ && closer_) point_at_tile(int(view_.left + (x - view_.room.x) / view_.scale - 0.5), int(view_.top + (y - view_.room.y) / view_.scale - 0.5)); else point_at(x, y); }
+    void pick(int number) { picked_ = number; }
+    // The note under the pointer, or a new one for that spot.
+    notes::Note note_at_pointer(const FieldGuide& guide) const { if (const auto* n = own.book.find(picked_)) return *n; return fresh_note(guide, at_, cursor_x_, cursor_y_); }
+    // The same for the place where the party stands. Nothing: not now.
+    std::optional<std::pair<notes::Note, int>> note_here(FieldGuide::Ram ram, const FieldGuide& guide) {
+        const auto here = FieldGuide::here(ram); const auto work = [&](int at) { return int(ram[memory::work(std::uint32_t(at))]); };
+        if (!here.on_a_map || work(0x2083) & 1 || !has_map(here.area, here.room)) return std::nullopt;
+        own.look_again(); const int x = work(0x2068) | work(0x2069) << 8, y = work(0x206A) | work(0x206B) << 8, number = own.book.nearest(here.area, here.room, x + 1, y + 1, 1.5);
+        return std::pair(number < 0 ? fresh_note(guide, {here.area, here.room}, x, y) : *own.book.find(number), number);
+    }
+    std::string name_of_room(const FieldGuide& guide, int area, int room) const { const auto* r = guide.known(area, room); return r && !r->name.empty() ? r->name : "Map"; }
+    std::string place_of(const FieldGuide& guide, const notes::Note& n) const { const auto name = name_of_room(guide, n.area, n.room); return name == "Map" && !n.place.empty() ? n.place : name; }
+    // A piece of the map around a note, for the page about it.
+    atlas::Layer note_picture(const FieldGuide& guide, const ExtraSettings& set, const notes::Note& note, int number, int width, int height) const {
+        atlas::Layer l(width, height); l.fill({0, 0, width, height}, {0, 0, 24}); const auto found = book.plans.find({note.area, note.room}); const double unit = std::max(1.0, height / 60.0);
+        if (found == book.plans.end()) { atlas::draw_note(l, width / 2.0, height / 2.0 + 10 * unit, 1.3 * unit, note.sign); return l; }
+        const auto seen = sight(guide, set, found->first); const auto v = atlas::around(found->second, {0, 0, width, height}, 2 * unit, note.x + 1, note.y - 3);
+        atlas::draw_floor(l, found->second, seen, v, {{45, 58, 134}, {143, 163, 220}, 255, 255, float(1.2 * unit)}); marks(l, found->second, seen, v, set, unit * 0.7);
+        for (const int i : own.book.in(note.area, note.room)) if (i != number) draw_note(l, v, *own.book.find(i), unit * 0.7, false);
+        draw_note(l, v, note, unit, true); return l;
     }
     Page page(FieldGuide::Ram ram, const FieldGuide& guide, const ExtraSettings& set, atlas::Area map, atlas::Area thumb, int most_parts) {
         Page p; const auto chosen = book.plans.find(at_); if (chosen == book.plans.end()) return p;
@@ -83,16 +133,23 @@ public:
         const auto& plan = chosen->second; const auto seen = sight(guide, set, at_); p.title = name_of(at_); if (p.title.empty()) p.title = "Map"; p.here = at_ == here_; p.closer = closer_;
         std::tie(p.opened, p.chests) = count(plan, seen, set);
         p.map = {map.w, map.h}; const double unit = std::max(1.0, map.h / 200.0); const atlas::Area room{0, 0, map.w, map.h};
-        auto view = atlas::whole(plan, seen, room, map.h / 40.0);
-        if (closer_) view = atlas::around(plan, room, std::max(view.scale * 2.5, 3.0 * unit), p.here ? leader_x_ + 1 : view.left + map.w / view.scale / 2, p.here ? leader_y_ + 1 : view.top + map.h / view.scale / 2);
+        auto view = atlas::whole(plan, seen, room, map.h / 40.0); unit_ = unit;
+        const auto* picked = own.book.find(picked_); const bool follow = pointing_ || picked; const int fx = pointing_ ? cursor_x_ : picked ? picked->x : 0, fy = pointing_ ? cursor_y_ : picked ? picked->y : 0;
+        if (closer_) view = atlas::around(plan, room, std::max(view.scale * 2.5, 3.0 * unit), follow ? fx + 1 : p.here ? leader_x_ + 1 : view.left + map.w / view.scale / 2, follow ? fy + 1 : p.here ? leader_y_ + 1 : view.top + map.h / view.scale / 2);
+        else if (follow && (view.x(fx) < 0 || view.y(fy) < 0 || view.x(fx + 2) > map.w || view.y(fy + 2) > map.h)) view = atlas::around(plan, room, view.scale, fx + 1, fy + 1);      // beyond what was seen
+        view_ = view;
         atlas::draw_floor(p.map, plan, seen, view, {{45, 58, 134}, {143, 163, 220}, 255, 255, float(1.4 * unit)}); marks(p.map, plan, seen, view, set, unit * 0.85);
+        const auto mine = own.book.in(at_.first, at_.second); p.notes = int(mine.size()); for (const int i : mine) if (i != picked_) draw_note(p.map, view, *own.book.find(i), unit, false);
+        p.met = guide.met_here(at_.first, at_.second); p.pointing = pointing_; if (picked) { p.on_a_note = true; p.sign = picked->sign; p.words = picked->words; }
         p.next = goal_words(ram, set);
         if (p.here) { trail(leader_x_, leader_y_, set); draw_trail(p.map, view, unit); }
         if (p.here) atlas::draw_you(p.map, view.x(leader_x_ + 1), view.y(leader_y_ + 1), unit * 1.1);
+        if (picked) draw_note(p.map, view, *picked, unit, true);
+        if (pointing_) atlas::draw_cursor(p.map, view.x(cursor_x_ + 1), view.y(cursor_y_ + 1), unit);
         for (const auto& w : plan.ways) if (seen(w.x, w.y)) { std::string to = w.area == at_.first && !w.room ? std::string() : name_of({w.area, w.room}); if (!to.empty() && to != p.title && std::find(p.ways.begin(), p.ways.end(), to) == p.ways.end()) p.ways.push_back(to); }
         std::vector<std::pair<int, int>> parts; for (const auto& [at, unused] : book.plans) if (at.first == at_.first) parts.push_back(at);
         const int all = int(parts.size()), where = int(std::find(parts.begin(), parts.end(), at_) - parts.begin()), first = std::clamp(where - most_parts / 2, 0, std::max(all - most_parts, 0));
-        p.more_above = first; p.more_below = std::max(all - first - most_parts, 0);
+        first_part_ = first; p.more_above = first; p.more_below = std::max(all - first - most_parts, 0);
         for (int i = first; i < std::min(first + most_parts, all); ++i) {
             const auto& q = book.plans.at(parts[std::size_t(i)]); const auto s = sight(guide, set, parts[std::size_t(i)]); Page::Part part; part.name = name_of(parts[std::size_t(i)]); part.chosen = i == where; part.here = parts[std::size_t(i)] == here_;
             if (part.name.empty() || part.name == p.title) part.name = "Part " + std::to_string(i + 1);       // the same name again says nothing
@@ -105,6 +162,18 @@ public:
     }
 
 private:
+    notes::Note fresh_note(const FieldGuide& guide, std::pair<int, int> at, int x, int y) const { notes::Note n; n.area = at.first; n.room = at.second; n.x = x; n.y = y; n.words = notes::phrases[0].words; n.place = name_of_room(guide, at.first, at.second); return n; }
+    void point_at_tile(int x, int y) {
+        const auto plan = book.plans.find(at_); if (plan == book.plans.end()) return;
+        cursor_x_ = std::clamp(x, 0, std::max(plan->second.width - 2, 0)); cursor_y_ = std::clamp(y, 0, std::max(plan->second.height - 2, 0));
+        picked_ = own.book.nearest(at_.first, at_.second, cursor_x_ + 1, cursor_y_ + 1, std::max(1.0, 3 * unit_ / view_.scale));
+    }
+    // Its tip is at the spot. At the edge of the map it is moved in.
+    static void draw_note(atlas::Layer& to, const atlas::View& v, const notes::Note& n, double unit, bool chosen) {
+        double x = v.x(n.x + 1), y = v.y(n.y + 1); const auto& r = v.room; if (x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h) return;
+        const double all = unit * (chosen ? 1.3 : 1); x = std::clamp(x, r.x + 6 * all, std::max(r.x + 6 * all, r.x + r.w - 6 * all)); y = std::max(y, r.y + 15 * all);
+        atlas::draw_note(to, x, y, unit, n.sign, chosen);
+    }
     enum Kind { nothing, small, big, laid_over };
     static atlas::Seen sight(const FieldGuide& guide, const ExtraSettings& set, std::pair<int, int> at) {
         if (set.guide_map) return [](int, int) { return true; };
@@ -235,6 +304,7 @@ private:
             }
         } else atlas::draw_floor(l, plan, seen, view, kind == laid_over ? atlas::Inks{{36, 64, 156}, {159, 227, 255}, 130, 255, float(1.2 * u)} : atlas::Inks{{45, 58, 134}, {143, 163, 220}, 255, 255, float(1.1 * u)});
         const double unit = u * (kind == small ? 0.75 : 1.0); marks(l, plan, seen, view, set, unit);
+        if (set.map_notes) for (const int i : own.book.in(at.first, at.second)) draw_note(l, view, *own.book.find(i), unit * (kind == small ? 0.9 : 1), false);
         trail(leader_x, leader_y, set); draw_trail(l, view, unit); atlas::draw_you(l, view.x(x), view.y(y), unit);
         const atlas::Area strip{kind == laid_over ? 0 : 3 * d, all.h - line - (kind == laid_over ? 0 : 3 * d), all.w - (kind == laid_over ? 0 : 6 * d), line};
         l.fill(strip, {0, 0, 45}, kind == laid_over ? 225 : 255); l.fill({strip.x, strip.y, strip.w, d}, {109, 109, 72});
@@ -253,9 +323,10 @@ private:
     }
 
     std::filesystem::path path_; bool changed_ = false, large_ = false, shown_ = false, closer_ = false;
-    FieldGuide::Here now_{}; int steady_ = 0, since_ = 0, patches_ = -1, age_ = 0; std::array<int, 11> look_{}; Shown picture_; int looked_ = 0;
+    FieldGuide::Here now_{}; int steady_ = 0, since_ = 0, patches_ = -1, age_ = 0; std::array<int, 12> look_{}; Shown picture_; int looked_ = 0;
     std::vector<bool> floor_; std::array<int, 3> trail_from_{-1, -1, -1}; std::vector<std::pair<int, int>> trail_; std::optional<std::pair<double, double>> star_;
     std::pair<int, int> at_{}, here_{}; int leader_x_ = 0, leader_y_ = 0;
+    bool pointing_ = false; int cursor_x_ = 0, cursor_y_ = 0, picked_ = -1, first_part_ = 0; atlas::View view_{}; double unit_ = 1;      // of the atlas page as last drawn
     window::Letters letters_{ed_font_begin};
 };
 

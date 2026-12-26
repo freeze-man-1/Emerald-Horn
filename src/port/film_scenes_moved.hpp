@@ -205,6 +205,10 @@ inline bool screen_command(Core& m) {
             m.put(m.word(at + 12), m.get(at + 10)); at += 14;
             if (m.get(at + 1)) m.put(m.word(at + 5), 0);
             at += 7;
+            if (is(0, 0xAD) && is(3, 0xC9) && is(5, 0xD0) && is(7, 0xF7)) {      // film 41: one time only the background
+                if (count != m.get(at + 4)) at += 7 + m.get(at + 6); else at += 7;
+                m.put(0x20F3, is(2, 0xE7) ? m.get(0x20F3) | 0xC0 : (m.get(0x20F3) | 0x80) & ~0x40); return m.done(75, 2);
+            }
             if (is(0, 0xF7)) { m.put(0x20F3, m.get(0x20F3) | 0xC0); at += 4; if (is(0, 0xAD) && is(3, 0xC9) && count == m.get(at + 4)) m.put(0x221F, 2); }
             return m.done(70, 2);
         }
@@ -243,6 +247,26 @@ inline bool steps_44(Core& m) { const int n = which_picture(m); return so_many_r
 inline bool steps_20(Core& m) { const int n = which_picture(m); return so_many_rows(m, n == 0x0E || n == 0x14 || n == 0x15, 0x17); }
 // @11ee38e-11ee39a film 47: steps
 inline bool steps_47(Core& m) { return so_many_rows(m, which_picture(m) == 0x0A, 0x1C); }
+// A task that another one ends: it is taken out of the row.
+// @80122d-80124a task: it ends  any
+inline bool that_task_ends(Core& m) {
+    const int task = m.cpu.x, next = code_word(m, 5); m.put(0x2000 | code(m, 1), task); int at = code(m, 3), before = at;
+    for (int guard = 0; guard < 40; ++guard) { before = at; at = m.get(next + at); if (at == task) { m.put(next + before, m.get(next + task)); m.put(code_word(m, 0x19) + task, 0); m.cpu.y = std::uint8_t(before); m.flag(pce::C, false); return m.done(40 + 20 * unsigned(guard)); } if (at >= code(m, 0x0D)) break; }
+    return false;
+}
+// @8020fa-802104 task: its helper ends, too
+inline bool helper_ends(Core& m) { const int place = 0x2000 | (code(m, 1) + m.cpu.x & 0xFF), task = m.get(place); if (!task) return m.done(12); m.put(place, 0); m.cpu.a = m.cpu.x = std::uint8_t(task); return go(m, 7, 22); }
+// @802104-80210b task: two less
+inline bool two_less(Core& m) { for (const int i : {1, 4}) m.put(code_word(m, i), m.get(code_word(m, i)) - 1); return m.done(20); }
+// Film 41 has one more picture of its own, not packed.
+// @10b8800-10b882e film 41: words for the graphics chip  ~11,17
+// @10b8809-10b882e film 41: more words  ~2,8
+inline bool words_41(Core& m) {
+    int at = m.cpu.pc; if (m.get(at) == 0xA9) { m.put(0x2010, code(m, 1)); m.put(0x2011, code(m, 5)); m.cpu.x = 0; at += 9; }
+    int left = m.word(0x2010), x = m.cpu.x;
+    for (int i = 0; i < 64 && left; ++i, --left) { m.video(1, m.get(m.word(at + 1) + x)); m.video(2, m.get(m.word(at + 7) + x)); x = x + 2 & 0xFF; if (!x) { m.put(at + 2, m.get(at + 2) + 1); m.put(at + 8, m.get(at + 8) + 1); } }
+    m.word(0x2010, left); m.cpu.x = std::uint8_t(x); m.result(left & 0xFF | left >> 8); if (!left) return m.done(2900); return m.jump(at, 2900);
+}
 // Film 37 rests twice before one picture.
 // @dee3a7-dee3af film 37: a picture
 inline bool rests_37(Core& m) { if (m.get(code_word(m, 2)) != 0x3E) return off_to(m, 0x0F, 18); m.push(m.cpu.a); return go(m, 8, 18); }
@@ -319,8 +343,12 @@ inline void control(Core& m, int value) { m.video(0, 5); m.video(1, value); }
 inline void next_line(Core& m, int line) { m.video(0, 6); m.video_word(line); }
 // The lines are in the film's code, and film 2e changes them there: it moves the bar up when the picture gets smaller.
 // From here on: where the interrupt comes last in a frame.
-inline int last_line(Core& m, int at) {
-    for (int i = 0; i < 0xE0; ++i, ++at) if (m.get(at) == 0x03 && m.get(at + 1) == 0x06 && m.get(at + 2) == 0x13 && m.get(at + 4) == 0x23 && m.get(at + 6) == 0x60) return m.get(at + 3) | m.get(at + 5) << 8;
+inline int last_line(Core& m, int step, int at) {
+    const auto line_at = [&](int i) { return m.get(i) == 0x03 && m.get(i + 1) == 0x06 && m.get(i + 2) == 0x13 && m.get(i + 4) == 0x23 ? m.get(i + 3) | m.get(i + 5) << 8 : 0; };
+    for (int i = at - 0x80; i < at + 0xE0; ++i) if (m.get(i) == 0xA9 && m.get(i + 1) == 4 && m.get(i + 2) == 0x8D && m.word(i + 3) == step) {      // "step four", and on to the line
+        int to = i + 5; for (int n = 0; n < 3; ++n) { if (m.get(to) == 0x80) to += 2 + std::int8_t(m.get(to + 1)); else if (m.get(to) == 0x4C) to = m.word(to + 1); }
+        if (const int line = line_at(to)) return line;
+    }
     return 0x120;
 }
 // Two lines, for a bar with one line of text or with two; the code jumps there after it has gone a step on.
@@ -331,7 +359,7 @@ inline int line_by_edge(Core& m, const Bar& b, int at, int with_edge, int withou
     }
     return m.get(b.edge) ? with_edge : without;
 }
-inline void bar_waits(Core& m, const Bar& b, int at) { m.put(b.step, 4); next_line(m, last_line(m, at)); }
+inline void bar_waits(Core& m, const Bar& b, int at) { m.put(b.step, 4); next_line(m, last_line(m, b.step, at)); }
 inline void text_begins(Core& m, const Bar& b, int at) { const int line = line_by_edge(m, b, at, 0xF9, 0x101); m.put(b.step, m.get(b.step) + 1); next_line(m, line); }
 inline void text_ends(Core& m, const Bar& b, int at) { const int line = line_by_edge(m, b, at, 0x119, 0x111); m.put(b.step, 3); next_line(m, line); }
 inline bool line_done(Core& m) {                                  // back from the interrupt
@@ -389,6 +417,221 @@ inline bool light_47(Core& m) {
 // @11c4e5b-11c4e7a film 47 bar: the light  any
 inline bool light_shown_47(Core& m) {
     m.video(0, 7); m.video_word(0); m.video(0, 8); m.video_word(0xE0); control(m, (m.get(0x20F3) & 0x3F) | 0x80); const int step = code_word(m, 0x16); m.put(step, m.get(step) + 1); next_line(m, 0x118); return m.done(100);
+}
+
+// Film 34 can make the letters' colours black here, too.
+// @d03dc8-d03e26 film 34 bar: the picture ends here  ~16  any
+inline bool bar_begins_34(Core& m) {
+    const int at = m.cpu.pc; const Bar b(m.word(at + 0x35)); control(m, m.get(0x20F3) & 0x3F); first_colour(m, 0, 0);
+    if (m.get(at + 0x10)) { m.put(0x0403, 1); for (int i = 0; i < 15; ++i) { m.put(0x0404, 0); m.put(0x0405, 0); } control(m, (m.get(0x20F3) & 0x7F) | 0x40); bar_waits(m, b, at); return m.done(420); }
+    if (!m.get(m.word(at + 0x29)) && m.get(b.showing)) text_begins(m, b, at); else bar_waits(m, b, at);
+    return m.done(150);
+}
+
+// ---------------------------------------------------------------- the film behind film 2a: Atrushan sets out
+// Its line effects end in one of two ways: back from the interrupt, or back to the frame
+// interrupt, which begins with the first line itself and says so in this byte.
+// @= a9 .. f0 01 60 a5 f7 8d 00 00 7a fa 68 40  effects: a line is done  any
+inline bool effects_line_done(Core& m) { if (code(m, 1)) { m.result(code(m, 1)); return m.done(8); } return line_done(m); }
+// @a8160e-a81622 effects: which line is next  any
+inline bool effects_which_line(Core& m) { const int line = m.cpu.y; m.put(0x2000 | code(m, 1), line); next_line(m, line + code(m, 7)); return off_to(m, 0x11, 30); }
+// @= a8 80 30 b9 .. .. 4c .. .. 3a 03 08  effects: the line after the colours  any
+inline bool effects_after_colours(Core& m) { m.cpu.y = m.cpu.a; return m.jump(m.cpu.pc + 3 + code(m, 2), 6); }
+
+// Pictures that move by a dot or two: the place is put in, then it is as for any picture.
+// @= a9 .. 85 00 a9 .. 85 01 a9 .. 85 02 a9 .. 85 03 20  picture to a place
+inline bool picture_to_place(Core& m) { for (int i = 0; i < 4; ++i) m.put(0x2000 + i, code(m, 1 + 4 * i)); m.result(code(m, 13)); return go(m, 16, 30); }
+
+// @= 64 00 ad .. .. 85 01 a9 .. 85 02 a9 .. 85 03 20  picture to a place that changes
+inline bool picture_shakes(Core& m) { const int to[4] = {0, m.get(code_word(m, 3)), code(m, 8), code(m, 12)}; for (int i = 0; i < 4; ++i) m.put(0x2000 + i, to[i]); m.result(to[3]); return go(m, 15, 32); }
+
+// While the picture moves past, every eight dots a new column is copied to where it comes in.
+inline int own_of(Core& m, int offset) { return code_word(m, offset + 1) + m.cpu.x; }
+// @a831d4-a831e2 passing by: begins
+inline bool passing_begins(Core& m) { const int moved = m.get(0x2047); m.put(own_of(m, 2), moved); m.put(own_of(m, 5), 0); m.put(own_of(m, 8), 0); m.result(moved); return go(m, 11, 30); }
+// @a831ea-a83266 passing by
+inline bool passing_by(Core& m) {
+    const int moved = m.get(0x2047), last = own_of(m, 2); if (moved == m.get(last)) return go(m, -11, 20);
+    m.put(last, moved); if (moved & code(m, 0x0B)) return go(m, -11, 30);
+    m.put(own_of(m, 0x0E), 0); const int column = own_of(m, 0x11), rows = code(m, 0x74); int from = m.get(column), to = from + (code(m, 0x1D) | code(m, 0x24) << 8);
+    for (int row = 0; row < rows; ++row, from += code(m, 0x56), to += code(m, 0x63)) {
+        m.video(0, 1); m.video_word(from); m.video(0, 2); const int low = m.get(0x0002), high = m.get(0x0003);
+        m.video(0, 0); m.video_word(to); m.video(0, 2); m.video(1, low); m.video(2, high);
+    }
+    m.put(0x20F7, 2); m.put(column, m.get(column) + 1); return go(m, -11, unsigned(rows) * 330);
+}
+
+// The lines of the sea: ten waves whose places follow each other, written into the list of line effects.
+// @a8390a-a83914 waves: begin
+inline bool sea_begin(Core& m) { m.put(0x2000 | code(m, 1), 0); m.put(own_of(m, 4), code(m, 3)); return go(m, 7, 20); }
+// @a83914-a83953 waves: their places
+inline bool sea_places(Core& m) { int at = m.get(own_of(m, 0)); m.put(code_word(m, 4), at); for (int offset = 7; code(m, offset - 1) == 0x18; offset += 6) { at += code(m, offset + 1); m.put(code_word(m, offset + 3), at); } m.result(at & 0xFF); return go(m, 0x3C, 120); }
+// @a83976-a83982 waves: the colours change
+inline bool sea_colours(Core& m) { return go(m, 0); }
+// @a83979-a83985 waves: until the film goes on
+inline bool sea_wait(Core& m) { m.put(0x202E, m.get(0x202E) | 0x80); const int now = m.get(code_word(m, 3)); m.result(now); return go(m, now == code(m, 6) ? 9 : -6, 20); }
+// Their colours are those of the palette, the other way round.
+// @a8398e-a83a18 waves: colours
+inline bool sea_mirror(Core& m) { int at = m.cpu.pc; unsigned time = 14; for (; m.get(at) == 0xAD; at += 6, time += 10) m.put(m.word(at + 4), m.get(m.word(at + 1))); m.result(m.get(at + 1)); m.put(m.word(at + 3), m.get(at + 1)); return m.done(time); }
+
+// The picture sways: every line gets its place from a table of sixteen, which goes on by one each frame.
+// @a83a18-a83a1f swaying: begins
+inline bool swaying_begins(Core& m) { m.result(code(m, 1)); m.put(0x2000 | code(m, 3), code(m, 1)); m.put(own_of(m, 4), 0); return m.jump(m.cpu.pc + 7, 12); }
+// @a83a1f-a83a4c swaying: the lines
+inline bool swaying_lines(Core& m) {
+    int now = m.get(own_of(m, 0)); const int by = code_word(m, 7), most = code(m, 0x0A), to = code_word(m, 0x0F), other = code_word(m, 0x12), to_other = code_word(m, 0x15), lines = code(m, 0x1E);
+    for (int i = 0; i < lines; ++i) { const int place = i + m.get(by + now) & 0xFF; m.put(to + i, place < most ? place : 0); m.put(to_other + i, m.get(other + now)); now = now + 1 & code(m, 0x1A); }
+    m.put(to + lines, code(m, 0x22)); m.put(0x202E, m.get(0x202E) | 0x80); m.cpu.x = std::uint8_t(lines); m.cpu.y = std::uint8_t(now); m.result(code(m, 0x29)); return go(m, 0x2A, unsigned(lines) * 46);
+}
+// @a83a52-a83a65 swaying: shown
+inline bool swaying_shown(Core& m) { return go(m, 0); }
+// @a83a55-a83a68 swaying: on
+inline bool swaying_on(Core& m) {
+    if (!m.get(code_word(m, 1))) { m.result(0); return go(m, 0x13, 12); }
+    const int at = own_of(m, 5), next = m.get(at) + 1 & code(m, 0x0C); m.put(at, next); m.result(next); return off_to(m, 0x10, 28);
+}
+
+// The end of the picture and the end of the screen, in turns; each names the other for the next time.
+inline bool other_line_next(Core& m, int line, int routine) { next_line(m, m.get(line) | m.get(line + 2) << 8); m.put(m.word(routine + 2), m.get(routine)); m.put(m.word(routine + 7), m.get(routine + 5)); return line_done(m); }
+// @a83c24-a83c49 split: the picture ends  any
+inline bool split_ends(Core& m) { control(m, m.get(0x20F3) & code(m, 3)); first_colour(m, 0, 0); m.spend(60); return other_line_next(m, m.cpu.pc + 0x18, m.cpu.pc + 0x1C); }
+// @a83c58-a83c98 split: the next frame can begin  any
+inline bool split_begins(Core& m) {
+    if (!m.get(code_word(m, 1))) { const int colours = m.word(0x2220); first_colour(m, m.get(colours), m.get(colours + 1)); m.spend(80); }
+    control(m, m.get(0x20F3)); m.spend(35); return other_line_next(m, m.cpu.pc + 0x31, m.cpu.pc + 0x35);
+}
+
+// ---------------------------------------------------------------- the credits (film 47)
+// The names pass by from below. Every few lines the picture has moved, two rows of the map
+// are laid out below its edge and the next line of text is drawn there: letters of eight
+// by sixteen dots at most, as wide as each is, some pairs closer together.
+namespace credits {
+enum Place : int { row = 0x2091, text = 0x208E, cells = 0x2000, tile = 0x2000, map = 0x2010, cell = 0x2CDD };
+inline int height(Core& m) { const int now = (m.get(0x2049) | (m.get(0x204A) & 1) << 8) >> 3; m.put(0x2000, now); m.result(now); return now; }
+inline void blank_cells(Core& m, int words) { for (int i = 0; i < words; ++i) m.video_word(0); }
+// A quarter of a letter: eight rows of its shape in one colour.
+inline void quarter(Core& m, int from) { for (int i = 0; i < 8; ++i) m.video_word(m.get(cell + from + i * 2)); blank_cells(m, 8); }
+// How much closer a letter stands to the one before it. The list of a letter: letters before
+// it; $f1-$ff move it by so much from then on, $e0-$ef are a range of letters, $f0 ends it.
+inline int closer(Core& m, int before, int letter, unsigned& time) {
+    if (!before || !letter) return 0;
+    int at = 0x8000 + ((letter - 0x20) * 2 & 0xFF); if ((m.get(at) & m.get(at + 1)) == 0xFF) return 0;
+    at = 0x8000 + m.word(at) & 0xFFFF; int by = 0xFF;
+    for (int i = 0; i < 256; time += 24) {
+        const int c = m.get(at + i++);
+        if (c == 0xF0) return 0;
+        if (c > 0xF0) by = by - (0x100 - c) & 0xFF;
+        else if (c >= 0xE0) { const int to = before - m.get(at + i++); if (to >= 0 && to < (c & 15) + 3) return by; }
+        else if (c == before) return by;
+    }
+    return 0;
+}
+}
+// @11c4b8e-11c4ba0 credits: begin
+inline bool credits_begin(Core& m) { for (int i = 0; i < 4; ++i) m.put(0x2000 | code(m, 3 + i * 4), code(m, 1 + i * 4)); m.result(code(m, 0x11)); return go(m, 0x12, 30); }
+// @11c4ba3-11c4bae credits: the text
+inline bool credits_text(Core& m) { m.cpu.x = std::uint8_t(code(m, 1)); m.cpu.nz(m.cpu.x); return m.jump(m.cpu.pc + 2, 2); }
+// @11c4baa-11c4baf credits: where it is
+inline bool credits_text_is(Core& m) { m.put(credits::text, m.cpu.x); m.put(credits::text + 1, m.cpu.a); return m.done(15); }
+// @11c4baf-11c4bc2 credits: first wait
+inline bool credits_first_wait(Core& m) { const int now = credits::height(m); m.put(own_of(m, 3), now); m.put(own_of(m, 8), code(m, 7)); m.result(code(m, 0x0C)); m.put(own_of(m, 0x0D), code(m, 0x0C)); return go(m, 0x10, 90); }
+// @11c4bc2-11c4be9 credits: has the picture moved?  ~1
+inline bool credits_moved(Core& m) {
+    if (code(m, 1)) return off_to(m, 4, 10);
+    if (!m.get(0x2050)) return go(m, -3, 15);
+    const int now = credits::height(m), last = own_of(m, 0x0F); if (now == m.get(last)) return go(m, -3, 65);
+    m.put(last, now); const int left = own_of(m, 0x17), more = m.get(left) - 1; m.put(left, more); if (more & 0xFF) return go(m, -3, 80);
+    m.result(code(m, 0x1D)); m.put(left, code(m, 0x1D)); return go(m, 0x21, 95);
+}
+// @11c4be9-11c4bf8 credits: a line of text
+inline bool credits_line(Core& m) { const int at = m.word(credits::text); m.cpu.y = std::uint8_t(m.get(own_of(m, 0))); m.cpu.x = std::uint8_t(m.get(at)); m.word(credits::text, at + 1); return go(m, 0x0C, 35); }
+// @11c4bf8-11c4bfe credits: its letters
+inline bool credits_letters(Core& m) { return go(m, 0); }
+// @11c4bfb-11c4c39 credits: the next line
+inline bool credits_next(Core& m) {
+    const int next = m.word(credits::text) + m.cpu.y + 1; m.word(credits::text, next); m.spend(40);
+    if (!m.word(next)) return off_to(m, 0x14, 20);
+    const int row = m.get(credits::row) + code(m, 0x18); const bool around = row == code(m, 0x1F); m.put(credits::row, around ? code(m, 0x27) : row); if (around) m.put(credits::row - 1, code(m, 0x23));
+    m.cpu.x = m.get(0x2027); const int y = own_of(m, 0x2C), to = m.get(y) + code(m, 0x31) + code(m, 0x34) + code(m, 0x37); m.put(y, to); m.result(to & 0xFF); return go(m, -0x3C, 60);
+}
+// @11c4c55-11c4c7c credits: rows of the map
+inline bool credits_rows(Core& m) {
+    const int row = m.get(credits::row), map = m.cpu.y * 16; m.put(credits::tile, row << 4); m.put(credits::tile + 1, row >> 4); m.word(credits::map, map); m.push(m.cpu.x);
+    m.cpu.a = std::uint8_t(map); return go(m, 0x24, 130);
+}
+// @11c4c7c-11c4c91 credits: where in the row
+inline bool credits_column(Core& m) { m.word(credits::map, m.word(credits::map) + m.pop()); m.cpu.x = std::uint8_t(code(m, 0x0C)); return m.jump(m.cpu.pc + 0x0D, 35); }
+// @11c4c89-11c4c91 credits: two tiles
+inline bool credits_two_tiles(Core& m) { m.push(m.cpu.x); m.cpu.x = m.get(credits::map + 1); m.result(m.get(credits::map)); return go(m, 5, 12); }
+// @11c4c97-11c4ca7 credits: one row below
+// @11c4cd5-11c4ce5 credits: one row below
+// @11c4ceb-11c4cfb credits: two rows below
+inline bool credits_below(Core& m) { const int to = m.word(credits::map) + code(m, 4); m.cpu.x = std::uint8_t(to >> 8 & code(m, 0x0B)); m.result(to & 0xFF); return go(m, 0x0D, 24); }
+// @11c4cad-11c4cbd credits: two columns on
+inline bool credits_columns_on(Core& m) { m.word(credits::map, m.word(credits::map) + code(m, 1)); return m.jump(m.cpu.pc + 0x0C, 24); }
+// @11c4cc3-11c4cc8 credits: more tiles?
+inline bool credits_more_tiles(Core& m) { m.cpu.x = std::uint8_t(m.pop() - 1); m.cpu.nz(m.cpu.x); return m.cpu.x ? m.jump(m.cpu.pc - 0x3A, 10) : m.done(14); }
+// @11c4cc8-11c4cd2 credits: empty rows
+inline bool credits_empty_rows(Core& m) { m.cpu.x = m.get(credits::map + 1); m.result(m.get(credits::map)); return m.jump(m.cpu.pc + 4, 8); }
+// @11c4cfe-11c4d09 credits: a row without letters
+inline bool credits_row(Core& m) { const int size = code(m, 7); for (int i = 0; i < size; ++i) { m.video(1, code(m, 2)); m.video(2, code(m, 4)); } m.cpu.x = std::uint8_t(size); return m.done(unsigned(size) * 20); }
+// @11c4d09-11c4d2a credits: the next two tiles
+inline bool credits_tiles(Core& m) { const int tile = m.word(credits::tile); m.video_word(tile); m.video_word(tile + 1); m.word(credits::tile, tile + 2); m.cpu.a = std::uint8_t(tile + 1 >> 8); return m.done(75); }
+// @11c4d2a-11c4d33 credits: where the letters go
+inline bool credits_letters_to(Core& m) { m.cpu.x = m.get(credits::row); m.result(0); return m.jump(m.cpu.pc + 3, 6); }
+// @11c4d38-11c4d4d credits: any more letters?
+inline bool credits_more_letters(Core& m) {
+    const int at = m.word(credits::text) + m.cpu.y, first = m.get(at), second = m.get(at + 1); m.put(0x20F9, first); m.put(0x20F8, second); m.cpu.y = std::uint8_t(m.cpu.y + 1);
+    if (!(first | second)) return m.jump(m.cpu.pc + 0x36, 35);
+    m.word(0x20FA, credits::cell); return off_to(m, 0x15, 50);
+}
+// @11c4d6e-11c4d83 credits: the rest stays empty
+inline bool credits_rest(Core& m) { const int left = m.get(credits::cells); if (!left) return m.done(12); credits::blank_cells(m, code(m, 0x0D)); m.put(credits::cells, left - 1); m.cpu.x = std::uint8_t(code(m, 0x0D)); return m.jump(m.cpu.pc, 1300); }
+// @11c4dae-11c4dc8 credits: a quarter of a cell
+inline bool credits_quarter(Core& m) { const int from = m.cpu.x; credits::quarter(m, from); m.cpu.x = std::uint8_t(from + 16); m.cpu.y = 8; m.result(0); return m.done(420); }
+// @11ee4b3-11ee4ca credits: a new line
+inline bool credits_new_line(Core& m) {
+    const int kept = code_word(m, 8), place = code_word(m, 0x10); m.put(credits::cells, m.cpu.a); for (int i = 0; i < 0x20; ++i) { m.put(credits::cell + i, 0); m.put(kept + i, 0); }
+    m.put(place, 0); m.put(code_word(m, 0x13), 0); m.cpu.x = 0x20; m.cpu.y = 0; m.result(0); return m.done(700);
+}
+// The three steps of a cell: what stuck out of the last one, the letters, and out it goes.
+// @11ee4ec-11ee4f3 credits: a cell
+inline bool credits_cell(Core& m) { m.cpu.y = std::uint8_t(m.cpu.y - 1); return go(m, 1); }
+// @11ee4f6-11ee50a credits: is the line over?
+inline bool credits_cell_over(Core& m) {
+    m.put(credits::cells, m.get(credits::cells) - 1); const int at = m.word(credits::text) + m.cpu.y; const int here = m.cpu.pc;
+    if (!m.get(at)) return m.jump(here + 0x18, 20);
+    m.cpu.a = m.get(at + 1); return m.jump(m.cpu.a ? here + 0x2B : here + 0x0E, 35);
+}
+// @11ee50a-11ee50e credits: one cell less
+inline bool credits_one_less(Core& m) { m.put(credits::cells, m.get(credits::cells) - 1); return m.jump(m.cpu.pc + 4 + std::int8_t(code(m, 3)), 10); }
+// @11ee50e-11ee521 credits: does something stick out?
+inline bool credits_sticks_out(Core& m) { const int place = m.get(code_word(m, 1)); m.result(place); return m.jump(m.cpu.pc + (place && !(place & 0x80) ? 7 : 0x0F), 12); }
+// @11ee51b-11ee521 credits: one cell less, the last
+inline bool credits_last_less(Core& m) { m.put(credits::cells, m.get(credits::cells) - 1); m.cpu.y = std::uint8_t(m.cpu.y + 1); return off_to(m, 3, 12); }
+// @11ee525-11ee536 credits: what stuck out comes first
+inline bool credits_carry(Core& m) { const int kept = code_word(m, 2); for (int i = 0; i < 0x20; i += 2) { m.put(credits::cell + i, m.get(kept + i)); m.put(credits::cell + i + 1, 0); } m.cpu.x = 0x20; return m.done(400); }
+// @11ee536-11ee54c credits: a cell is written
+inline bool credits_cell_out(Core& m) { for (const int from : {0, 1, 0x10, 0x11}) credits::quarter(m, from); m.cpu.nz(m.cpu.y); m.cpu.a = 0; return m.done(1750); }
+// Draws the next letter; again and again until the cell is full or the line over.
+// @11ee54c-11ee564 credits: a letter
+inline bool credits_letter(Core& m) {
+    const int place = code_word(m, 0x0A), shape = place - 0x20, at = m.word(credits::text) + m.cpu.y, c = m.get(at), next = m.get(at + 1); unsigned time = 60;
+    if (c) {
+        const auto four = m.cpu.mpr[4], five = m.cpu.mpr[5]; const int call = code_word(m, 6); m.cpu.mpr[4] = std::uint8_t(m.get(call + 0x14)); m.cpu.mpr[5] = std::uint8_t(m.cpu.mpr[4] + 1);
+        m.put(place + 1, c); const int n = c - 0x20 & 0xFF, from = 0x823F + n * 16, by = m.get(place) & 7; int x = m.get(place);
+        for (int i = 0; i < 16; ++i) {                            // its shape, moved to where it stands
+            const int row = m.get(from + i), left = shape + i * 2;
+            if (by >= 5) { m.put(left, row << (8 - by) >> 8); m.put(left + 1, row << (8 - by)); }
+            else { m.put(left, row >> by); if (by) m.put(left + 1, row << (8 - by)); }
+        }
+        if (x < 8) for (int i = 0; i < 0x20; ++i) m.put(credits::cell + i, m.get(credits::cell + i) | m.get(shape + i));
+        else for (int i = 0; i < 0x20; i += 2) m.put(credits::cell + i + 1, m.get(credits::cell + i + 1) | m.get(shape + i));
+        x += m.get(0x81DF + n); x += credits::closer(m, c, next, time); m.put(place, x);
+        m.cpu.mpr[4] = four; m.cpu.mpr[5] = five; time += 2300;
+        if ((x & 0xFF) < 0x10) { m.cpu.y = std::uint8_t(m.cpu.y + 1); return m.jump(m.cpu.pc, time); }
+    }
+    m.put(place, m.get(place) - 0x10); m.result(m.get(place)); return m.done(time);
 }
 
 // Line effects and the bar share the interrupt: the effects have it down to where the bar begins.
@@ -725,6 +968,29 @@ inline bool task_over(Core& m) { return task_ends(m); }
 // @8c442a-8c4439 a picture's start  fixed
 inline bool picture_start(Core& m) { return go(m, 0); }
 
+// Single steps of the waves and the credits above. Their patterns fit many places, so they come last.
+// @a83911-a83917 waves: again
+inline bool sea_again(Core& m) { return go(m, 0); }
+// @= a9 .. 9d .. .. 20 .. ..  a number for the task, then on
+inline bool sea_hold(Core& m) { m.result(code(m, 1)); m.put(own_of(m, 2), code(m, 1)); return go(m, 5, 10); }
+// @a8396d-a83973 waves: on
+inline bool sea_on(Core& m) { const int at = own_of(m, 0); m.put(at, m.get(at) - 1); return off_to(m, 3, 12); }
+// @11c4c94-11c4c9c credits: written
+inline bool credits_written(Core& m) { return go(m, 0); }
+// @11c4cd2-11c4cda credits: an empty row
+// @11c4ce8-11c4cf0 credits: an empty row
+inline bool credits_an_empty_row(Core& m) { return go(m, 0); }
+// @11ee51d-11ee521 credits: line done
+// @11ee521-11ee525 credits: more
+inline bool credits_on(Core& m) { m.cpu.y = std::uint8_t(m.cpu.y + 1); return off_to(m, 1, 6); }
+// @11ee4f0-11ee4f6 credits: letters into it
+// @11ee4f3-11ee4f8 credits: out
+// @11ee504-11ee50a credits: the last one
+// @11ee507-11ee50c credits: the last one goes out
+// @11ee515-11ee51b credits: what stuck out
+// @11ee518-11ee51d credits: goes out
+inline bool credits_step(Core& m) { return go(m, 0); }
+
 // table made by tools/make_scene_patterns.py
 inline const std::vector<Routine> table{
     {"waiting for the fade", Pattern("20 0E 42 AD 61 E2 D0 F8"), kernel::live<wait_for_fade>},
@@ -774,6 +1040,11 @@ inline const std::vector<Routine> table{
     {"film 44: steps", Pattern("AD 74 FA C9 1A F0 08 C9"), kernel::live<steps_44>},
     {"film 20: steps", Pattern("AD 23 FB C9 0E F0 08 C9"), kernel::live<steps_20>},
     {"film 47: steps", Pattern("AD 38 FA C9 0A D0 04 A9"), kernel::live<steps_47>},
+    {"task: it ends", Pattern("86 28 A0 20 B9 32 26 C5"), kernel::live<that_task_ends>, true},
+    {"task: its helper ends, too", Pattern("B5 63 F0 0C 74 63 AA 20"), kernel::live<helper_ends>},
+    {"task: two less", Pattern("CE .. .. CE .. .. 60 .."), kernel::live<two_less>},
+    {"film 41: words for the graphics chip", Pattern("A9 20 85 10 A9 07 85 11"), kernel::live<words_41>},
+    {"film 41: more words", Pattern("BD 2E .. 8D 02 00 BD 2F"), kernel::live<words_41>},
     {"film 37: a picture", Pattern("48 AD 57 FA C9 3E D0 06"), kernel::live<rests_37>},
     {"film 37: a rest", Pattern("20 .. .. 20 .. .. 68 .."), kernel::live<first_rest_37>},
     {"film 37: another", Pattern("20 .. .. 68 4C .. .. .."), kernel::live<second_rest_37>},
@@ -801,6 +1072,57 @@ inline const std::vector<Routine> table{
     {"film 47 bar: the picture ends here", Pattern("20 EC 7E 9C 02 04 9C 03"), kernel::live<bar_begins_47>, true},
     {"film 47 bar: the light?", Pattern("AD FD 7D F0 25 A2 15 .."), kernel::live<light_47>, true},
     {"film 47 bar: the light", Pattern("03 07 13 00 23 00 03 08 13 E0"), kernel::live<light_shown_47>, true},
+    {"film 34 bar: the picture ends here", Pattern("20 79 6E 9C 02 04 9C 03"), kernel::live<bar_begins_34>, true},
+    {"effects: a line is done", Pattern("a9 .. f0 01 60 a5 f7 8d 00 00 7a fa 68 40"), kernel::live<effects_line_done>, true},
+    {"effects: which line is next", Pattern("84 8E 03 06 98 18 69 40 8D 02 00 62 69 00 8D 03 00 4C"), kernel::live<effects_which_line>, true},
+    {"effects: the line after the colours", Pattern("a8 80 30 b9 .. .. 4c .. .. 3a 03 08"), kernel::live<effects_after_colours>, true},
+    {"picture to a place", Pattern("a9 .. 85 00 a9 .. 85 01 a9 .. 85 02 a9 .. 85 03 20"), kernel::live<picture_to_place>},
+    {"picture to a place that changes", Pattern("64 00 ad .. .. 85 01 a9 .. 85 02 a9 .. 85 03 20"), kernel::live<picture_shakes>},
+    {"passing by: begins", Pattern("A5 47 9D 16 27 9E 36 27"), kernel::live<passing_begins>},
+    {"passing by", Pattern("A5 47 DD 16 27 F0 EE 9D"), kernel::live<passing_by>},
+    {"waves: begin", Pattern("64 2E A9 40 9D 16 27 20"), kernel::live<sea_begin>},
+    {"waves: their places", Pattern("BD 16 27 8D DF 2E 18 69"), kernel::live<sea_places>},
+    {"waves: the colours change", Pattern("20 8E 69 F7 2E AD 86 E6"), kernel::live<sea_colours>},
+    {"waves: until the film goes on", Pattern("F7 2E AD 86 E6 C9 FF D0"), kernel::live<sea_wait>},
+    {"waves: colours", Pattern("AD 36 34 8D DD 2E AD 37"), kernel::live<sea_mirror>},
+    {"swaying: begins", Pattern("A9 01 85 2E 9E 16 27 .."), kernel::live<swaying_begins>},
+    {"swaying: the lines", Pattern("BC 16 27 82 8A 18 79 84"), kernel::live<swaying_lines>},
+    {"swaying: shown", Pattern("20 3C 46 AD 89 E6 F0 0E"), kernel::live<swaying_shown>},
+    {"swaying: on", Pattern("AD 89 E6 F0 0E FE 16 27"), kernel::live<swaying_on>},
+    {"split: the picture ends", Pattern("A5 F3 29 7F 03 05 8D 02"), kernel::live<split_ends>, true},
+    {"split: the next frame can begin", Pattern("AD 94 6D 30 22 D0 20 AD"), kernel::live<split_begins>, true},
+    {"credits: begin", Pattern("A9 00 85 90 A9 10 85 91 A9"), kernel::live<credits_begin>},
+    {"credits: the text", Pattern("A2 00 A9 05 20 2A 44 86"), kernel::live<credits_text>},
+    {"credits: where it is", Pattern("86 8E 85 8F 60 .. .. .."), kernel::live<credits_text_is>},
+    {"credits: first wait", Pattern("20 41 7C 9D 16 27 A9 03"), kernel::live<credits_first_wait>},
+    {"credits: has the picture moved?", Pattern("A9 .. F0 03 4C 2B 42 AD"), kernel::live<credits_moved>},
+    {"credits: a line of text", Pattern("BC 56 27 B2 8E AA E6 8E"), kernel::live<credits_line>},
+    {"credits: its letters", Pattern("20 2A 7D 98 1A 18 .. .."), kernel::live<credits_letters>},
+    {"credits: the next line", Pattern("98 1A 18 65 8E 85 8E 62"), kernel::live<credits_next>},
+    {"credits: rows of the map", Pattern("64 00 A5 91 4A 66 00 4A"), kernel::live<credits_rows>},
+    {"credits: where in the row", Pattern("68 18 65 10 85 10 62 65"), kernel::live<credits_column>},
+    {"credits: two tiles", Pattern("DA A5 10 A6 11 20 1E 3B"), kernel::live<credits_two_tiles>},
+    {"credits: one row below", Pattern("A5 10 18 69 40 AA A5 11 69 00 29"), kernel::live<credits_below>},
+    {"credits: one row below", Pattern("A5 10 18 69 40 AA A5 11 69 00 29"), kernel::live<credits_below>},
+    {"credits: two rows below", Pattern("A5 10 18 69 80 AA A5 11"), kernel::live<credits_below>},
+    {"credits: two columns on", Pattern("A9 02 18 65 10 85 10 62"), kernel::live<credits_columns_on>},
+    {"credits: more tiles?", Pattern("FA CA D0 C2 60 .. .. .."), kernel::live<credits_more_tiles>},
+    {"credits: empty rows", Pattern("A5 10 A6 11 20 1E 3B 2C"), kernel::live<credits_empty_rows>},
+    {"credits: a row without letters", Pattern("82 13 EF 23 07 E8 E0 40"), kernel::live<credits_row>},
+    {"credits: the next two tiles", Pattern("A5 00 8D 02 00 A5 01 8D 03 00 E6 00 D0 02 E6 01 A5"), kernel::live<credits_tiles>},
+    {"credits: where the letters go", Pattern("A6 91 62 20 1E 3B 2C AE"), kernel::live<credits_letters_to>},
+    {"credits: any more letters?", Pattern("B1 8E 85 F9 C8 B1 8E 85"), kernel::live<credits_more_letters>},
+    {"credits: the rest stays empty", Pattern("A5 00 D0 01 60 82 78 13"), kernel::live<credits_rest>},
+    {"credits: a quarter of a cell", Pattern("C2 BD DD 2C 8D 02 00 23"), kernel::live<credits_quarter>},
+    {"credits: a new line", Pattern("85 00 82 62 9D DD 2C 9D"), kernel::live<credits_new_line>},
+    {"credits: a cell", Pattern("88 20 .. .. 20 .. .. .."), kernel::live<credits_cell>},
+    {"credits: is the line over?", Pattern("C6 00 B1 8E F0 12 C8 B1"), kernel::live<credits_cell_over>},
+    {"credits: one cell less", Pattern("C6 00 80 13 .. .. .. .."), kernel::live<credits_one_less>},
+    {"credits: does something stick out?", Pattern("AD DD FA F0 0A 30 08 20"), kernel::live<credits_sticks_out>},
+    {"credits: one cell less, the last", Pattern("C6 00 C8 4C 6E 7D .. .."), kernel::live<credits_last_less>},
+    {"credits: what stuck out comes first", Pattern("82 BD BE FA 9D DD 2C 9E"), kernel::live<credits_carry>},
+    {"credits: a cell is written", Pattern("5A 82 20 AE 7D A2 01 20"), kernel::live<credits_cell_out>},
+    {"credits: a letter", Pattern("B1 8E F0 0F 5A 20 5C FB"), kernel::live<credits_letter>},
     {"effects: the next line", Pattern("C9 FF D0 08 AD .. .. D0 0C 4C A2 45 C9 B5 90 18 AD .. .. F0 13 20 .. .. A9 .. 8D 9E"), kernel::live<effects_next_line>, true},
     {"effects: on", Pattern("EF 2E 0B AD .. .. F0 06"), kernel::live<effects_on>},
     {"effects: off", Pattern("67 2E AD .. .. F0 18 20"), kernel::live<effects_off>},
@@ -813,10 +1135,10 @@ inline const std::vector<Routine> table{
     {"effect: the new list is ready", Pattern("F7 2E 20 .. .. .. .. .."), kernel::live<new_list>},
     {"effect: over, black", Pattern("9C 02 04 9C 03 04 9C 04 04 9C 05 04 4C"), kernel::live<effect_over>},
     {"film 23: the picture grows", Pattern("A9 01 85 2E 9E 16 27 A9 01"), kernel::live<growing_begins>},
-    {"film 23: the picture shrinks", Pattern("A9 01 85 2E 9E 16 27 A9 20"), kernel::live<shrinking_begins>},
-    {"film 23: gone?", Pattern("A6 27 A5 00 38 E9 .. 85 00 A5 01 E9 .. 85 01 A5 00 9D 16 27 A5 01 9D 36 27 C9 00 D0"), kernel::live<shrunk>},
     {"film 23: this step", Pattern("BD 16 27 85 00 BD 36 27 85 01"), kernel::live<growing>},
     {"film 23: grown?", Pattern("A6 27 A9 00 18 65 00 85"), kernel::live<grown>},
+    {"film 23: the picture shrinks", Pattern("A9 01 85 2E 9E 16 27 A9 20"), kernel::live<shrinking_begins>},
+    {"film 23: gone?", Pattern("A6 27 A5 00 38 E9 00 85"), kernel::live<shrunk>},
     {"film 23: trembling begins", Pattern("64 2E 9E 16 27 9D 36 27"), kernel::live<trembling_begins>},
     {"effect: goes on after a rest", Pattern("A9 .. 20 09 42 80 .. .."), kernel::live<effect_rests>},
     {"film 23: shaking edges begin", Pattern("64 2E AD 86 E6 D0 03 4C"), kernel::live<edges_begin>},
@@ -889,6 +1211,20 @@ inline const std::vector<Routine> table{
     {"back", Pattern("60 .. .. .. .. .. .. .."), kernel::live<back>, true},
     {"the task ends", Pattern("4C 2B 42 .. .. .. .. .."), kernel::live<task_over>},
     {"a picture's start", Pattern("20 20 46 9C 02 04 9C 03"), kernel::live<picture_start>},
+    {"waves: again", Pattern("20 .. .. BD .. .. .. .."), kernel::live<sea_again>},
+    {"a number for the task, then on", Pattern("a9 .. 9d .. .. 20 .. .."), kernel::live<sea_hold>},
+    {"waves: on", Pattern("DE .. .. 4C .. .. .. .."), kernel::live<sea_on>},
+    {"credits: written", Pattern("20 .. .. A5 10 18 69 40"), kernel::live<credits_written>},
+    {"credits: an empty row", Pattern("20 .. .. A5 10 18 69 40"), kernel::live<credits_an_empty_row>},
+    {"credits: an empty row", Pattern("20 FE 7C A5 10 18 69 80"), kernel::live<credits_an_empty_row>},
+    {"credits: line done", Pattern("C8 4C .. .. .. .. .. .."), kernel::live<credits_on>},
+    {"credits: more", Pattern("C8 4C .. .. .. .. .. .."), kernel::live<credits_on>},
+    {"credits: letters into it", Pattern("20 .. .. 20 .. .. .. .."), kernel::live<credits_step>},
+    {"credits: out", Pattern("20 .. .. C6 00 .. .. .."), kernel::live<credits_step>},
+    {"credits: the last one", Pattern("20 .. .. 20 .. .. .. .."), kernel::live<credits_step>},
+    {"credits: the last one goes out", Pattern("20 .. .. C6 00 .. .. .."), kernel::live<credits_step>},
+    {"credits: what stuck out", Pattern("20 .. .. 20 .. .. .. .."), kernel::live<credits_step>},
+    {"credits: goes out", Pattern("20 .. .. C6 00 .. .. .."), kernel::live<credits_step>},
 };
 
 } // namespace ed::moved::scenes

@@ -19,16 +19,17 @@ inline Standing standing(std::string_view id, std::string_view section) {
     struct Known { std::string_view id; Tab tab; const char* heading; };
     static constexpr Known known[] = {
         {"quick_save", play, "Quick saves"}, {"quick_load", play, "Quick saves"}, {"slots", play, "Quick saves"},
-        {"party", play, "Your journey"}, {"guide", play, "Your journey"}, {"atlas", play, "Your journey"}, {"statistics", play, "Your journey"}, {"jukebox", play, "Your journey"},
-        {"language", play, "The game"}, {"screenshot", play, "The game"}, {"originals", play, "The game"}, {"launcher", play, "The game"}, {"quit", play, "The game"},
+        {"party", play, "Your journey"}, {"guide", play, "Your journey"}, {"atlas", play, "Your journey"}, {"notes", play, "Your journey"}, {"statistics", play, "Your journey"}, {"jukebox", play, "Your journey"},
+        {"note.sign", play, "Your note"},
+        {"language", play, "The game"}, {"screenshot", play, "The game"}, {"undo", play, "The game"}, {"recommended", play, "The game"}, {"originals", play, "The game"}, {"launcher", play, "The game"}, {"quit", play, "The game"},
         {"port_view", picture, "Window"}, {"fullscreen", picture, "Window"}, {"shader", picture, "Window"}, {"filter_strength", picture, "Window"}, {"fill_sides", picture, "Window"},
         {"internal_resolution", picture, "Dots and letters"}, {"pixel_style", picture, "Dots and letters"}, {"sharp_letters", picture, "Dots and letters"}, {"smooth_motion", picture, "Dots and letters"},
         {"colours", picture, "Colours"}, {"colour_filter", picture, "Colours"}, {"less_flashing", picture, "Colours"},
-        {"play_timer", picture, "Shown on top"}, {"show_fps", picture, "Shown on top"}, {"show_boxes", picture, "Shown on top"},
+        {"play_timer", picture, "Shown on top"}, {"show_fps", picture, "Shown on top"}, {"show_boxes", picture, "Shown on top"}, {"compare_looks", picture, "Shown on top"},
         {"walk_speed_percent", game, "Walking about"}, {"always_run", game, "Walking about"}, {"encounter_percent", game, "Walking about"}, {"skip_weak_encounters", game, "Walking about"}, {"mouse", game, "Walking about"},
         {"instant_text", game, "Less waiting"}, {"skip_voices", game, "Less waiting"}, {"disc_speed", game, "Less waiting"},
         {"explain", game, "Help"}, {"shop_compare", game, "Help"}, {"sort_bags", game, "Help"},
-        {"live_map", game, "Maps"}, {"goal_help", game, "Maps"}, {"map_look", game, "Maps"}, {"map_chests", game, "Maps"}, {"guide_map", game, "Maps"}, {"map_corner", game, "Maps"}, {"map_size", game, "Maps"},
+        {"live_map", game, "Maps"}, {"goal_help", game, "Maps"}, {"map_look", game, "Maps"}, {"map_chests", game, "Maps"}, {"map_notes", game, "Maps"}, {"guide_map", game, "Maps"}, {"map_corner", game, "Maps"}, {"map_size", game, "Maps"},
         {"resume", game, "Going back and on"}, {"rewind", game, "Going back and on"}, {"debug_menu", game, "Going back and on"},
         {"original_code", extras, "Unfinished parts"},
         {"battle_speed", battle, "Battles"}, {"control_allies", battle, "Battles"}, {"enemy_hp", battle, "Battles"}, {"party_initiative_bonus", battle, "Battles"}, {"hit_bonus", battle, "Battles"}, {"escape_bonus", battle, "Battles"},
@@ -57,6 +58,9 @@ inline Line setting_line(const Standing& where, std::string label, const std::ve
     line.kind = choices.size() == 2 && choices[0] == "Off" && choices[1] == "On" ? Line::on_off : percent > 3 ? Line::amount : Line::choice;
     return line;
 }
+
+// What the help line says after a step was taken back. `back_to`: the value, if it was one setting.
+inline std::string undone(const std::string& what, const std::string& back_to) { return say("Undone") + ": " + say(what) + (back_to.empty() ? "" : ", " + say("back to") + " " + say(back_to)); }
 
 // What the window itself can do, in the order of their numbers in menu-choices.txt.
 inline const std::vector<std::string> widescreen_choices{"Off", "16:9", "21:9", "Fit window", "32:9"},

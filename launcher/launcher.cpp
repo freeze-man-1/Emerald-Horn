@@ -4,6 +4,7 @@
 #define SDL_MAIN_HANDLED
 #include "../src/port/language.hpp"
 #include "../src/port/settings.hpp"
+#include "../src/rules/undo.hpp"
 #include "../src/window/pages.hpp"
 #include "languages.hpp"
 #include "process.hpp"
@@ -51,7 +52,19 @@ public:
     }
     long get(const std::string& name, long otherwise = 0) const { const auto found = kept.values.find(name); return found == kept.values.end() ? otherwise : found->second; }
     long shader() const { return std::clamp(get("shader", shader_), 0L, long(window::shader_choices.size()) - 1); }
-    void set(const std::string& name, long value) { for (const auto& s : settings) if (name == s.name) *s.value = unsigned(value); kept.set(name, value); }
+    void set(const std::string& name, long value) {
+        long before = name == "shader" ? shader() : get(name); for (const auto& s : settings) if (name == s.name) { before = *s.value; *s.value = unsigned(value); }
+        undo.note(name, before, value); kept.set(name, value);
+    }
+    void set_mod(const std::string& name, bool on) { undo.note("mod." + name, !on, on); mods.set(name, on); }
+    // How the menu calls a value; empty for keys and languages, which it has no list of.
+    std::string name_of(const std::string& name, long value) const {
+        for (const auto& s : settings) if (name == s.name) for (const auto& [label, v] : s.choices) if (long(v) == value) return label;
+        for (const auto& [id, list] : {std::pair("shader", &window::shader_choices), {"widescreen", &window::widescreen_choices}}) if (name == id && value >= 0 && value < long(list->size())) return (*list)[std::size_t(value)];
+        if (name == "built_in_card") return value ? "Built in" : "Yours";
+        return name == "fullscreen" || name == "launcher_skip" || name.starts_with("mod.") ? value ? "On" : "Off" : "";
+    }
+    ed::Undo undo;                                                   // what is set between its begin and end is one step
     std::vector<ed::Setting> settings; ed::ModFolders mods; ed::MenuChoices kept;
 private:
     ed::Tuning tuning_; ed::ExtraSettings extra_; fs::path folder_, root_; long shader_ = 0;
@@ -65,15 +78,21 @@ struct Buttons {
               SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_GAMEPAD_BUTTON_DPAD_LEFT};
     // After those of the game: what DesktopHost::bind_hotkey calls chosen_hotkeys. On a gamepad
     // most of them have a combination with Back; a button of their own comes on top of it.
-    static constexpr int of_the_game = 8, count = 15;
-    static constexpr const char* more[] = {"Save state", "Load state", "Fast-forward", "Go back in time", "Screenshot", "Map", "Atlas"};
-    static constexpr int more_keys[] = {SDL_SCANCODE_F5, SDL_SCANCODE_F9, SDL_SCANCODE_TAB, SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_F12, SDL_SCANCODE_M, SDL_SCANCODE_N},
-        more_pad[] = {-1, -1, -1, -1, -1, SDL_GAMEPAD_BUTTON_LEFT_STICK, SDL_GAMEPAD_BUTTON_RIGHT_STICK};
-    static constexpr const char* with_back[] = {"Back + RB", "Back + LB", "Back + RT", "Back + LT", "Back + Y / Triangle", "none", "none"};
+    static constexpr int of_the_game = 8, count = 16;
+    static constexpr const char* more[] = {"Save state", "Load state", "Fast-forward", "Go back in time", "Screenshot", "Map", "Atlas", "Note on the map"};
+    static constexpr int more_keys[] = {SDL_SCANCODE_F5, SDL_SCANCODE_F9, SDL_SCANCODE_TAB, SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_F12, SDL_SCANCODE_M, SDL_SCANCODE_N, SDL_SCANCODE_B},
+        more_pad[] = {-1, -1, -1, -1, -1, SDL_GAMEPAD_BUTTON_LEFT_STICK, SDL_GAMEPAD_BUTTON_RIGHT_STICK, SDL_GAMEPAD_BUTTON_WEST};
+    static constexpr const char* with_back[] = {"Back + RB", "Back + LB", "Back + RT", "Back + LT", "Back + Y / Triangle", "none", "none", "none"};
     static constexpr int left_trigger = 32, right_trigger = 33;
     static const char* label(int button) { return button < of_the_game ? names[button] : more[button - of_the_game]; }
     static std::string kept_as(bool on_pad, int button) { if (button >= of_the_game) return std::string("hotkey_") + (on_pad ? "pad_" : "key_") + std::to_string(button - of_the_game); return std::string("control_") + (on_pad ? "pad_" : "key_") + std::to_string(button); }
-    static int now(const Choices& c, bool on_pad, int button) { if (button >= of_the_game) return int(c.get(kept_as(on_pad, button), on_pad ? more_pad[button - of_the_game] : more_keys[button - of_the_game])); return int(c.get(kept_as(on_pad, button), on_pad ? pad[button] : keys[button])); }
+    static int now(const Choices& c, bool on_pad, int button) {
+        if (button >= of_the_game) {                                 // one that is newer than the player's choice of keys gives way to it
+            const int usual = on_pad ? more_pad[button - of_the_game] : more_keys[button - of_the_game], chosen = int(c.get(kept_as(on_pad, button), -2)); if (chosen != -2) return chosen;
+            for (int i = 0; i < count; ++i) if (i != button && usual >= 0 && c.get(kept_as(on_pad, i), -2) == usual) return -1; return usual;
+        }
+        return int(c.get(kept_as(on_pad, button), on_pad ? pad[button] : keys[button]));
+    }
     static std::string shown(const Choices& c, bool on_pad, int button) { const int at = now(c, on_pad, button); return at < 0 ? on_pad && button >= of_the_game ? with_back[button - of_the_game] : "none" : name(on_pad, at); }
     static std::string name(bool on_pad, int control) {
         if (!on_pad) { const char* n = SDL_GetScancodeName(SDL_Scancode(control)); return n && *n ? n : "key " + std::to_string(control); }
@@ -94,7 +113,8 @@ struct Buttons {
         int all[count]; for (int i = 0; i < count; ++i) all[i] = now(c, on_pad, i);
         for (int i = 0; i < count; ++i) if ((i < from || i >= to) && control >= 0 && all[i] == control) return false;
         for (int i = from; i < to; ++i) if (i != button && control >= 0 && all[i] == control) all[i] = all[button];
-        all[button] = control; for (int i = from; i < to; ++i) c.set(kept_as(on_pad, i), all[i]);
+        for (int i = from; i < to; ++i) c.undo.note(kept_as(on_pad, i), now(c, on_pad, i), i == button ? control : all[i]);
+        all[button] = control; for (int i = from; i < to; ++i) c.kept.set(kept_as(on_pad, i), all[i]);
         return true;
     }
 };
@@ -120,11 +140,11 @@ public:
 
 private:
     struct Entry { Line line; std::string help; std::function<void(int)> change; };         // -1: left, 1: right, 0: Enter
-    enum class Screen { menu, setup, working, problem, told, originals };
+    enum class Screen { menu, setup, working, problem, told, originals, recommended };
 
     fs::path root_, data_; std::vector<fs::path> more_; Choices choices_; window::Letters letters_; window::MenuWindow menu_; std::optional<window::SavedParty> saved_;
     SDL_Window* window_ = nullptr; SDL_Renderer* renderer_ = nullptr; SDL_Texture* texture_ = nullptr; std::vector<SDL_Gamepad*> pads_;
-    Screen screen_ = Screen::menu; int tab_ = window::play, selected_ = 0; std::vector<Entry> entries_; std::string problem_; languages::Lines told_; int told_line_ = 0;
+    Screen screen_ = Screen::menu; int tab_ = window::play, selected_ = 0; std::vector<Entry> entries_; std::string problem_, note_; languages::Lines told_; int told_line_ = 0;
     bool new_game_ = false, quit_ = false, dirty_ = true, shown_ = false, pad_used_ = false; int result_ = 0; std::optional<std::pair<bool, int>> waiting_;      // for a key or button: on the pad?, which
     setup::Files files_; std::thread work_; bool working_ = false; std::mutex lock_; std::string doing_, went_wrong_, picked_; double part_ = 0; bool finished_ = false; int stick_ = 0;
 
@@ -226,7 +246,7 @@ private:
             }
         } catch (const std::exception& e) { wrong = e.what(); }
         if (!code) { quit_ = true; return; }
-        open(); SDL_ShowWindow(window_); SDL_RaiseWindow(window_); choices_.read(); speak(); open_pads(); tab_ = window::play; selected_ = 0; screen_ = Screen::menu;
+        open(); SDL_ShowWindow(window_); SDL_RaiseWindow(window_); choices_.undo = {}; choices_.read(); speak(); open_pads(); tab_ = window::play; selected_ = 0; screen_ = Screen::menu;
         if (code != ed::language::to_launcher_code) { result_ = code; show_problem(!wrong.empty() ? wrong : "The game stopped with an error (code " + std::to_string(code) + "). Details are in data/last-run.txt."); } else refresh();
     }
 
@@ -252,10 +272,18 @@ private:
             const char* what = "Language, System Card and keys stay. Mods are switched off"; const auto back = [this] { screen_ = Screen::menu; selected_ = told_line_; refresh(); };
             action("Set everything to original?", "No, keep my settings", "", what, back);
             action("Set everything to original?", "Yes", "", what, [this, back] {
+                choices_.undo.rename("Set everything to original");
                 for (const auto& s : choices_.settings) if (const auto original = ed::original_value(s.name)) choices_.set(s.name, *original);
                 for (const char* name : {"widescreen", "shader"}) choices_.set(name, *ed::original_value(name));
-                const auto mods = choices_.mods.mods; for (const auto& mod : mods) if (mod.on) choices_.mods.set(mod.name, false);
+                const auto mods = choices_.mods.mods; for (const auto& mod : mods) if (mod.on) choices_.set_mod(mod.name, false);
                 choices_.read(); back(); });
+        } else if (screen_ == Screen::recommended) {
+            const auto back = [this] { screen_ = Screen::menu; selected_ = told_line_; refresh(); }; std::vector<std::pair<const ed::Setting*, unsigned>> changes;
+            for (const auto& r : ed::recommended_extras) for (const auto& s : choices_.settings) if (std::string_view(s.name) == r.name && ed::still_to_do(r, *s.value)) changes.push_back({&s, r.value});
+            if (changes.empty()) { action("All of them are on already", "Back", "", "", back); return; }
+            action("Turn on the recommended extras?", "No, leave everything as it is", "", "Go down to see the whole list", back);
+            action("Turn on the recommended extras?", "Yes, turn these on", "", "Undo takes all of it back in one step", [this, back, changes] { choices_.undo.rename("Recommended extras"); for (const auto& [s, value] : changes) choices_.set(s->name, value); back(); });
+            for (const auto& [s, value] : changes) action("This is what changes", s->label, choices_.name_of(s->name, value), s->help, [] {});
         } else if (screen_ == Screen::menu) { if (tab_ == window::play) play_lines(); else if (tab_ == window::controls) control_lines(); else setting_lines(); }
         selected_ = std::clamp(selected_, 0, std::max(0, int(entries_.size()) - 1));
     }
@@ -280,6 +308,8 @@ private:
         const long resume = choices_.get("resume"); setting(start, "Resume where you quit", {"Off", "On"}, resume != 0, "Goes on at the very moment you left the game", [this](int to) { choices_.set("resume", to); refresh(); }, 0);
         if (fs::exists(data_ / "syscard.pce")) setting(start, "System Card", {"Yours", "Built in"}, choices_.get("built_in_card") != 0, "Yours starts with its own program. Built in is quicker and all C++; a few instruments sound different. Quick saves only load with the same one", [this](int to) { choices_.set("built_in_card", to); refresh(); }, 0);
         setting(start, "Skip this window", {"Off", "On"}, choices_.get("launcher_skip") != 0, "Starts the game at once. Hold Shift while it starts, or choose Back to the launcher in the game's menu (F1), to see this again", [this](int to) { choices_.set("launcher_skip", to); refresh(); });
+        action("Start", "Undo the last change", choices_.undo.last() ? choices_.undo.last()->what : "nothing", "Takes back what you changed last, step by step", [this] { take_back(false); });
+        action("Start", "Recommended extras", "", "Asks first and shows the list. Nothing that makes fights easier", [this] { screen_ = Screen::recommended; told_line_ = selected_; selected_ = 0; refresh(); });
         action("Start", "Set everything to original", "", "Asks first. Looks, sound and rules as on the console", [this] { screen_ = Screen::originals; told_line_ = selected_; selected_ = 0; refresh(); });
         action("Folders", "Screenshots", "", "Opens the folder with your pictures", [this] { open_folder(root_ / "screenshots"); });
         action("Folders", "Mods", "", "Opens the folder with the mods. README.txt in it says how to make one", [this] { open_folder(root_ / "mods"); });
@@ -296,7 +326,7 @@ private:
             const bool now = waiting_ && *waiting_ == std::pair(pad, b);
             action(pad ? "Gamepad" : "Keyboard", Buttons::label(b), now ? "press it now" : Buttons::shown(choices_, pad, b), now ? (b >= Buttons::of_the_game ? "Esc: keep the old one. Delete: none" : "Esc: keep the old one") : pad ? "Enter: choose another button. The stick always walks" : "Enter: choose another key", [this, pad, b] { waiting_ = std::pair(pad, b); refresh(); });
         }
-        action("Both", "Back to the original keys", "", "Z, X, Shift and Enter; A, B, Back and Start", [this] { for (auto i = choices_.kept.values.begin(); i != choices_.kept.values.end();) i = i->first.starts_with("control_") || i->first.starts_with("hotkey_") ? choices_.kept.values.erase(i) : std::next(i); choices_.set("controls_changed", 0); refresh(); });
+        action("Both", "Back to the original keys", "", "Z, X, Shift and Enter; A, B, Back and Start", [this] { for (const auto& [name, value] : choices_.kept.values) if (name.starts_with("control_") || name.starts_with("hotkey_")) choices_.undo.note(name, value, -100); for (auto i = choices_.kept.values.begin(); i != choices_.kept.values.end();) i = i->first.starts_with("control_") || i->first.starts_with("hotkey_") ? choices_.kept.values.erase(i) : std::next(i); choices_.kept.set("controls_changed", 0); refresh(); });
     }
     void setting_lines() {
         struct Placed { window::Standing where; std::function<void()> put; }; std::vector<Placed> all;
@@ -312,7 +342,7 @@ private:
             if (at == std::ptrdiff_t(values.size())) { at = std::upper_bound(values.begin(), values.end(), *s.value) - values.begin(); values.insert(values.begin() + at, *s.value); names.insert(names.begin() + at, std::to_string(*s.value)); }
             const auto original = ed::original_value(s.name); const auto there = original ? std::find(values.begin(), values.end(), unsigned(*original)) : values.end();
             setting(w, s.label, names, int(at), s.help, [this, name = std::string(s.name), values](int to) { choices_.set(name, values[std::size_t(to)]); refresh(); }, there == values.end() ? -1 : int(there - values.begin())); });
-        for (const auto& mod : choices_.mods.mods) place("mod." + mod.name, "Mods", [this, mod](const auto& w) { setting(w, mod.name, {"Off", "On"}, mod.on, "A folder in mods", [this, name = mod.name](int to) { choices_.mods.set(name, to != 0); choices_.read(); refresh(); }, 0); });
+        for (const auto& mod : choices_.mods.mods) place("mod." + mod.name, "Mods", [this, mod](const auto& w) { setting(w, mod.name, {"Off", "On"}, mod.on, "A folder in mods", [this, name = mod.name](int to) { choices_.set_mod(name, to != 0); choices_.read(); refresh(); }, 0); });
         std::stable_sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.where.order < b.where.order; });
         for (const auto& p : all) p.put();
         if (tab_ == window::mods) action("", "Open the folder", "", "Every folder in there is a mod. README.txt says how to make one", [this] { open_folder(root_ / "mods"); });
@@ -337,16 +367,27 @@ private:
     // --- keys, buttons and the mouse
 
     void open_pads() { int count = 0; if (auto* ids = SDL_GetGamepads(&count)) { for (int i = 0; i < count; ++i) if (std::none_of(pads_.begin(), pads_.end(), [&](auto* p) { return SDL_GetGamepadID(p) == ids[i]; })) { pce::controllers::set_right(ids[i]); if (auto* p = SDL_OpenGamepad(ids[i])) pads_.push_back(p); } SDL_free(ids); } }
-    void show_tab(int tab) { if (screen_ != Screen::menu || tab == tab_) return; tab_ = tab; selected_ = 0; refresh(); }
-    void move(int by) { if (entries_.empty()) return; const int n = int(entries_.size()); int tries = n; do selected_ = (selected_ + by + n) % n; while (--tries > 0 && entries_[std::size_t(selected_)].line.kind == Line::note); dirty_ = true; }
-    void change(int by) { if (selected_ < int(entries_.size())) { const auto what = entries_[std::size_t(selected_)].change; what(by); } dirty_ = true; }
+    void show_tab(int tab) { if (screen_ != Screen::menu || tab == tab_) return; tab_ = tab; selected_ = 0; note_.clear(); choices_.undo.moved(); refresh(); }
+    void move(int by) { if (entries_.empty()) return; note_.clear(); choices_.undo.moved(); const int n = int(entries_.size()); int tries = n; do selected_ = (selected_ + by + n) % n; while (--tries > 0 && entries_[std::size_t(selected_)].line.kind == Line::note); dirty_ = true; }
+    void change(int by) { note_.clear(); if (selected_ < int(entries_.size())) { const auto what = entries_[std::size_t(selected_)].change; choices_.undo.begin(entries_[std::size_t(selected_)].line.label); what(by); choices_.undo.end(); refresh_undo_line(); } dirty_ = true; }
+    void refresh_undo_line() { for (auto& e : entries_) if (e.line.label == "Undo the last change") e.line.value = choices_.undo.last() ? choices_.undo.last()->what : "nothing"; }
+    // One step back. `by_key`: the line it belongs to becomes the chosen one, if it is on this page.
+    void take_back(bool by_key) {
+        if (screen_ != Screen::menu) return;
+        choices_.undo.cancel(); const auto step = choices_.undo.take(); dirty_ = true; if (!step) { note_ = window::say("Nothing left to undo"); return; }
+        for (const auto& c : step->changes) if (c.name.starts_with("mod.")) choices_.set_mod(c.name.substr(4), c.before != 0); else choices_.set(c.name, c.before);
+        choices_.read(); speak(); refresh();
+        const auto& first = step->changes[0]; const bool key = first.name.starts_with("control_") || first.name.starts_with("hotkey_"), one = step->changes.size() == 1; std::string value = one ? choices_.name_of(first.name, first.before) : "";
+        for (std::size_t i = 0; one && !key && i < entries_.size(); ++i) if (entries_[i].line.label == step->what) { if (value.empty()) value = entries_[i].line.value; if (by_key) selected_ = int(i); }
+        note_ = window::undone(step->what, value);
+    }
     void back() { if (screen_ == Screen::problem) change(0); else if (screen_ == Screen::told) { selected_ = 0; change(0); } else if (screen_ == Screen::menu && tab_ != window::play) show_tab(window::play); else if (!working_) quit_ = true; }
     void next(int by) { constexpr int tabs = window::mods + 1; show_tab((tab_ + by + tabs) % tabs); }
     void bind(bool pad, int control) {
         const auto [on_pad, button] = *waiting_; if (!pad && control == SDL_SCANCODE_ESCAPE) { waiting_.reset(); refresh(); return; }
         const bool none = !pad && control == SDL_SCANCODE_DELETE && button >= Buttons::of_the_game;
         if (!none && (pad != on_pad || (!pad && Buttons::reserved(control)))) return;
-        if (Buttons::bind(choices_, on_pad, button, none ? -1 : control)) { waiting_.reset(); refresh(); }
+        choices_.undo.begin(Buttons::label(button)); if (Buttons::bind(choices_, on_pad, button, none ? -1 : control)) { waiting_.reset(); refresh(); } choices_.undo.end();
     }
     void event(const SDL_Event& e) {
         switch (e.type) {
@@ -361,6 +402,7 @@ private:
             case SDL_SCANCODE_UP: move(-1); break; case SDL_SCANCODE_DOWN: move(1); break; case SDL_SCANCODE_LEFT: change(-1); break; case SDL_SCANCODE_RIGHT: change(1); break;
             case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: case SDL_SCANCODE_SPACE: case SDL_SCANCODE_Z: if (!e.key.repeat) change(0); break;
             case SDL_SCANCODE_ESCAPE: case SDL_SCANCODE_BACKSPACE: case SDL_SCANCODE_X: if (!e.key.repeat) back(); break;
+            case SDL_SCANCODE_U: if (!e.key.repeat) take_back(true); break;
             case SDL_SCANCODE_Q: case SDL_SCANCODE_PAGEUP: next(-1); break; case SDL_SCANCODE_E: case SDL_SCANCODE_PAGEDOWN: case SDL_SCANCODE_TAB: next(1); break;
             default: break;
             } break;
@@ -369,7 +411,7 @@ private:
             switch (Buttons::direction(choices_, e.gbutton.button)) {
             case SDL_GAMEPAD_BUTTON_DPAD_UP: move(-1); break; case SDL_GAMEPAD_BUTTON_DPAD_DOWN: move(1); break; case SDL_GAMEPAD_BUTTON_DPAD_LEFT: change(-1); break; case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: change(1); break;
             case SDL_GAMEPAD_BUTTON_SOUTH: change(0); break; case SDL_GAMEPAD_BUTTON_EAST: back(); break;
-            case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: next(-1); break; case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: next(1); break;
+            case SDL_GAMEPAD_BUTTON_WEST: take_back(true); break; case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: next(-1); break; case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: next(1); break;
             case SDL_GAMEPAD_BUTTON_START: if (screen_ == Screen::menu) start_game(); break;
             default: break;
             } break;
@@ -381,7 +423,7 @@ private:
             if (waiting_) break;
             const bool click = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN; if (click && e.button.button == SDL_BUTTON_RIGHT) { back(); break; } if (click && e.button.button != SDL_BUTTON_LEFT) break;
             const float dense = SDL_GetWindowPixelDensity(window_); const auto spot = menu_.at(int((click ? e.button.x : e.motion.x) * dense), int((click ? e.button.y : e.motion.y) * dense));
-            if (click && spot.tab >= 0) show_tab(spot.tab); else if (spot.line >= 0 && spot.line < int(entries_.size())) { if (selected_ != spot.line) { selected_ = spot.line; dirty_ = true; } if (click) change(spot.step); } break; }
+            if (click && spot.tab >= 0) show_tab(spot.tab); else if (spot.line >= 0 && spot.line < int(entries_.size())) { if (selected_ != spot.line) { selected_ = spot.line; note_.clear(); choices_.undo.moved(); dirty_ = true; } if (click) change(spot.step); } break; }
         default: break;
         }
         std::string picked; { const std::lock_guard hold(lock_); picked.swap(picked_); } if (!picked.empty()) take(from_utf8(picked));
@@ -394,10 +436,14 @@ private:
         int w = 0, h = 0; SDL_GetRenderOutputSize(renderer_, &w, &h); if (w < 64 || h < 64) return;
         window::Page page; page.pattern = &menu_.art.marble; page.selected = selected_; for (const auto& e : entries_) page.lines.push_back(e.line);
         if (screen_ == Screen::menu) { page.tabs = window::tab_names; page.tab = tab_; }
-        else if (screen_ == Screen::setup) page.title = "Welcome"; else if (screen_ == Screen::problem) page.title = "Something is in the way"; else if (screen_ == Screen::told) page.title = "Languages"; else if (screen_ == Screen::originals) page.title = "The original game";
+        else if (screen_ == Screen::setup) page.title = "Welcome"; else if (screen_ == Screen::problem) page.title = "Something is in the way"; else if (screen_ == Screen::told) page.title = "Languages"; else if (screen_ == Screen::originals) page.title = "The original game"; else if (screen_ == Screen::recommended) page.title = "Recommended extras";
         else { const std::lock_guard hold(lock_); page.title = "One moment"; page.progress = float(part_); page.help = doing_; }
-        if (selected_ < int(entries_.size())) page.help = entries_[std::size_t(selected_)].help;
-        if (screen_ != Screen::working) page.keys = pad_used_ ? "D-pad: choose and change    A: change    " + std::string(screen_ == Screen::menu ? "LB / RB: page    Start: play" : "B: back") : "Arrows: choose and change    " + std::string(screen_ == Screen::menu ? (tab_ == window::play ? "Q / E: page    Esc: quit" : "Q / E: page    Esc: back") : "Enter: choose    Esc: back");
+        if (selected_ < int(entries_.size())) page.help = entries_[std::size_t(selected_)].help; page.note = note_;
+        if (screen_ != Screen::working) {
+            const std::string undo = screen_ == Screen::menu && choices_.undo.last() ? pad_used_ ? "X: undo    " : "U: undo    " : "";
+            page.keys = pad_used_ ? "D-pad: choose, change    A: change    " + std::string(screen_ == Screen::menu ? "LB / RB: page    " + undo + "Start: play" : "B: back")
+                : "Arrows: choose, change    " + std::string(screen_ == Screen::menu ? "Q / E: page    " + undo + (tab_ == window::play ? "Esc: quit" : "Esc: back") : "Enter: choose    Esc: back");
+        }
         if (saved_) { for (const auto& m : saved_->members) page.party.push_back({m.name, m.level ? "L" + std::to_string(m.level) : "", "HP " + std::to_string(m.hp) + (m.max_hp ? "/" + std::to_string(m.max_hp) : "")}); page.party_note = saved_->place; }
         else if (screen_ == Screen::menu) page.party_note = "No saved game yet";
         window::Canvas canvas(w, h); menu_.draw(canvas, page);

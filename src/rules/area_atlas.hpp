@@ -3,6 +3,7 @@
 // is in the game's memory is read by port/live_map.hpp.
 #pragma once
 #include "../window/canvas.hpp"
+#include "map_notes.hpp"
 #include <cmath>
 #include <cstdint>
 #include <functional>
@@ -79,5 +80,7 @@ void draw_way(Layer&, double x, double y, double unit);
 void draw_star(Layer&, double x, double y, double unit);              // where the way leads
 void draw_dot(Layer&, double x, double y, double unit);
 void draw_you(Layer&, double x, double y, double unit);
+void draw_note(Layer&, double x, double y, double unit, notes::Sign, bool chosen = false);      // a white plate whose tip is at the spot
+void draw_cursor(Layer&, double x, double y, double unit);
 
 } // namespace ed::atlas

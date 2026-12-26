@@ -14,7 +14,7 @@
     }
   ],
   "hotkeys": {
-    "keyboard": {"quick_save": ["F5"], "quick_load": ["F9"], "fast_forward": ["Tab"], "screenshot": ["F12"], "mark": ["F8"], "menu": ["F1"], "rewind": ["Backspace"], "map": ["M"], "atlas": ["N"]},
-    "gamepad": {"index": 0, "modifier": "back", "quick_save": "rightshoulder", "quick_load": "leftshoulder", "fast_forward": "righttrigger", "screenshot": "north", "mark": "west", "menu": "start", "rewind": "lefttrigger", "map": "leftstick", "atlas": "rightstick"}
+    "keyboard": {"quick_save": ["F5"], "quick_load": ["F9"], "fast_forward": ["Tab"], "screenshot": ["F12"], "mark": ["F8"], "menu": ["F1"], "rewind": ["Backspace"], "map": ["M"], "atlas": ["N"], "note": ["B"]},
+    "gamepad": {"index": 0, "modifier": "back", "quick_save": "rightshoulder", "quick_load": "leftshoulder", "fast_forward": "righttrigger", "screenshot": "north", "mark": "west", "menu": "start", "rewind": "lefttrigger", "map": "leftstick", "atlas": "rightstick", "note": "west"}
   }
 }

@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, build 30: next goal and stats preview corrected, new CRT and LCD filters, the original marked in every menu)
+EMERALD DRAGON - PC PORT (static recompilation, build 31: before and after, undo, recommended extras, your own map notes, where enemies were met, a better jukebox)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
@@ -7,7 +7,9 @@ SETUP (once)
    file, not the halves; you can also drop it on the window) and press Set up
    the game.
 Windows may warn about an unknown app, because the program is not signed.
-Updating from an older build: copy your data folder and mods\menu-choices.txt over.
+Updating from an older build: copy your data folder over, and from the mods folder
+your own files, as far as you have them: menu-choices.txt, field-guide.txt,
+map-atlas.txt, map-notes.txt, song-names.txt and songs-heard.txt.
 
 ORIGINAL CODE
   Nearly the whole game is C++ now, with a few rare places left. F1 > Extras > Original code:
@@ -37,13 +39,14 @@ CONTROLS
   and Left; press the direction you want for each.
 
   M (hold) map while walking          N    atlas of the places you know
+  B        put a note on the map where you stand
   F5 / F9  quick save / quick load     Tab  fast-forward (hold)
   Backspace  go back in time (hold)
   F12      screenshot                  F8   mark a problem
   F1       settings
   F11      fullscreen (Enter to keep)  Space pause     Esc  quit
   Gamepad: hold Back, then RB save, LB load, RT fast-forward, LT go back,
-           Y screenshot, X mark.
+           Y screenshot, X mark. X alone puts a note on the map.
   Page Controls puts saving, loading, fast-forward, going back, screenshots and the
   maps on any key or gamepad button you like, LT and RT too. The combinations with
   Back keep working. A button that the game itself uses has to be freed first.
@@ -76,6 +79,18 @@ IN-GAME MENU (F1)
   rewind, the mouse, skipping spoken lines, the map, the next goal and the
   comparison in shops are switched on. "Set everything to original" (page Play,
   here and in the launcher) turns all of that back, after asking.
+  "Recommended extras" (next to it) is the other way round: after showing a list it
+  turns on smooth letters, finer dots, smooth motion, running, faster loading,
+  explanations, the full comparison in shops, both maps and the next goal. It
+  leaves the difficulty, the shader and widescreen as you have them.
+  U (gamepad: X / Square) takes back your last change, press it again for the one
+  before, on every page here and in the launcher. "Undo the last change" on page
+  Play does the same. It remembers until you close the game.
+  Before and after: while you change the look on page Picture (shader, internal
+  resolution, pixel style, letters, colours ...) the menu shrinks to a strip. At
+  the left is the game as it was when you opened that page, at the right as it is
+  now. Q and E (LB and RB), or a click on a side, show one of them alone; Esc
+  leads back to the list. "Before and after" (page Picture) switches it off.
   Your choices are kept in mods\menu-choices.txt. Delete it to forget them.
   Smooth motion is for screens faster than 60 Hz. While you walk about, pictures
   between two steps are shown. Battles, menus and films stay as they were, and
@@ -124,11 +139,20 @@ IN-GAME MENU (F1)
   Statistics counts time, battles, enemies, steps, money and saves. They are
   kept in data\play-stats.txt; delete it to start again.
   Jukebox plays the music on the disc and the sounds of the place you are in.
-  Enter starts and stops. Your game waits and its music goes on afterwards.
+  Enter plays a song, Enter again pauses it. "After a song" can stop, go on to
+  the next, repeat one or all, or shuffle (each song once before any comes
+  again). Right on a song marks it as a favourite, Left takes the mark away, and
+  F2 gives it a name of your own. The names are in mods\song-names.txt. The list
+  also says where you have heard a song. "Play while walking" keeps the jukebox
+  on outside the menu; battles and films keep their own music.
+  Otherwise your game waits and its music goes on afterwards.
   Field guide has a map of the place you are in, with you, the ways out and the
   chests, and a list of the enemies you have met. Arrows move the map, Enter
   shows it closer. It shows what you have seen; "Maps show" (page Game) can
   switch that to everything. Its notes are in mods\field-guide.txt.
+  Enter on an enemy tells where you met them and how often; Enter on a place
+  opens its map, and the atlas says who was met there. Places are noted from this
+  build on; for enemies you met before, it says that the place isn't known yet.
   Maps (page Game) come up while you walk, without a pause:
     See-through, hold  as delivered. Hold M, or press the left stick in and keep
                        it there: the whole place is drawn over the picture.
@@ -146,6 +170,14 @@ IN-GAME MENU (F1)
       Off
     It follows the main story, not the side stories.
     The maps are kept in mods\map-atlas.txt. The game's own map is unchanged.
+    Your own notes: B (X on a gamepad) while you walk opens a note for the spot
+    you stand on; press it again to keep it. Choose a sign and ready-made words,
+    or write your own with the keyboard. In the atlas B brings up a pointer: move
+    it with the arrows, the left stick or the mouse, and Enter puts a note there or
+    changes the one that is there. E (RB) lists the notes of all places and leads
+    to them. F1 > Game > Maps can keep them off the maps you see while walking.
+    They are in mods\map-notes.txt, a line for each, to read or change in any
+    editor. Lines the game doesn't understand are left alone.
   Widescreen shows more of the map to the left and right while walking about.
   Battles, menus and cutscenes keep the original picture. "Light up the
   sides" fills the black borders there with a soft glow.

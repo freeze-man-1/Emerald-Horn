@@ -164,6 +164,17 @@ public:
         const auto e = notes.enemies.find(type); if (e == notes.enemies.end()) return {"Not met yet"};
         return guide::enemy_lines(e->second);
     }
+    // Where they were met, as the game calls the places when saving.
+    std::vector<guide::MetAt> enemy_places(int type) const { const auto e = notes.enemies.find(type); return e == notes.enemies.end() ? std::vector<guide::MetAt>{} : guide::met_at(e->second); }
+    int enemy_somewhere(int type) const { const auto e = notes.enemies.find(type); return e == notes.enemies.end() ? 0 : guide::met_somewhere(e->second); }
+    // Who was met in a place: the room itself, and rooms of the same name in its area.
+    std::vector<std::string> met_here(int area, int room) const {
+        std::vector<std::pair<int, std::string>> found; const auto* this_one = known(area, room);
+        for (const auto& [type, e] : notes.enemies) { int times = 0; for (const auto& [at, p] : e.places) if (at.first == area && (at.second == room || (this_one && !p.name.empty() && p.name == this_one->name))) times += p.times; if (times) found.push_back({times, e.name}); }
+        std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        std::vector<std::string> out; for (auto& [times, name] : found) if (std::find(out.begin(), out.end(), name) == out.end()) out.push_back(std::move(name));
+        return out;
+    }
 
     // The colours of the place, without what a face in a dialogue borrowed.
     const Palette& colours(const pce::Bus& bus) const { const Ram ram(bus.bytes->data(), bus.bytes->size()); return coloured_ == here(ram, false) ? colours_ : bus.vce.palette; }
@@ -250,6 +261,9 @@ private:
     }
     void meet(Ram ram, int who, int type) {
         auto& e = notes.enemies[type]; ++e.met; changed_ = true;
+        if (const int area = ram[memory::work(0x263A)], room = ram[memory::work(0x263B)]; room) {      // a fight leaves both as they were
+            auto& place = e.places[{area, room}]; ++place.times; if (const auto now = place_name ? place_name(ram) : std::string(); !now.empty()) place.name = now;
+        }
         const auto of = [&](int column) { return int(ram[memory::stats(std::uint32_t(column + who))]); }; const auto word = [&](int low, int high) { return of(low) | of(high) << 8; };
         if (language::is_japanese()) { if (e.name.empty()) e.name = "Enemy " + std::to_string(type); }      // until met in English
         else {

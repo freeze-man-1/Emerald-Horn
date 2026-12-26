@@ -67,7 +67,8 @@ differ from the original's frame.
 
 Maps come up while you walk, without a pause (page Game): hold M (or press the left stick) for a
 see-through map, or choose a small one in the corner. Closed and opened chests look different and
-are counted. N (right stick) opens an atlas of the places you have been to. How a plan is drawn is
+are counted. N (right stick) opens an atlas of the places you have been to. B (X on a gamepad) puts
+a note of your own on the map (`src/rules/map_notes.*`, `src/port/own_notes.hpp`). How a plan is drawn is
 in `src/rules/area_atlas.*`, what is read from the game's memory in `src/port/live_map.hpp`.
 
 The maps can name the next goal of the story and draw the way there. The steps of the story are a

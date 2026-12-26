@@ -29,6 +29,23 @@ public:
         return {};
     }
     bool any() const { return !songs_.empty(); }
+    // For the jukebox: how long the file for a track is, in 1/44100 s (0: there is none), and a sector's worth of it.
+    std::uint32_t length(int track) const { const auto found = songs_.find(track); return found == songs_.end() ? 0 : found->second.length; }
+    bool read(int track, std::uint32_t frame, pce::AudioSector& out) {
+        const auto found = songs_.find(track); if (found == songs_.end()) return false;
+        const auto& song = found->second; auto& file = open_[track]; if (!file.is_open()) file.open(song.file, std::ios::binary);
+        frame %= song.length;                                        // a song shorter than the disc's starts again
+        for (std::uint32_t done = 0; done < frames;) {
+            const auto now = std::min(frames - done, song.length - frame); std::array<unsigned char, frames * 4> raw{};
+            file.clear(); file.seekg(std::streamoff(song.start) + std::streamoff(frame) * 2 * song.channels); file.read(reinterpret_cast<char*>(raw.data()), std::streamsize(now * 2 * song.channels));
+            for (std::uint32_t i = 0; i < now; ++i) for (unsigned side = 0; side < 2; ++side) {
+                const auto at = (i * song.channels + (song.channels == 2 ? side : 0)) * 2; out[(done + i) * 2 + side] = std::int16_t(raw[at] | raw[at + 1] << 8);
+            }
+            done += now; frame = 0;
+        }
+        return true;
+    }
+    static OwnMusic* now() { return current; }
     // From now on the player asks here first.
     void play_for(const pce::CdToc& disc) { disc_ = disc; current = this; pce::host_sound.music_sector = [](std::uint32_t place, pce::AudioSector& out) { return current->sector(place, out); }; }
 
@@ -52,23 +69,10 @@ private:
     }
     bool sector(std::uint32_t place, pce::AudioSector& out) {
         int track = 0; for (unsigned i = 0; i < disc_.track_count; ++i) if (disc_.tracks[i].index1_lba <= place) track = int(i) + 1;
-        const auto found = songs_.find(track); if (found == songs_.end()) return false;
-        const auto& song = found->second;
-        if (open_ != track) { file_.close(); file_.clear(); file_.open(song.file, std::ios::binary); open_ = track; }
-        // A song shorter than the disc's starts again.
-        auto frame = std::uint32_t((std::uint64_t(place - disc_.tracks[std::size_t(track - 1)].index1_lba) * frames) % song.length);
-        for (std::uint32_t done = 0; done < frames;) {
-            const auto now = std::min(frames - done, song.length - frame); std::array<unsigned char, frames * 4> raw{};
-            file_.clear(); file_.seekg(std::streamoff(song.start) + std::streamoff(frame) * 2 * song.channels); file_.read(reinterpret_cast<char*>(raw.data()), std::streamsize(now * 2 * song.channels));
-            for (std::uint32_t i = 0; i < now; ++i) for (unsigned side = 0; side < 2; ++side) {
-                const auto at = (i * song.channels + (song.channels == 2 ? side : 0)) * 2; out[(done + i) * 2 + side] = std::int16_t(raw[at] | raw[at + 1] << 8);
-            }
-            done += now; frame = 0;
-        }
-        return true;
+        return length(track) && read(track, std::uint32_t(std::uint64_t(place - disc_.tracks[std::size_t(track - 1)].index1_lba) * frames % length(track)), out);
     }
     static inline OwnMusic* current = nullptr;
-    std::map<int, Song> songs_; pce::CdToc disc_; std::ifstream file_; int open_ = 0;
+    std::map<int, Song> songs_; pce::CdToc disc_; std::map<int, std::ifstream> open_;     // the game and the jukebox may play different ones
 };
 
 } // namespace ed

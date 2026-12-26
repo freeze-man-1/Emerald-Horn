@@ -45,6 +45,7 @@ template <class Track, class Byte, class Word> void each_value(Track& t, int cha
     if (channel >= 4) b(late + 0x2476, t.noise);
     b(late + 0x247C, t.status); b(late + 0x2482, t.note);
 }
+inline int chip_song = -1;                                             // the last music asked for, only for the jukebox's notes
 constexpr int nesting = 0x2456, fades = 0x2488, effects_offset = 0x18B;
 
 template <class From> music::State load(From m) {                      // anything with get and word
@@ -116,6 +117,11 @@ inline bool run_music(Machine m, music::Chip& chip) {
 }
 inline bool run_music(Machine m) { RealChip chip(m); return run_music(m, chip); }
 
+// Not one of the game's variables: nothing of the game depends on it.
+inline void note_song(Machine m, const music::State& s, int number) {
+    const auto look = [&](int at) { return (*m.bus.bytes)[std::size_t(at & 0x2000 ? s.bank2 : s.bank) << 13 | std::size_t(at & 0x1FFF)]; };
+    const int at = s.songs + number * 2; if (!(look(look(at) | look(at + 1) << 8) & 0x80)) chip_song = number;       // and not a noise
+}
 // The driver's functions: number in $FF, parameters in $F8 and $F9.
 inline bool run_music_function(Machine m, music::Chip& chip) {
     auto& cpu = m.cpu; if (cpu.pc != functions_entry) return false;
@@ -137,7 +143,7 @@ inline bool run_music_function(Machine m, music::Chip& chip) {
         case 8: s.bends = std::uint16_t(address); break;
         case 9: s.drums = std::uint16_t(address); break;
         case 10: player.set_tempo(low); result = driver_bank; break;
-        case 11: player.play(low, high); result = s.by_picture; break;
+        case 11: player.play(low, high); result = s.by_picture; note_song(m, s, low); break;
         case 12: result = player.busy_music(); break;
         case 13: result = player.busy_effects(); break;
         case 14: player.stop_music(low); result = player.has_music() ? left_over() : low; break;

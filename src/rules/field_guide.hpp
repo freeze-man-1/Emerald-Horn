@@ -76,7 +76,16 @@ struct Room {
     bool look(int x, int y) const { return x >= 0 && y >= 0 && x < width && y < height && seen[std::size_t(y * width + x)]; }
     bool see(int x, int y);                                          // true if it is new
 };
-struct Enemy { std::string name; int met = 0, beaten = 0; EnemyNumbers numbers; };
+struct Place { int times = 0; std::string name; };
+struct Enemy {
+    std::string name; int met = 0, beaten = 0; EnemyNumbers numbers;
+    std::map<std::pair<int, int>, Place> places;                     // where they were met, by area and room
+};
+// Rooms of an area that the game calls the same are one place here, with the room where they were met most.
+struct MetAt { std::string name; int times = 0, area = 0, room = 0, most = 0; };
+std::vector<MetAt> met_at(const Enemy&);                             // the most frequent first
+int met_somewhere(const Enemy&);                                     // times without a place: before builds that noted it
+
 
 class Notebook {
 public:

@@ -25,9 +25,11 @@ struct Page {
     std::vector<std::string> tabs; int tab = 0;
     std::vector<Line> lines; int selected = 0;
     std::string title, help, keys;                                   // title: of a page behind a tab; keys: which keys do what
+    std::string note;                                                // what has just happened: stands in the place of the help
     std::vector<Member> party; std::string party_note;
     std::optional<Side> side;
     std::optional<float> progress;                                   // 0 to 1: a bar under the lines
+    std::string progress_note;                                       // beside it
     // Behind it all: a picture that is laid out again and again, or one that fills the window.
     const Picture* pattern = nullptr; const std::uint8_t* scene = nullptr; int scene_width = 0, scene_height = 0;
 };
@@ -44,6 +46,13 @@ public:
     void draw(Canvas&, const Page&);
     Area room_for_picture(int width, int height, const Page&) const; // where a big picture goes
     int lines_beside_picture(int width, int height, const Page&) const;
+
+    // Only the chosen line with its help and keys, for a window where the game is to be seen.
+    // The canvas is as large as this says for such a window.
+    Area strip(int width, int height, bool at_the_top) const;
+    void draw_strip(Canvas&, const Page&, int width, int height);
+    void draw_label(Canvas&, const std::string& text, int width, int height);      // a small box as large as the canvas
+    Area label(const std::string& text, int width, int height);
 
     // What is at this place of the last drawing.
     struct Spot { int tab = -1, line = -1, step = 0; };              // step: -1 or 1 on the arrows of a value

@@ -4,6 +4,7 @@
 #include <istream>
 #include <ostream>
 #include <sstream>
+#include <tuple>
 
 namespace ed::atlas {
 namespace {
@@ -155,5 +156,52 @@ void draw_star(Layer& to, double x, double y, double unit) {
 }
 void draw_dot(Layer& to, double x, double y, double unit) { const Pen pen{to, x, y, unit}; pen.disc(1.5, {20, 16, 0}); pen.disc(1.0, {255, 218, 0}); }
 void draw_you(Layer& to, double x, double y, double unit) { const Pen p{to, x, y, unit}; p.disc(4.4, dark); p.disc(3.8, white); p.disc(2.7, red); }
+
+namespace {
+// Every dot of a square around the middle where `inside` is true, with soft edges.
+template <class Inside> void shape(Layer& to, double x, double y, double unit, double reach, Colour c, const Inside& inside) {
+    const double r = reach * unit + 1;
+    for (int py = int(std::floor(y - r)); py <= int(y + r); ++py) for (int px = int(std::floor(x - r)); px <= int(x + r); ++px) {
+        int in = 0; for (int i = 0; i < 16; ++i) in += inside((px + (i % 4 + 0.5) / 4 - x) / unit, (py + (i / 4 + 0.5) / 4 - y) / unit);
+        to.put(px, py, c, in * 255 / 16);
+    }
+}
+void draw_sign(Layer& to, double x, double y, double unit, notes::Sign sign, bool chosen);
+bool in_box(double u, double v, double l, double t, double r, double b) { return u >= l && u <= r && v >= t && v <= b; }
+}
+// The small maps are drawn anew with every step, so a sign is worked out once for its size and then only laid on.
+void draw_note(Layer& to, double x, double y, double unit, notes::Sign sign, bool chosen) {
+    static std::map<std::tuple<int, int, bool>, Layer> done; const auto key = std::tuple(int(sign), int(std::lround(unit * 64)), chosen);
+    const int side = int(std::ceil(unit * (chosen ? 1.3 : 1) * 10)) + 2, high = int(std::ceil(unit * (chosen ? 1.3 : 1) * 16)) + 2, low = int(std::ceil(unit * 4)) + 2;
+    auto found = done.find(key);
+    if (found == done.end()) { if (done.size() > 60) done.clear(); Layer l(2 * side + 1, high + low); draw_sign(l, side + 0.5, high, unit, sign, chosen); found = done.emplace(key, std::move(l)).first; }
+    const auto& l = found->second; const int left = int(std::floor(x)) - side, top = int(std::lround(y)) - high;
+    for (int v = 0; v < l.height; ++v) for (int u = 0; u < l.width; ++u) { const auto* p = &l.rgba[std::size_t((v * l.width + u) * 4)]; if (p[3]) to.put(left + u, top + v, {p[0], p[1], p[2]}, p[3]); }
+}
+namespace {
+void draw_sign(Layer& to, double x, double y, double unit, notes::Sign sign, bool chosen) {
+    const double size = chosen ? unit * 1.3 : unit;
+    const auto plate = [](double grow) { return [grow](double u, double v) { v += 8; const double a = std::max(std::abs(u) - 3.6, 0.0), b = std::max(std::abs(v) - 3.6, 0.0); return a * a + b * b < (1.6 + grow) * (1.6 + grow) || (v > 0 && v < 8 + grow * 1.6 && std::abs(u) < (8 + grow * 1.6 - v) * 0.62); }; };
+    shape(to, x, y, size, 15, dark, plate(chosen ? 2.0 : 0.9)); if (chosen) shape(to, x, y, size, 15, gold, plate(1.1)); shape(to, x, y, size, 14, {244, 247, 255}, plate(0));
+    y -= 8 * size; const auto draw = [&](Colour c, const auto& inside) { shape(to, x, y, size, 5, c, inside); };
+    switch (sign) {
+    case notes::Sign::star: draw({150, 60, 220}, [](double u, double v) {      // five points, unlike the star of the next goal
+        v -= 0.3; const double r = std::hypot(u, v), fifth = 6.283185 / 5, a = std::abs(std::remainder(std::atan2(u, -v), fifth)); constexpr double out = 4.6, in = 1.9;
+        const double ex = in * std::cos(fifth / 2) - out, ey = in * std::sin(fifth / 2), px = r * std::cos(a) - out, py = r * std::sin(a); return ex * py - ey * px > 0; }); break;
+    case notes::Sign::chest: draw({168, 96, 16}, [](double u, double v) { return in_box(u, v, -4, -3, 4, 3.2) && !in_box(u, v, -4, -0.6, -1.3, 0.1) && !in_box(u, v, 1.3, -0.6, 4, 0.1) && !in_box(u, v, -0.7, -0.6, 0.7, 1.1); }); break;
+    case notes::Sign::door: draw({16, 128, 66}, [](double u, double v) { return in_box(u, v, -2.7, -4, 2.7, 4) && std::hypot(u - 1.3, v - 0.4) > 0.75; }); break;
+    case notes::Sign::person: draw({28, 96, 220}, [](double u, double v) { return std::hypot(u, v + 2.1) < 1.9 || (v > 0.3 && v < 4 && std::hypot(u / 3.4, (v - 4) / 3.7) < 1); }); break;
+    case notes::Sign::question: draw({44, 52, 120}, [](double u, double v) {
+        const double r = std::hypot(u, v + 1.7); return (r < 2.5 && r > 1.1 && (v < -1.7 || u > 0)) || in_box(u, v, -0.7, -0.6, 0.7, 1.6) || std::hypot(u, v - 3.2) < 0.95; }); break;
+    case notes::Sign::danger: draw({226, 38, 38}, [](double u, double v) { return v > -4.2 && v < 3.6 && std::abs(u) < (v + 4.2) * 0.58 && !in_box(u, v, -0.55, -1.8, 0.55, 1.1) && std::hypot(u, v - 2.2) > 0.65; }); break;
+    case notes::Sign::shop: draw({206, 112, 0}, [](double u, double v) {      // a purse
+        return (std::hypot(u / 3.7, (v - 1) / 3.1) < 1 || (v > -4.2 && v < -1.6 && std::abs(u) < 1.0 + std::abs(v + 2.7) * 0.9)) && !in_box(u, v, -1.7, -2.6, 1.7, -2.0) && std::abs(std::hypot(u, v - 1.1) - 1.2) > 0.4; }); break;
+    }
+}
+}
+void draw_cursor(Layer& to, double x, double y, double unit) {       // four corners around the spot
+    for (const auto& [reach, wide, c] : {std::tuple{6.0, 1.9, dark}, {5.6, 1.1, Colour{109, 255, 255}}}) shape(to, x, y, unit, 7, c, [reach = reach, wide = wide](double u, double v) {
+        u = std::abs(u); v = std::abs(v); return u < reach && v < reach && (u > reach - wide || v > reach - wide) && u > 2.2 && v > 2.2; });
+}
 
 } // namespace ed::atlas

@@ -552,9 +552,28 @@ struct SubtitleHost {
         for (int i = 0; i < count; ++i) { const int at = from + i & 0xFFFF; put(to + i, at >> 13 == 5 || at >> 13 == 6 ? ram[std::uint32_t((bank + (at >> 13) - 5) & 0xFF) << 13 | std::uint32_t(at & 0x1FFF)] : get(at)); }
         cycles += 90 + 22 * unsigned(count);
     }
-    // The script can call a routine. All that films use it for is switching the figures or the background.
-    bool can_call(int at) const { return (get(at) == 0x67 || get(at) == 0xE7 || get(at) == 0x77 || get(at) == 0xF7) && get(at + 1) == 0xF3 && get(at + 2) == 0x60; }
-    void call(int at) { const int bit = get(at) & 0x10 ? 0x80 : 0x40; m.put(0x20F3, get(at) & 0x80 ? m.get(0x20F3) | bit : m.get(0x20F3) & ~bit); cycles += 30; }
+    // The script can call a routine. Films use it to switch the figures or the background, to put a
+    // few numbers somewhere, and film 37 to move its letters to another place in the video memory.
+    bool is(int at, std::string_view pattern) const { return film_code(film_memory({ram, m.bus.bytes->size()}, 0x69), at, pattern); }
+    bool can_call(int at) const { return is(at, "67f360") || is(at, "e7f360") || is(at, "77f360") || is(at, "f7f360") || puts_numbers(at) || is(at, "03..13..23..60") || is(at, "03..13..23..03..13..23..60") || moves_letters(at); }
+    bool puts_numbers(int at) const {                                                // a number and where it goes, to one place or more
+        for (int n = 0; n < 8 && is(at, "a9..8d...."); ++n) { at += 5; while (get(at) == 0x8D) at += 3; if (get(at) == 0x60) return true; }
+        return false;
+    }
+    bool moves_letters(int at) const { return is(at, "ad....f003686860031013..23..031113..23..031213..23..a9..20....03001300237f0302ad....4a4a4aa8ad"); }
+    bool call(int at) {                                                             // false: not yet
+        if (get(at) == 0xA9) { while (get(at) == 0xA9) { const int value = get(at + 1); for (at += 2; get(at) == 0x8D; at += 3) put(m.word(at + 1), value); } cycles += 40; return true; }
+        if (get(at) == 0x03) { for (; get(at) == 0x03; at += 6) { m.video(0, get(at + 1)); m.video(1, get(at + 3)); m.video(2, get(at + 5)); } cycles += 30; return true; }      // the screen's edges
+        if (get(at) == 0xAD) {
+            if (get(m.word(at + 1))) { cycles += 20; return false; }
+            for (int i = 0; i < 3; ++i) { m.video(0, 0x10 + i); m.video(1, get(at + 11 + i * 6)); m.video(2, get(at + 13 + i * 6)); }                    // copies the letters
+            const int bytes = get(m.word(at + 0x28)), list = m.word(m.word(at + 0x2F));
+            for (int i = 0; i < bytes; i += 8) m.word(list + i + 4, m.word(list + i + 4) + get(at + 0x1B) * 2);
+            m.video(0, 0); m.video_word(0x7F00); m.video(0, 2); for (int i = 0; i < (bytes & ~7); ++i) m.video(1 + (i & 1), get(list + i));
+            sprite_table(0x7F00); cycles += 200 + 17 * unsigned(bytes); return true;
+        }
+        const int bit = get(at) & 0x10 ? 0x80 : 0x40; m.put(0x20F3, get(at) & 0x80 ? m.get(0x20F3) | bit : m.get(0x20F3) & ~bit); cycles += 30; return true;
+    }
     void sprite_table(int at) { m.video(0, 0x13); m.video_word(at); cycles += 20; }
     void copy_picture(int bank, int from, int count, int to) {
         video_at(to); const auto* bytes = ram + (std::uint32_t(bank) << 13) + (std::uint32_t(from) & 0x3FFF); video(bytes, count);
@@ -565,8 +584,10 @@ struct SubtitleHost {
 struct SubtitleBar {
     static constexpr int up = 0xB7;                                                // the lines where it stands
     int part, motion, edge, speed, there;                                          // places of its state: motion 1 goes up, 2 goes down, bit 7 begins anew
-    int down = 0xDE; bool stays = false; int still = 0xF7;                                           // stays: it can only go down
+    int down = 0xDE; bool stays = false; int still = 0xF7; int only_split = 0;                                           // stays: it can only go down
     static std::optional<SubtitleBar> find(const FilmMemory& reach, int at) {
+        // Before the film ends it can stop moving: then two lines take turns, each with a routine of its own.
+        if (film_code(reach, at, "a9..f012a9..8dfe40a9..8dff40030613..23..80") && *reach.read(at + 1)) { SubtitleBar bar{}; bar.only_split = at + 4; return bar; }
         if (film_code(reach, at, "a900f012")) at += 0x16;                          // something that is only used at the end
         const bool stays = film_code(reach, at, "a9018d....ad....480a68297f8d....f0313af02e9007a9b78d");
         if (!stays && !film_code(reach, at, "a9018d....ad....480a68297f8d....f04d3af02e9007a9b78d")) return std::nullopt;
@@ -577,6 +598,10 @@ struct SubtitleBar {
         return bar;
     }
     void step(Machine& m) const {
+        if (const int at = only_split) {
+            m.put(0x40FE, m.get(at + 1)); m.put(0x40FF, m.get(at + 6)); m.video(0, 6); m.video(1, m.get(at + 13)); m.video(2, m.get(at + 15));
+            m.put(0x20F3, m.get(0x20F3) | 4); m.video(0, 5); m.video(1, m.get(0x20F3)); return;
+        }
         m.put(part, 1);
         const int now = m.get(motion), way = now & 0x7F; const bool anew = now & 0x80; m.put(motion, way);
         const auto split_at = [&](int line) { m.video(0, 6); m.video_word(line); };         // not noted in $F7: that belongs to whoever was interrupted
@@ -697,7 +722,8 @@ inline bool film_subtitles_show(Machine m) {
     const int routine = m.word(m.cpu.pc + 1), changed = m.get(m.cpu.pc + 7); auto* ram = m.bus.bytes->data(); const Ram view{ram, m.bus.bytes->size()};
     const auto reach = film_memory(view, 0x69);
     const auto film = std::find_if(std::begin(film_subtitles), std::end(film_subtitles), [&](const auto& f) { return f.sprites == routine && f.changed == changed && film_code(reach, f.hook, "438048a91f1865215380"); });
-    if (film == std::end(film_subtitles) || !film_code(reach, routine, "a900f00160a9ff8d....20db43ad")) return false;
+    if (film == std::end(film_subtitles) || !film_code(reach, routine, "a9..f00160a9ff8d....20db43ad")) return false;
+    if (m.get(routine + 1)) { m.cpu.pc += 3; m.spend(20); return true; }            // the film does without for now
     auto state = subtitle_state(ram, *film);
     const int table = m.get(0x43DC) | m.get(0x43E1) << 8;                           // the chip's list of sprites; some films move it
     m.word(0x2214, table); m.put(0x2216, 0); m.video(0, 0); m.video_word(table); m.put(0x20F7, 2); m.video(0, 2);

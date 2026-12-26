@@ -83,7 +83,7 @@ void MenuWindow::draw_line(Canvas& c, const Layout& l, const Line& english, Area
     const float end = c.text(letters, left, y, size, name, cut_to(letters, line.label, size, (valued ? middle_x : float(a.x + a.w)) - left - 4 * u));
     if (line.changed) c.fill({a.x + int(2.5f * u), a.y + a.h / 2 - d, 2 * d, 2 * d}, emerald);
     if (line.later) { const float small = size * 0.72f; const std::string text = say("next start"); if (end + 6 * u + letters.width(text, small) < middle_x) c.text(letters, end + 5 * u, y + size * 0.2f, small, dim, text); }
-    if (!valued) { if (!line.value.empty()) c.text(letters, float(a.x + a.w) - 6 * u - letters.width(line.value, size), y, size, cyan, line.value); return; }
+    if (!valued) { if (!line.value.empty()) { const auto value = cut_to(letters, line.value, size, float(a.x + a.w) - 12 * u - end); c.text(letters, float(a.x + a.w) - 6 * u - letters.width(value, size), y, size, cyan, value); } return; }
     // The golden gems stand in a column of their own, so that a look down the page shows what isn't as it was.
     const float right = float(a.x + a.w) - 13 * u; const int half = a.y + a.h / 2;
     if (line.original >= 0 && line.at == line.original) gem(c, int(right + 6.5f * u), half, std::max(2, int(2.7f * u)));
@@ -185,23 +185,41 @@ void MenuWindow::draw(Canvas& c, const Page& page) {
             draw_line(c, l, line, {in.x, y, in.w, px(line_row)}, int(i) == chosen && line.kind != Line::note, int(i));
         }
         if (page.progress) {
-            const Area bar{in.x + px(4), in.y + in.h + px(6), in.w - px(8), px(10)}; frame(c, bar, std::max(1, d - 1), black);
+            const float room = page.progress_note.empty() ? 0 : float(in.w) * 0.5f;
+            if (room > 0) c.text(letters, float(in.x) + 6 * u, float(in.y + in.h) + 6 * u, size, white, cut_to(letters, say(page.progress_note), size, room - 10 * u));
+            const Area bar{in.x + px(4) + int(room), in.y + in.h + px(6), in.w - px(8) - int(room), px(10)}; frame(c, bar, std::max(1, d - 1), black);
             const auto fill = bar.inside(3 * std::max(1, d - 1)); c.fade({fill.x, fill.y, int(float(fill.w) * std::clamp(*page.progress, 0.0f, 1.0f)), fill.h}, emerald, deep_emerald);
         }
     }
 
     window(l.help); const auto h = l.help.inside(px(6)); float y = float(l.help.y) + 5 * u; int shown = 0;
-    const auto help = wrapped(letters, say(page.help), size, float(h.w));
-    for (const auto& t : help) { if (shown++ == 2) break; c.text(letters, float(h.x), y, size, white, t); y += 11 * u; }
+    const auto help = wrapped(letters, page.note.empty() ? say(page.help) : page.note, size, float(h.w));
+    for (const auto& t : help) { if (shown++ == 2) break; c.text(letters, float(h.x), y, size, page.note.empty() ? white : emerald, t); y += 11 * u; }
     float keys_room = float(h.w); const float s = size * 0.8f, keys_y = float(l.help.y + l.help.h) - 5 * u - s;
     // What the original has, in words: below a short explanation, at the end of a long one, or beside the keys.
-    if (page.selected >= 0 && page.selected < int(page.lines.size())) if (const auto& line = page.lines[std::size_t(page.selected)]; line.original >= 0) {
+    if (page.note.empty() && page.selected >= 0 && page.selected < int(page.lines.size())) if (const auto& line = page.lines[std::size_t(page.selected)]; line.original >= 0) {
         const auto text = line.at == line.original ? say("As in the original") : say("Original") + ": " + say(line.original_name); const float wide = letters.width(text, size) + 9 * u;
         const bool beside = help.size() > 1 && letters.width(help[1], size) + wide + 6 * u > float(h.w) - 2 * u; const float tall = beside ? s : size, w = beside ? letters.width(text, s) + 9 * u : wide;
         const float x = help.size() < 2 ? float(h.x) : float(h.x + h.w) - w, at = help.size() > 1 ? (beside ? keys_y : float(l.help.y) + 16 * u) : help.empty() || help[0].empty() ? float(l.help.y) + 5 * u : float(l.help.y) + 16 * u;
         gem(c, int(x + 3 * u), int(at + tall * 0.55f), std::max(2, int(2.4f * u))); c.text(letters, x + 9 * u, at, tall, gold, text); if (beside) keys_room -= w + 6 * u;
     }
     if (!page.keys.empty()) c.text(letters, float(h.x), keys_y, s, middle, cut_to(letters, say(page.keys), s, keys_room));
+}
+
+Area MenuWindow::strip(int width, int height, bool at_the_top) const {
+    const float u = lay_out(width, height, {}).unit; const int w = std::min(width - int(8 * u), int(340 * u)), h = int(49 * u); return {(width - w) / 2, at_the_top ? int(5 * u) : height - h - int(5 * u), w, h};
+}
+void MenuWindow::draw_strip(Canvas& c, const Page& page, int width, int height) {
+    const auto l = lay_out(width, height, {}); const float u = l.unit, size = letter * u, s = size * 0.8f; places_.clear(); frame(c, {0, 0, c.width, c.height}, l.dot, navy);
+    if (page.selected < 0 || page.selected >= int(page.lines.size())) return;
+    const Area in = Area{0, 0, c.width, c.height}.inside(int(5 * u)); draw_line(c, l, page.lines[std::size_t(page.selected)], {in.x, in.y, in.w, int(line_row * u)}, true, page.selected);
+    const float x = float(in.x) + 4 * u, room = float(in.w) - 8 * u; c.text(letters, x, float(in.y) + 17 * u, size * 0.94f, page.note.empty() ? white : emerald, cut_to(letters, page.note.empty() ? say(page.help) : page.note, size * 0.94f, room));
+    c.text(letters, x, float(in.y + in.h) - s - 0.5f * u, s, middle, cut_to(letters, say(page.keys), s, room));
+}
+Area MenuWindow::label(const std::string& text, int width, int height) { const float u = lay_out(width, height, {}).unit; return {0, 0, int(letters.width(say(text), letter * u) + 12 * u), int(15 * u)}; }
+void MenuWindow::draw_label(Canvas& c, const std::string& text, int width, int height) {
+    const auto l = lay_out(width, height, {}); const float size = letter * l.unit; const Area a{0, 0, c.width, c.height}; c.fill(a, bright); c.fill(a.inside(l.dot), navy);
+    const auto t = say(text); c.text(letters, (float(a.w) - letters.width(t, size)) / 2, (float(a.h) - size) / 2, size, white, t);
 }
 
 MenuWindow::Spot MenuWindow::at(int x, int y) const {

@@ -12,6 +12,7 @@
 #include <sstream>
 #include "../src/rules/field_guide.hpp"
 #include "../src/rules/area_atlas.hpp"
+#include "../src/port/own_notes.hpp"
 #include "../src/rules/next_goal.hpp"
 #include "../src/port/quick_slots.hpp"
 #include "../src/port/settings.hpp"
@@ -24,10 +25,13 @@
 #include "../src/rules/save_file.hpp"
 #include "../src/rules/script.hpp"
 #include "../src/rules/pixel_styles.hpp"
+#include "../src/rules/playlist.hpp"
+#include "../src/rules/song_notes.hpp"
 #include "../src/rules/statistics.hpp"
 #include "../src/rules/subtitles.hpp"
 #include "../src/rules/text.hpp"
 #include "../src/rules/translation.hpp"
+#include "../src/rules/undo.hpp"
 #include "../src/rules/walking.hpp"
 #include <cstdio>
 #include <set>
@@ -354,6 +358,13 @@ int main() {
         n.enemies[44] = {"Dark Knight", 3, 2, foes[0]}; std::stringstream file; n.write(file); file << "room 3 zz\nenemy\nroom 1 2 4 4 abc short\nroom 1 2 4 4 ff0f\r\nnonsense\n";
         guide::Notebook back; back.read(file); CHECK(back.rooms.size() == 2 && back.rooms.at({3, 20}).seen == r.seen && back.rooms.at({3, 20}).name == "Town of Trees" && back.rooms.at({1, 2}).name.empty() && !back.rooms.at({1, 2}).look(0, 2));
         CHECK(back.enemies.size() == 1 && back.enemies.at(44).name == "Dark Knight" && back.enemies.at(44).beaten == 2 && back.enemies.at(44).numbers.defense == 900);
+        {   // where they were met: old files have nothing about it
+            CHECK(back.enemies.at(44).places.empty() && guide::met_at(back.enemies.at(44)).empty() && guide::met_somewhere(back.enemies.at(44)) == 3);
+            auto e = back.enemies.at(44); e.met = 9; e.places[{3, 20}] = {2, "Deep Cave"}; e.places[{3, 21}] = {3, "Deep Cave"}; e.places[{4, 20}] = {1, ""};
+            guide::Notebook w, r; w.enemies[44] = e; std::stringstream all; w.write(all); all << "met 2c 3 14\nmet 0 1 1 1 x\nmet 99 1 1 4 Nowhere\nmet 2c 1ff 1 4 x\nlater 1 2\n"; r.read(all);
+            CHECK(r.enemies.size() == 1 && r.enemies.at(44).places.size() == 3 && r.enemies.at(44).places.at({3, 21}).name == "Deep Cave");
+            const auto at = guide::met_at(r.enemies.at(44)); CHECK(at.size() == 2 && at[0].name == "Deep Cave" && at[0].times == 5 && at[0].room == 21 && at[1].times == 1); CHECK(guide::met_somewhere(r.enemies.at(44)) == 3);
+        }
         const auto lines = guide::enemy_lines(back.enemies.at(44)); CHECK(lines[0] == "HP           300"); for (const auto& l : lines) CHECK(l.size() <= 16);
     }
     {   // languages that somebody adds
@@ -391,6 +402,23 @@ int main() {
         std::stringstream file; b.write(file); back.read(file); CHECK(back.plans == b.plans);
         std::stringstream odd("plan 1 2 9999999 9999999 f*99999999999\nchest 1\nplan\nway x\nplan 3 1 8 4 f*4,\n"); Book c; c.read(odd); for (const auto& [at, q] : c.plans) CHECK(q.floor.size() == std::size_t(q.width * q.height));
     }
+    {   // Your own notes: the file can be changed by hand, and what isn't understood stays in it.
+        using namespace ed::notes; std::stringstream file("\xEF\xBB\xBF# mine\r\nnote 0d 1f 34 20 chest | Old Fort | Behind | the wall\r\nnote 0d 1f 10 5 danger  no bars \nnote 0d 1f 99999 5 star far away\n\nnote zz\nnote 2 14 3 4 rocket | x |\nsomething new 1 2 3\nnote 2 14 1 2 shop\n");
+        Book b; b.read(file); auto all = b.all(); CHECK(all.size() == 4); if (all.size() != 4) return 1;
+        const auto* n = b.find(b.nearest(13, 31, 35, 21, 1)); CHECK(n && n->sign == Sign::chest && n->place == "Old Fort" && n->words == "Behind | the wall");
+        CHECK(b.find(all[0])->sign == Sign::shop && b.find(all[0])->words.empty() && b.find(all[1])->other_sign == "rocket" && b.find(all[1])->sign == Sign::question && b.find(all[2])->words == "no bars");
+        CHECK(b.nearest(13, 31, 35, 24, 1) < 0 && b.nearest(13, 30, 35, 21, 1) < 0 && b.in(13, 31).size() == 2 && !b.find(-1) && !b.find(0) && !b.find(999));
+        const int before = b.changes, fresh = b.put({1, 2, 3, 4, Sign::star, " two\nlines ", "A|B", ""}); CHECK(b.changes > before && b.find(fresh)->words == "twolines" && b.find(fresh)->place == "A/B");
+        auto other = *b.find(fresh); other.words = "later"; CHECK(b.put(other, fresh) == fresh && b.find(fresh)->words == "later"); b.remove(all[2]);
+        std::stringstream out; b.write(out); const auto text = out.str(); for (const char* kept : {"# mine\n", "note 0d 1f 99999 5 star far away\n", "note zz\n", "something new 1 2 3\n", "rocket | x | \n", "note d 1f 34 20 chest | Old Fort | Behind | the wall\n"}) CHECK(text.find(kept) != text.npos);
+        CHECK(text.find("no bars") == text.npos && text.find('\r') == text.npos); std::stringstream again(text), twice; Book c; c.read(again); c.write(twice); CHECK(twice.str() == text && c.all().size() == 4);
+        Book none; std::stringstream empty; none.put({1, 2, 3, 4, Sign::door, "Locked", "", ""}); none.write(empty); CHECK(empty.str().starts_with("# ") && empty.str().ends_with("note 1 2 3 4 door |  | Locked\n"));
+        std::string s = "a\u00fc"; add_letters(s, "b\n\u6f22c", 4); CHECK(s == "a\u00fcb\u6f22"); drop_letter(s); drop_letter(s); CHECK(s == "a\u00fc"); drop_letter(s); drop_letter(s); drop_letter(s); CHECK(s.empty());
+        ed::NoteDraft d; d.open({1, 2, 3, 4, Sign::question, phrases[0].words, "", ""}, -1); d.choose_words(3); CHECK(d.note.words == phrases[3].words && d.note.sign == Sign::chest); d.choose_sign(0); d.choose_words(1); CHECK(d.note.sign == Sign::star);
+        d.write("Mine"); CHECK(d.words().back() == "Mine" && d.chosen_words() == int(d.words().size()) - 1); d.next_words(1); CHECK(d.note.words == phrases[0].words && d.words().back() == "Mine"); d.next_words(-2); CHECK(d.note.words.empty() && d.lines().size() == 2);
+        for (std::size_t i = 0; i < phrases.size(); ++i) { std::string whole; add_letters(whole, phrases[i].words); CHECK(whole == phrases[i].words && phrase_number(whole) == i); }
+        ed::atlas::Layer l(40, 40); for (int i = 0; i < 7; ++i) ed::atlas::draw_note(l, i * 9 - 5, i * 8 - 3, 2, Sign(i), i & 1); ed::atlas::draw_cursor(l, 1, 39, 3);       // over the edges, too
+    }
     {   // The next goal: the step after the last one done, though some were left out; and areas of nonsense lead nowhere, quietly.
         const auto all = ed::goal::all_steps(); std::set<int> noted; const auto now = [&] { return ed::goal::step_now(all, [&](int f) { return noted.contains(f); }); };
         CHECK(now() == std::optional<std::size_t>(0)); CHECK(all.back().until[0] < 0);
@@ -400,6 +428,38 @@ int main() {
         ed::goal::World w; unsigned seed = 7; const auto random = [&] { seed = seed * 1103515245 + 12345; return std::uint8_t(seed >> 16); };
         for (int a = 3; a < 8; ++a) { std::vector<std::uint8_t> d(ed::goal::World::area_size); for (auto& b : d) b = random(); d[9] = 1; d[10] = 0; d[11] = 16; CHECK(!ed::goal::World::is_area(std::vector<std::uint8_t>(100))); w.add(a, d); }
         for (std::size_t i = 0; i < 8; ++i) (void)w.route({3 + int(i % 5), 0x13 + int(i)}, all[i], [&](int) { return random(); }, [&](int n, bool) { return 0x2000 + n * 16; });
+    }
+    {   // The jukebox: what follows a song, and the player's own names for them.
+        using P = Playlist::Pool; const P pool{2, 3, 5, 9}; Playlist list(1); const auto after = [&](int now, AfterSong what) { return list.after(now, pool, what).value_or(-1); };
+        CHECK(after(3, AfterSong::stop) == -1 && after(3, AfterSong::next) == 5 && after(4, AfterSong::next) == 5 && after(9, AfterSong::next) == -1 && after(9, AfterSong::repeat_all) == 2 && after(7, AfterSong::repeat_one) == 7);
+        CHECK(list.skip(9, 1, pool, AfterSong::stop) == 2 && list.skip(2, -1, pool, AfterSong::next) == 9 && list.skip(5, -1, pool, AfterSong::next) == 3 && !list.skip(1, 1, {}, AfterSong::shuffle) && !list.after(1, {}, AfterSong::repeat_all));
+        for (unsigned seed = 0; seed < 50; ++seed) { Playlist s(seed); int now = 5; s.started(now); for (int round = 0; round < 3; ++round) { std::multiset<int> heard; if (!round) heard.insert(now); while (heard.size() < pool.size()) { const int then = *s.after(now, pool, AfterSong::shuffle); CHECK(then != now); s.started(now = then); heard.insert(now); } CHECK(std::set<int>(heard.begin(), heard.end()).size() == pool.size()); } }
+        Playlist s(3); s.started(2); s.started(9); s.started(3); int back = *s.skip(3, -1, pool, AfterSong::shuffle); CHECK(back == 9); s.started(back); back = *s.skip(9, -1, pool, AfterSong::shuffle); CHECK(back == 2); CHECK(Playlist(1).after(4, {4}, AfterSong::shuffle) == 4);
+        const auto folder = std::filesystem::temp_directory_path() / "emerald-horn-songs"; std::filesystem::remove_all(folder); std::filesystem::create_directories(folder);
+        SongNotes notes; notes.load(folder); CHECK(notes.of("track 05").name.empty() && notes.rename("track 05", " The sea\n= mine ") && notes.mark("chip 00ab", true) && notes.mark("track 07", true) && notes.mark("track 07", false));
+        CHECK(notes.number("chip 00ab") == 1 && notes.number("chip 00cd") == 2 && notes.number("chip 00ab") == 1); notes.heard("track 05", "Here; there"); notes.heard("track 05", "Battles"); notes.heard("track 05", "Battles"); notes.heard("chip 00ab", "Battles");
+        SongNotes again; again.load(folder); CHECK(again.of("track 05").name == "The sea = mine" && !again.of("track 05").favourite && again.of("chip 00ab").favourite && !again.of("track 07").favourite && again.number("chip 00cd") == 2);
+        CHECK(again.places("track 05") == (std::vector<std::string>{"Here, there", "Battles"}) && again.places("chip 00ab").size() == 1 && again.places("x").empty());
+        std::ofstream(folder / SongNotes::names_file) << "\xEF\xBB\xBF* Track 5 = By hand\r\n\n# no\n=\n*\ntrack 12\n"; again.load(folder); CHECK(again.of("track 05").name == "By hand" && again.of("track 05").favourite && again.of("track 12").name.empty());
+        std::string wide; for (int i = 0; i < 40; ++i) wide += "\xC3\xA9"; CHECK(SongNotes::tidy(wide).size() == 60 && SongNotes::tidy("a" + wide).size() == 59); std::filesystem::remove_all(folder);
+    }
+    {   // Undo: one line's values are one step, until the player moves; a whole set is one step; what ends where it began is none.
+        Undo u; const auto one = [&](const char* what, long from, long to) { u.begin(what); u.note(what, from, to); u.end(); }; CHECK(!u.last() && !u.take());
+        one("a", 0, 1); one("a", 1, 2); CHECK(u.last()->changes[0].before == 0 && u.last()->changes[0].after == 2); one("b", 5, 6); one("a", 2, 3); u.moved(); one("a", 3, 4);
+        CHECK(u.take()->changes[0].before == 3 && u.take()->changes[0].before == 2 && u.take()->what == "b" && u.take()->changes[0].before == 0 && !u.take());
+        one("a", 0, 1); one("a", 1, 0); CHECK(!u.last()); one("a", 0, 1); u.moved(); one("a", 1, 0); CHECK(u.last()->changes[0].before == 1);
+        u.begin("Yes"); u.rename("all"); u.note("a", 0, 4); u.note("b", 1, 1); u.note("c", 1, 2); u.note("a", 4, 5); u.end(); CHECK(u.last()->what == "all" && u.last()->changes.size() == 2 && u.last()->changes[0].before == 0 && u.last()->changes[0].after == 5);
+        u.begin("undo"); u.cancel(); u.note("a", 5, 0); u.end(); CHECK(u.take()->what == "all"); u.note("a", 1, 2); u.end(); CHECK(u.take()->changes[0].before == 1 && u.take()->changes[0].before == 0 && !u.last());
+        for (int i = 0; i < 500; ++i) { u.moved(); one("a", i, i + 1); } int steps = 0; while (u.take()) ++steps; CHECK(steps == 200);
+        // The recommended extras are values that the menu offers, once each, and none of them is about fights, rewards or chance.
+        Tuning tuning; ExtraSettings extra; const auto all = all_settings(tuning, extra); std::set<std::string> once;
+        for (const auto& r : recommended_extras) {
+            const auto s = std::find_if(all.begin(), all.end(), [&](const auto& x) { return std::string_view(x.name) == r.name; }); CHECK(s != all.end() && once.insert(r.name).second); if (s == all.end()) continue;
+            CHECK(std::any_of(s->choices.begin(), s->choices.end(), [&](const auto& c) { return c.second == r.value; })); const std::string_view section = s->section; CHECK(section == "Video" || section == "Game");
+            CHECK(!still_to_do(r, long(r.value)) && still_to_do(r, long(r.value) - 1)); for (const char* no : {"encounter_percent", "walk_speed_percent", "guide_map", "debug_menu"}) CHECK(r.name != std::string_view(no));
+        }
+        CHECK(!still_to_do({"x", 3, true}, 4) && still_to_do({"x", 3}, 4));
+        for (const auto& s : all) if (changes_the_look(s.name)) CHECK(std::string_view(s.section) == "Video"); CHECK(changes_the_look("shader") && !changes_the_look("less_flashing") && !changes_the_look("smooth_motion"));
     }
     std::puts(failures ? "some checks failed" : "all checks passed");
     return failures != 0;
