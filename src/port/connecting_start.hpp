@@ -1,7 +1,9 @@
 // The start of the program, a new game, the list of saves, portraits and the
 // subtitles of speech. connecting_routines.hpp explains how these pieces work.
 #pragma once
+#include "../rules/listener.hpp"
 #include "connecting_map.hpp"
+#include "save_routines.hpp"
 #include <utility>
 
 namespace ed::links {
@@ -232,6 +234,7 @@ inline bool how_to_begin_ask(Core& m) { return m.jump(0x4B61, 4); }
 // @73:64c2 how to begin: is there memory for saves?
 inline bool memory_for_saves(Core& m) { m.cpu.a = 0; return other_bank(m, 0x64C3, 0x6B); }
 inline bool begin_new_area(Core& m) {                               // where a new game or the makers' starts begin
+    if (!m.get(wish) && talk::listener) talk::listener->happened("New game", true);
     if (!m.get(wish)) return call(m, 0x67A6, 0x4851, 10); return other_bank(m, 0x67AD, 0x6B);
 }
 inline bool begin_new(Core& m) { m.come_back_to(0x652F); return begin_new_area(m); }
@@ -268,7 +271,7 @@ inline bool go_on_which(Core& m) { if (m.cpu.p & pce::C) return count_the_saves(
 // @73:656d go on: is it good?
 inline bool go_on_good(Core& m) { if (m.cpu.a) return saves_window(m); return other_bank(m, 0x6571, 0x6B); }
 // @73:6577 go on: from there
-inline bool go_on_there(Core& m) { return answer(m, 2); }
+inline bool go_on_there(Core& m) { ++saves::games_loaded; return answer(m, 2); }
 // @73:67ac first state is set
 // @73:67b3 back to before is set
 // @73:6747 saves: window is there
@@ -379,7 +382,7 @@ inline bool saves_portrait_goes(Core& m) { return other_bank(m, 0x6774, 0x69); }
 // @73:65d4 saves: new game
 inline bool saves_new_game(Core& m) { m.bits(0x20F3, 0xC0, false); m.put(wish, 0); return begin_new(m); }
 // @73:6604 saves: go on from there
-inline bool saves_go_on(Core& m) { m.bits(0x20F3, 0xC0, false); return answer(m, 2); }
+inline bool saves_go_on(Core& m) { ++saves::games_loaded; m.bits(0x20F3, 0xC0, false); return answer(m, 2); }
 
 // @69:6bec picture comes from black
 inline bool from_black(Core& m) { return call(m, 0x6BEC, 0x6BFA); }
@@ -494,7 +497,7 @@ inline bool unpack_loaded(Core& m) { m.cpu.a = 0x34; m.cpu.x = 0x90; return m.ju
 // @6b:7796 load a save: sum is right?
 inline bool load_save_right(Core& m) { return m.done(11, m.cpu.p & pce::C ? 0 : 2); }
 // @6b:7956 use the loaded save
-inline bool use_save(Core& m) { return other_bank(m, 0x7956, 0x70); }
+inline bool use_save(Core& m) { if (talk::listener) talk::listener->happened("Save loaded"); return other_bank(m, 0x7956, 0x70); }
 // @6b:795c use the loaded save: settings
 inline bool use_save_settings(Core& m) { fill(m, 0xE95C, 5, 0); m.spend(60); return other_bank(m, 0x795E, 0x6A); }
 // @6b:7964 use the loaded save: music
@@ -712,6 +715,7 @@ struct Player {
         m.word(list, m.word(list) + (get(sprites) << 3 & 0xFF)); clear_line(); more(row); m.spend(500);
     }
     void show_list() {
+        talk::next_subtitle.show(false);
         const int which = get(lists), at = m.word(lists + 1 + 2 * which); m.word(shown_list, at); put(shown_size, get(total) << 3); put(lists, (which + 1) & 1);
         const int upper = (get(top) - (get(wrapped) << 3)) & 0xFF, lower = (get(top) - (get(wrapped + 1) << 3) - 0xA8) & 0xFF; put(0x7DD0, upper); put(0x7DD1, lower);
         int left = get(total), k = at;
@@ -723,9 +727,12 @@ struct Player {
         put(line_waits, 0); centre_line(); go(1);
     }
     void new_text() { clear_line(); fill_pairs(m, blank, row, 4); m.word(list, m.word(lists + 1 + 2 * get(lists))); }
+    std::string whole_text(int at) {                                 // both of its lines
+        std::string out; for (int guard = 0; guard < 200; ++guard) { const int c = get(at++); if (c == 2) out += '\r'; else if (c < 0x20) break; else out += char(c); } return out;
+    }
     void command() {
         const int at = m.word(script), code = get(at); m.spend(60);
-        if (code >= 0x20) { add_letter(code); return go(1); }
+        if (code >= 0x20) { if (!get(pen) && !get(row) && !get(sprites) && !get(column) && talk::listener) talk::next_subtitle.text = whole_text(at); add_letter(code); return go(1); }
         switch (code) {
         case 0x00: put(on, 0); return;                                                                          // that was all
         case 0x01: if (m.word(at + 1) >= m.word(clock)) return; return go(3);                                    // wait until then

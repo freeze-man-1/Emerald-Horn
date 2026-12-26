@@ -32,7 +32,7 @@ struct ExtraSettings { unsigned sort_bags = 0, debug_menu = 0, disc_speed = 1, m
     less_flashing = 0, colour_filter = 0, colours = 0, play_timer = 0, guide_map = 0, explain = 0, sharp_letters = 0,
     smooth_motion = 0, filter_strength = 100, compare_looks = 1,
     mouse = 1,
-    goal_help = 2, live_map = 2, map_look = 0, map_chests = 1, map_corner = 0, map_size = 1, map_notes = 1,
+    talk_log = 1, story_so_far = 2, goal_help = 2, live_map = 2, map_look = 0, map_chests = 1, map_corner = 0, map_size = 1, map_notes = 1,
     after_song = 1, only_favourites = 0, jukebox_along = 0,           // the jukebox
     original_code = 1, language = 0; };
 
@@ -74,7 +74,9 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
         {"skip_voices", &extra.skip_voices, 0, 1, "Game", "Skip voiced lines", "Button I ends a spoken line and goes on", off_on},
         {"shop_compare", &extra.shop_compare, 0, 2, "Game", "Shops and equipment", "How many you have, what it does, stats now and then", {{"Original", 0}, {"Small, in shops", 1}, {"Full comparison", 2}}},
         {"explain", &extra.explain, 0, 1, "Game", "Explain items and magic", "Below the lists, and on the Status page", off_on},
+        {"story_so_far", &extra.story_so_far, 0, 3, "Game", "The story so far", "A reminder of what has happened, on the page Play. It can also show up by itself when you load a save", {{"Off", 0}, {"In the menu", 1}, {"After a day away", 2}, {"After loading", 3}}},
         {"mouse", &extra.mouse, 0, 1, "Game", "Mouse", "Hold to walk, click to choose, right: back", off_on},
+        {"talk_log", &extra.talk_log, 0, 1, "Game", "Conversation log", "What people said, to read again: L, or Y on a gamepad. Changes nothing in the game", off_on},
         {"sort_bags", &extra.sort_bags, 0, 1, "Game", "Keep bags sorted", "Sorted whenever the main menu opens", off_on},
         {"resume", &extra.resume, 0, 1, "Game", "Resume where you quit", "Skips the title. Separate from saving", off_on},
         {"rewind", &extra.rewind, 0, 1, "Game", "Rewind", "Hold Backspace, or Back + left trigger", off_on},
@@ -129,7 +131,7 @@ inline std::optional<long> original_value(std::string_view name) {
         {"internal_resolution", 1}, {"pixel_style", 0}, {"sharp_letters", 0}, {"smooth_motion", 0}, {"fill_sides", 0}, {"colours", original_colours}, {"colour_filter", 0}, {"less_flashing", 0},
         {"play_timer", 0}, {"show_fps", 0}, {"show_boxes", 0}, {"music_volume", 100}, {"voice_volume", 100}, {"effects_volume", 100},
         {"walk_speed_percent", 100}, {"encounter_percent", 100}, {"skip_weak_encounters", 1}, {"disc_speed", 1}, {"always_run", 0}, {"instant_text", 0}, {"skip_voices", 0},
-        {"shop_compare", 0}, {"explain", 0}, {"mouse", 0}, {"sort_bags", 0}, {"resume", 0}, {"rewind", 0}, {"live_map", 0}, {"goal_help", 0}, {"debug_menu", 0},
+        {"shop_compare", 0}, {"explain", 0}, {"mouse", 0}, {"sort_bags", 0}, {"resume", 0}, {"rewind", 0}, {"live_map", 0}, {"goal_help", 0}, {"story_so_far", 0}, {"debug_menu", 0}, {"talk_log", 0},
         {"battle_speed", 1}, {"control_allies", 0}, {"enemy_hp", 0}, {"party_damage_percent", 100}, {"party_magic_damage_percent", 100}, {"party_action_points_percent", 100}, {"party_initiative_bonus", 0},
         {"enemy_damage_percent", 100}, {"enemy_magic_damage_percent", 100}, {"enemy_action_points_percent", 100}, {"enemy_hp_percent", 100}, {"enemy_attack_percent", 100}, {"enemy_defense_percent", 100},
         {"most_enemies", 8}, {"hit_bonus", 160}, {"escape_bonus", 0}, {"exp_percent", 100}, {"allies_grow", 0}, {"gold_percent", 100}, {"level_gain_bonus", 0},
@@ -153,7 +155,7 @@ inline bool changes_the_look(std::string_view name) {
 struct Recommended { const char* name; unsigned value; bool or_more = false; };
 inline constexpr Recommended recommended_extras[] = {
     {"sharp_letters", 1}, {"internal_resolution", 3, true}, {"pixel_style", unsigned(PixelStyle::smooth_edges)}, {"smooth_motion", 1},
-    {"always_run", 1}, {"disc_speed", 4, true}, {"skip_voices", 1}, {"explain", 1}, {"shop_compare", 2}, {"live_map", 3}, {"goal_help", 2, true}, {"map_chests", 1, true}, {"mouse", 1}, {"rewind", 1},
+    {"always_run", 1}, {"disc_speed", 4, true}, {"skip_voices", 1}, {"explain", 1}, {"shop_compare", 2}, {"live_map", 3}, {"goal_help", 2, true}, {"map_chests", 1, true}, {"mouse", 1}, {"rewind", 1}, {"talk_log", 1},
 };
 // Does a setting have to change for that?
 inline bool still_to_do(const Recommended& r, long now) { return r.or_more ? now < long(r.value) : now != long(r.value); }

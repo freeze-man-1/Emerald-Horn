@@ -25,6 +25,7 @@
 #include "music_routines.hpp"
 #include "direction_routines.hpp"
 #include "film_routines.hpp"
+#include "film_theater.hpp"
 #include "letter_routines.hpp"
 #include "kernel_routines.hpp"
 #include "menu_routines.hpp"
@@ -39,6 +40,7 @@
 #include "live_check.hpp"
 #include "mouse.hpp"
 #include "story_memory.hpp"
+#include "talk_log.hpp"
 #include "turn_player.hpp"
 #include "pce/runtime.hpp"
 #include <cstdio>
@@ -69,19 +71,22 @@ public:
     LiveRules() {
         companions.kept = &choices; companions.tuning = &tuning;
         glue::text_changes = &text_changes_; saves::tuning = &tuning; story::tuning = &tuning; chosen_extras = &extra_;
+        talk.wanted = [this] { return extra_.talk_log && mode == Mode::native && !theater.on(); }; talk.place_name = [](TalkLog::Ram ram) { return film(ram) ? std::string() : place_name(ram); };
         guide.wording = &text_changes_; guide.data = &tuning.data; guide.place_name = [](FieldGuide::Ram ram) { return place_name(ram); };
     }
     LiveRules(const LiveRules&) = delete;                    // settings point into this object
     // Films keep the original's speed: their speech runs along with the loading.
     unsigned disc_speed(const pce::Bus& bus) const { return extra_.disc_speed == 1 || film(bus) ? 1 : extra_.disc_speed; }
-    static bool film(const pce::Bus& bus) {
+    static bool film(const pce::Bus& bus) { return film(view(bus)); }
+    static bool film(std::span<const std::uint8_t> game) {
         static const auto& field = *std::find_if(std::begin(direction_table), std::end(direction_table), [](const Routine& r) { return std::string_view(r.name) == "sort figures"; });
-        return !code_matches(field, view(bus));
+        return !code_matches(field, game);
     }
     FieldGuide guide;
+    TalkLog talk;                                            // what people said
     PartyChange companions;                                  // the "Party..." page
     Explanation explanation(const pce::Bus& bus) const { return explain::explanation(view(bus), tuning); }      // of what a menu's cursor is on
-    void look_around(const pce::Bus& bus) { if (const auto now = bus.vdc.video.sequence(); now != looked_) { looked_ = now; if (!film(bus)) guide.watch(view(bus), bus.vce.palette); } }
+    void look_around(const pce::Bus& bus) { if (const auto now = bus.vdc.video.sequence(); now != looked_) { looked_ = now; if (!film(bus) && !theater.on()) guide.watch(view(bus), bus.vce.palette); } }
     const ExtraSettings& extra() const { return extra_; }
     ExtraSettings exchange(const ExtraSettings& other) { return std::exchange(extra_, other); }      // for a moment, to draw the same picture as it was
     OwnMusic music;
@@ -90,6 +95,7 @@ public:
         for (const auto& l : looks) if (look_number(l.name) == extra_.colours) return l;
         return built_in_look(extra_.colours);
     }
+    FilmTheater theater;                                     // films to see again
     Watcher watcher;
     Mouse mouse;
     // Once for every picture.
@@ -100,7 +106,7 @@ public:
         g.area = work(0x263A) << 8 | work(0x263B); g.x = work(0x2068) | work(0x2069) << 8; g.y = work(0x206A) | work(0x206B) << 8;
         g.gold = std::uint32_t(of(0xE7AE, 0) | of(0xE7AF, 0) << 8 | of(0xE7B0, 0) << 16); g.saves = saves::games_saved;
         for (int i = 0; i < 8; ++i) { const int type = of(0xE80A, party_slots + i); g.enemies[std::size_t(i)] = type && type != 0x7F; g.down[std::size_t(i)] = of(0xE95C, party_slots + i) & 0x80; }
-        watcher.look(g);
+        watcher.look(g); talk.watch(game);
     }
 
     // Reads the folder's own files, then every mod that is on, then what the
@@ -114,7 +120,7 @@ public:
         for (const auto& mod : mods.mods) if (mod.on)
             if (auto problem = load_folder(mods.folder(mod.name), mods.folder(mod.name) / "battle-rules.txt"); !problem.empty()) return "mod " + mod.name + ", " + problem;
         for (auto& setting : settings) if (std::string_view(setting.name) == "colours") for (const auto& l : looks) setting.choices.push_back({l.name, look_number(l.name)});
-        choices.load(folder / MenuChoices::file_name); guide.load(folder / FieldGuide::file_name);
+        choices.load(folder / MenuChoices::file_name); guide.load(folder / FieldGuide::file_name); theater.load(folder); talk.load(folder / TalkLog::file_name);
         for (const auto& setting : settings) if (const auto found = choices.values.find(setting.name); found != choices.values.end())
             *setting.value = unsigned(std::clamp(found->second, setting.low, setting.high));
         return {};
@@ -234,8 +240,10 @@ public:
     const std::optional<OriginalCode::Stretch>& stopped_at() const { return stopped_at_; }
     // True if C++ has done something in the place of the original.
     bool one_piece(pce::Bus& bus, pce::Cpu& cpu) {
-        if (mode == Mode::original) return false;
+        if (mode == Mode::original) return theater.look(bus, cpu);
         if (work_time_.pay(bus, cpu)) return true;
+        const bool waited = theater.phase == FilmTheater::Phase::waiting; if (theater.look(bus, cpu)) return true;
+        if (waited && theater.shows()) work_time_.clear();             // the game has been left where it was
         while (!pending_.empty() && cpu.pc == pending_.back().return_pc && cpu.sp == pending_.back().return_sp) finish_check(bus, cpu);
         if (mode == Mode::verify) turns_.verify(bus, cpu);
         if (mode == Mode::native && turns_.native(bus, cpu, tuning)) return true;
@@ -258,7 +266,7 @@ public:
     // the game's memory. Saving waits for it to finish.
     bool busy() const { return turns_.playing(); }
     // After loading a saved state.
-    void reset() { shop_compare::shown = -1; turns_.reset(); work_time_.clear(); pending_.clear(); watcher.forget(); guide.reset(); mouse.reset(); music_port::chip_song = -1; }
+    void reset() { theater.forget(); shop_compare::shown = -1; turns_.reset(); work_time_.clear(); pending_.clear(); watcher.forget(); guide.reset(); mouse.reset(); talk.next(); music_port::chip_song = -1; }
 
     // For the list of quick saves: where the party is, as the game's own save list says it.
     static std::string place_name(const pce::Bus& bus) { return place_name(view(bus)); }
@@ -404,7 +412,7 @@ private:
         }
         const auto text = story::prepare(game, cpu.a, cpu.pc == story::prepare_checked, check || language::is_japanese() ? TextChanges{} : text_changes_);
         if (!text) return false;
-        ++calls_[text_index];
+        ++calls_[text_index]; if (!check) talk.story_text = (game[memory::work(0x207E)] | game[memory::work(0x207F)] << 8) == 0x3123;
         Effects effects; for (const auto& [at, value] : text->writes) effects.writes.push_back({at, value});
         if (check) {
             const auto stack = [&](unsigned sp) { return game[memory::work_ram | 0x100 | (sp & 0xFF)]; };

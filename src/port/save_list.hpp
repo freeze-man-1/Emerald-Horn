@@ -124,7 +124,7 @@ inline bool load(Screen& s) {
     case Found::no_memory: return tell(s, words::failed, 0x75AA);
     case Found::game: break;
     }
-    unpack_into_memory(s, file.saved); s.close_window(); start_loaded_game(s); return finish(s, 1);
+    unpack_into_memory(s, file.saved); s.close_window(); start_loaded_game(s); ++games_loaded; return finish(s, 1);
 }
 
 // ---- saving

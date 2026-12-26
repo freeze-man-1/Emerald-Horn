@@ -4,6 +4,8 @@
 #include <sstream>
 #include "../window/pages.hpp"
 #include "live_map.hpp"
+#include "../rules/conversation.hpp"
+#include "story_page.hpp"
 #include "pce/desktop_menu.hpp"
 #include "pce/video.hpp"
 #include <algorithm>
@@ -41,10 +43,11 @@ public:
     struct Look {
         int tab = 0; bool settings = true;                           // settings: the pages with tabs; otherwise a page behind one, called `title`
         std::string title, keys, note; std::vector<window::Member> party; std::string place; std::optional<window::Side> side; bool scene_changed = false; std::optional<float> progress = {}; std::string progress_note = {};
+        window::Reading* reading = nullptr;                          // instead of the lines: the page has the whole window, without the tabs
     };
     // The finished picture, as large as the window. Nothing: it is still the same as before.
     const pce::VideoFrame* draw(int width, int height, const pce::VideoFrame& scene, const std::vector<pce::DesktopMenuItem>& items, std::size_t selected, Look look) {
-        window::Page page; page.tabs = window::tab_names; page.tab = look.tab; page.title = look.title; page.keys = std::move(look.keys); page.note = std::move(look.note); page.party = std::move(look.party); page.party_note = std::move(look.place); page.side = std::move(look.side); page.progress = look.progress; page.progress_note = look.progress_note;
+        window::Page page; if (!look.reading) page.tabs = window::tab_names; page.reading = look.reading; page.tab = look.tab; page.title = look.title; page.keys = std::move(look.keys); page.note = std::move(look.note); page.party = std::move(look.party); page.party_note = std::move(look.place); page.side = std::move(look.side); page.progress = look.progress; page.progress_note = look.progress_note;
         first_ = 0; bool begun = false; std::string all = std::to_string(width) + 'x' + std::to_string(height) + ' ' + std::to_string(look.tab) + page.title + page.keys + page.note + page.party_note;
         for (std::size_t i = 0; i < items.size(); ++i) {
             const auto& item = items[i]; if (look.settings && tab_of(item) != look.tab) continue;
@@ -54,6 +57,7 @@ public:
         }
         all += "\n#" + std::to_string(selected) + page.help; for (const auto& m : page.party) all += m.name + m.level + m.hp;
         if (page.side) { for (const auto& t : page.side->lines) all += '\n' + t; std::uint32_t sum = 0; for (const auto b : page.side->picture.rgba) sum = sum * 31 + b; all += std::to_string(sum); }
+        if (page.reading) all += "\nreading " + std::to_string(page.reading->up) + ' ' + std::to_string(page.reading->rows.size()) + ' ' + std::to_string(page.reading->pieces.size());
         if (page.progress) all += std::to_string(*page.progress) + page.progress_note;
         if (all == drawn_ && !look.scene_changed) return nullptr;
         drawn_ = std::move(all);
@@ -84,6 +88,17 @@ public:
     }
     bool on_strip(int x, int y) const { return strip_.holds(x, y); }
     Spot at_strip(int x, int y) const { return at(x - strip_.x, y - strip_.y); }
+
+    // ---- the conversation log
+    static std::vector<window::Reading::Piece> pieces(const std::vector<talk::Line>& lines) {
+        using Piece = window::Reading::Piece; std::vector<Piece> out;
+        for (const auto& l : lines) {
+            if (l.kind == talk::Line::place) out.push_back({Piece::place, {}, l.text});
+            else if (l.kind == talk::Line::event) out.push_back({Piece::event, {}, window::say(l.text)});
+            else if (!l.text.empty() || !l.speaker.empty()) out.push_back({l.kind == talk::Line::subtitle ? Piece::subtitle : l.speaker.empty() ? Piece::told : Piece::spoken, l.speaker, l.text});
+            for (std::size_t i = 0; i < l.answers.size(); ++i) if (!l.answers[i].empty()) out.push_back({int(i) == l.chosen ? Piece::chosen : Piece::answer, {}, l.answers[i]});
+        } return out;
+    }
 
     // ---- the atlas: the parts of a place at the left, the map, and what is on it at the right
     struct AtlasRoom { window::Area title, parts, map, list, keys, thumb; int dot = 1, step = 1; float unit = 1; int most = 1; };
@@ -159,6 +174,71 @@ public:
         float kx = float(r.keys.x) + 8 * u; for (const auto& k : keys) { const float from = kx; kx = c.text(letters_, kx, middle(r.keys, size * less), size * less, k.does == AtlasDoes::nothing ? pale : white, cut(window::say(k.words), size * less, float(r.keys.x + r.keys.w) - 6 * u - kx)); if (k.does != AtlasDoes::nothing) atlas_keys_.push_back({{int(from - 3 * u), r.keys.y, int(kx - from + 6 * u), r.keys.h}, k.does}); kx += gap; }
         drawn_.clear(); picture_.width = unsigned(width); picture_.height = unsigned(height); picture_.rgb = std::move(c.rgb); return &picture_;
     }
+    // ---- the story so far: one column to read, scrolled in units, and what is so now at its end
+    struct StoryRoom { window::Area title, text, keys; int dot = 1; float unit = 1; };
+    static StoryRoom story_room(int width, int height) {
+        StoryRoom r; const float u = r.unit = std::max(1.0f, std::min(float(height) / 250, float(width) / 300)); r.dot = std::max(1, int(u)); const auto px = [&](float n) { return int(n * u); };
+        const int wide = std::min(width - px(12), px(360)), left = (width - wide) / 2, top = px(6), gap = px(4);
+        r.title = {left, top, wide, px(20)}; r.keys = {left, height - px(24), wide, px(18)}; r.text = {left, top + px(20) + gap, wide, r.keys.y - 2 * gap - top - px(20)}; return r;
+    }
+    enum class StoryDoes { nothing, up, down, back };
+    // What a click there means; on the text itself: read on.
+    StoryDoes story_at(int x, int y) const {
+        const auto& r = story_room_; if (r.keys.holds(x, y)) return StoryDoes::back; if (!r.text.holds(x, y)) return StoryDoes::nothing;
+        return y < r.text.y + r.text.h / 2 ? StoryDoes::up : StoryDoes::down;
+    }
+    const pce::VideoFrame* draw_story(int width, int height, StoryPage& story, const std::string& keys) {
+        using window::Area; using window::Colour; constexpr Colour navy{0, 0, 45}, white{255, 255, 255}, gold{255, 218, 0}, pale{182, 190, 226}, line{109, 109, 72}, blue{0, 0, 109};
+        const auto r = story_room_ = story_room(width, height); const float u = r.unit, size = 9.6f * u, step = 11.5f; const auto px = [&](float n) { return int(n * u); };
+        const float room = float(r.text.w) - 26 * u;
+        // Everything as rows, from the first chapter on; `y` in units.
+        struct Row { float y; std::string text; Colour colour; float size; bool rule = false; }; std::vector<Row> rows; float y = 0; story.tops.clear();
+        const auto say = [&](const std::string& text, Colour colour) { for (auto& l : wrapped(text, size, room)) { rows.push_back({y, std::move(l), colour, size}); y += step; } };
+        const auto head = [&](const std::string& text, bool chosen) { if (y > 0) y += 9; const float top = y; rows.push_back({y, "", chosen ? gold : line, 0, true}); y += 5; for (auto& l : wrapped(text, 11 * u, room)) { rows.push_back({y, std::move(l), chosen ? gold : Colour{218, 218, 182}, 11 * u}); y += 13; } y += 2; return top; };
+        for (std::size_t i = 0; i < story.chapters.size(); ++i) { story.tops.push_back(head(story.chapters[i].title, int(i) == story.chapter)); for (std::size_t n = 0; n < story.chapters[i].lines.size(); ++n) { if (n) y += 5; say(story.chapters[i].lines[n], white); } }
+        if (story.chapters.empty()) say(window::say("The story has not begun yet."), white);
+        if (!story.where.empty()) { head(window::say("Now"), false); for (const auto& l : now_lines(story)) say(l, pale); }
+        story.whole = y; story.room = float(r.text.h) / u - 14; const float from = std::clamp(story.scroll, 0.0f, story.end()); story.scroll = from;
+        std::string all = "story " + std::to_string(width) + 'x' + std::to_string(height) + ' ' + std::to_string(from) + ' ' + std::to_string(story.chapter) + keys; for (const auto& row : rows) all += '\n' + row.text;
+        if (all == drawn_) return nullptr;
+        drawn_ = std::move(all); window::Canvas c(width, height); marble(c, r.dot);
+        const auto box = [&](Area a) { c.fill({a.x + 2 * r.dot, a.y + 2 * r.dot, a.w, a.h}, {0, 0, 0}, 110); window_.frame(c, a, r.dot, navy); };
+        const auto middle = [&](Area a, float s) { return float(a.y) + (float(a.h) - s) / 2; };
+        // The rows go onto a sheet of their own.
+        box(r.text); const Area in = r.text.inside(4 * r.dot); window::Canvas sheet(in.w, in.h); sheet.fill({0, 0, in.w, in.h}, navy); const float left = 10 * u - 4 * float(r.dot), top = 7 * u - 4 * float(r.dot);
+        for (const auto& row : rows) {
+            const float at = top + (row.y - from) * u; if (at < 0 || at + (row.rule ? 19 : 12) * u > float(in.h)) continue;                   // whole lines only, and no heading's rule alone
+            if (row.rule) sheet.fill({int(left), int(at), int(room), r.dot}, row.colour); else sheet.text(letters_, left, at, row.size, row.colour, row.text);
+        }
+        c.copy(sheet.rgb.data(), in.w, in.h, in);
+        if (story.end() > 0) {                                       // how far: a bar at the right
+            const Area bar{r.text.x + r.text.w - px(9), r.text.y + px(8), px(3), r.text.h - px(16)}; c.fill(bar, blue); const int tall = std::max(px(8), int(float(bar.h) * story.room / story.whole));
+            c.fill({bar.x, bar.y + int(float(bar.h - tall) * from / story.end()), bar.w, tall}, gold);
+        }
+        box(r.title); c.text(letters_, float(r.title.x) + 8 * u, middle(r.title, 12 * u), 12 * u, white, window::say("The story so far"));
+        if (story.chapters.size() > 1) { const auto count = window::say("Chapter " + std::to_string(story.chapter + 1) + " of " + std::to_string(story.chapters.size())); c.text(letters_, float(r.title.x + r.title.w) - 8 * u - letters_.width(count, size), middle(r.title, size), size, gold, count); }
+        box(r.keys); const auto k = window::say(keys); const float s = std::min(size, size * (float(r.keys.w) - 14 * u) / letters_.width(k, size)); c.text(letters_, float(r.keys.x) + 8 * u, middle(r.keys, s), s, pale, k);
+        picture_.width = unsigned(width); picture_.height = unsigned(height); picture_.rgb = std::move(c.rgb); return &picture_;
+    }
+    // The small panel after loading: over the game's picture, which is at `game` in the window. As many of the latest lines as there is room for, four at most.
+    const pce::VideoFrame* draw_story_panel(int width, int height, const pce::VideoFrame& scene, window::Area game, const StoryPage& story, const std::string& keys) {
+        using window::Area; using window::Colour; constexpr Colour navy{0, 0, 72}, white{255, 255, 255}, gold{255, 218, 0}, pale{182, 190, 226}, line{109, 109, 72};
+        std::string all = "panel " + std::to_string(width) + 'x' + std::to_string(height) + ' ' + std::to_string(game.x) + ' ' + std::to_string(game.w) + keys + story.where + story.with + story.next; for (const auto& l : story.latest()) all += '\n' + l;
+        if (all == drawn_) return nullptr;
+        drawn_ = std::move(all); window::Canvas c(width, height); if (!scene.rgb.empty()) c.copy(scene.rgb.data(), int(scene.width), int(scene.height), game); c.fill({0, 0, width, height}, {0, 0, 24}, 70);
+        const float u = std::max(1.0f, std::min(float(height) / 250, float(width) / 300)), size = 9.6f * u, step = 11.5f * u; const int d = std::max(1, int(u)); const auto px = [&](float n) { return int(n * u); };
+        const int wide = std::min(width - px(16), px(330)); const float room = float(wide) - 20 * u;
+        std::vector<std::vector<std::string>> parts; for (const auto& l : story.latest()) parts.push_back(wrapped(l, size, room));
+        std::vector<std::string> now; for (const auto& l : now_lines(story)) for (auto& w : wrapped(l, size, room)) now.push_back(std::move(w));
+        const auto high = [&] { float h = 24 * u + 8 * u + float(now.size()) * step + 17 * u; for (const auto& p : parts) h += float(p.size()) * step + 4 * u; return h; };
+        while (parts.size() > 1 && high() > float(height) * 0.86f) parts.erase(parts.begin());
+        const int tall = int(high()); const Area a{(width - wide) / 2, (height - tall) / 2, wide, tall}; c.fill({a.x + 2 * d, a.y + 2 * d, a.w, a.h}, {0, 0, 0}, 110); window_.frame(c, a, d, navy);
+        const float x = float(a.x) + 10 * u; float y = float(a.y) + 7 * u; c.text(letters_, x, y, 12 * u, gold, window::say("The story so far")); y += 17 * u;
+        for (const auto& p : parts) { for (const auto& l : p) { c.text(letters_, x, y, size, white, l); y += step; } y += 4 * u; }
+        c.fill({int(x), int(y), int(room), d}, line); y += 5 * u; for (const auto& l : now) { c.text(letters_, x, y, size, pale, l); y += step; }
+        const auto k = window::say(keys); const float s = std::min(8.2f * u, 8.2f * u * room / letters_.width(k, 8.2f * u)); c.text(letters_, x + (room - letters_.width(k, s)) / 2, y + 4 * u, s, gold, k);
+        picture_.width = unsigned(width); picture_.height = unsigned(height); picture_.rgb = std::move(c.rgb); return &picture_;
+    }
     void forget() { drawn_.clear(); }
     // Room for a big picture, and how many lines of text go beside it.
     window::Area room(int width, int height) const { return window_.room_for_picture(width, height, big_page()); }
@@ -175,6 +255,15 @@ private:
         std::vector<std::string> lines(1); std::istringstream words(text);
         for (std::string w; words >> w;) { auto& last = lines.back(); if (!last.empty() && letters_.width(last + " " + w, size) > room) lines.push_back(w); else last += (last.empty() ? "" : " ") + w; } return lines;
     }
+    static std::vector<std::string> now_lines(const StoryPage& story) {
+        std::vector<std::string> out; const auto add = [&](const char* what, const std::string& is) { if (!is.empty()) out.push_back(window::say(what) + ": " + is); };
+        add("Place", story.where); add("Party", story.with); add("Next goal", story.next); return out;
+    }
+    void marble(window::Canvas& c, int dot) {                        // the ground behind the windows
+        const auto& m = window_.art.marble; if (m.empty()) { c.fade({0, 0, c.width, c.height}, {0, 36, 146}, {0, 0, 36}); return; }
+        const int w = m.width * dot, h = m.height * dot; for (int y = c.height - h, down = 0; y > -h; y -= h, ++down) for (int x = 0, across = 0; x < c.width; x += w, ++across) c.picture(m, {x, y, w, h}, across & 1, down & 1);
+    }
+    StoryRoom story_room_;
     std::vector<window::Area> atlas_parts_; std::vector<std::pair<window::Area, AtlasDoes>> atlas_keys_; window::Area atlas_map_;
     window::Letters letters_; window::MenuWindow window_; pce::VideoFrame picture_; std::vector<Cover> covers_; window::Area strip_; std::string drawn_; std::size_t first_ = 0;
     static window::Page big_page() { window::Page p; p.tabs = window::tab_names; return p; }

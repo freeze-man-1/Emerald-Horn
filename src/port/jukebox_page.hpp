@@ -29,9 +29,9 @@ public:
         const char *now = "This song", *on = "What plays";
         row("jukebox.pause", now, ""); row("jukebox.skip", now, "Song", {"", "", ""}); row("jukebox.mark", now, "Favourite", {"Off", "On"}); row("jukebox.name", now, "Give it a name...");
         row("jukebox.after", on, "After a song", {"Stop", "Next song", "Repeat this song", "Repeat all", "Shuffle"}); row("jukebox.favourites", on, "Play", {"All songs", "Favourites"}); row("jukebox.along", on, "Play while walking", {"Off", "On"});
-        first_ = items.size(); static constexpr const char* sections[]{"On the disc", "Sound chip, in this place", "Short pieces", "Sounds"};
+        first_ = items.size(); static constexpr const char* sections[]{"Music on the disc", "Sound chip, in this place", "Short pieces", "Sounds", "Voiced scenes"};
         for (const auto& s : box.songs) row("song", sections[s.kind], "");
-        shown_ = box.playing(); selected = first_ + std::size_t(shown_ >= 0 ? shown_ : box.songs.size() > 1 && !box.songs[0].by_itself ? 1 : 0); refresh(items, selected);
+        shown_ = box.playing(); selected = first_ + std::size_t(shown_ >= 0 ? shown_ : 0); refresh(items, selected);
     }
     // Before every drawing. `typed`: the name so far.
     void refresh(Items& items, std::size_t& selected, const std::string* typed = nullptr) {
@@ -49,8 +49,9 @@ public:
         for (std::size_t i = 0; i < box.songs.size(); ++i) {
             const auto& s = box.songs[i]; auto& item = items[first_ + i]; const auto mine = notes.of(s.key);
             item.label = title(s) + '\t' + (int(i) == now ? "\xE2\x96\xB6 " : "") + (mine.favourite ? "\xE2\x98\x85 " : "") + Jukebox::clock(s.seconds());
-            item.help.clear(); for (const auto& place : notes.places(s.key)) item.help += (item.help.empty() ? window::say("Heard in") + ": " : ", ") + window::say(place);
-            if (item.help.empty()) item.help = s.by_itself ? "Where you hear it in the game will be noted here" : "";
+            item.help.clear(); if (s.kind != Jukebox::voiced) for (const auto& place : notes.places(s.key)) item.help += (item.help.empty() ? window::say("Heard in") + ": " : ", ") + window::say(place);
+            if (s.kind == Jukebox::voiced) item.help = s.track == 1 ? "A spoken warning, for those who play the disc in a CD player" : "The sound of a film, with voices. It may tell what is still to come";
+            else if (item.help.empty()) item.help = s.by_itself && !s.fade_in ? "Where you hear it in the game will be noted here" : "";
         }
         if (naming >= 0 && typed) { items[selected].label = window::say("Name") + ": " + *typed + "_"; items[selected].help = "Empty: no name of your own"; }
     }
@@ -100,6 +101,7 @@ public:
         const int where = fighting ? -1 : film ? -2 : work(0x348D); if (now != game_song_ || where != game_place_) { game_song_ = now; game_place_ = where; since_ = 0; return; }
         if (now && ++since_ == 180) notes.heard(now > 0 ? Jukebox::track_key(now) : Jukebox::chip_key(bus, -1 - now), !begun ? "The beginning" : fighting ? "Battles" : film ? "Films" : place());
     }
+    void aside() { gain_ = std::max(0, gain_ - 4); game_song_ = 0; since_ = 0; }       // the film theater has the sound, and nothing is noted
     // Between two instructions of the game: how much of its own music comes out. Noises share the
     // chip with the music, a channel at a time, so only the channels that have music now are left out.
     void hush_the_game(const pce::Bus& bus) {

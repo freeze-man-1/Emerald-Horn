@@ -11,13 +11,16 @@
 #include "../src/rules/pointer.hpp"
 #include <sstream>
 #include "../src/rules/field_guide.hpp"
+#include "../src/rules/film_list.hpp"
 #include "../src/rules/area_atlas.hpp"
 #include "../src/port/own_notes.hpp"
 #include "../src/rules/next_goal.hpp"
+#include "../src/rules/story_so_far.hpp"
 #include "../src/port/quick_slots.hpp"
 #include "../src/port/settings.hpp"
 #include "../src/rules/backup_memory.hpp"
 #include "../src/rules/casino.hpp"
+#include "../src/rules/conversation.hpp"
 #include "../src/rules/engine.hpp"
 #include "../src/rules/look.hpp"
 #include "../src/rules/map.hpp"
@@ -443,6 +446,25 @@ int main() {
         std::ofstream(folder / SongNotes::names_file) << "\xEF\xBB\xBF* Track 5 = By hand\r\n\n# no\n=\n*\ntrack 12\n"; again.load(folder); CHECK(again.of("track 05").name == "By hand" && again.of("track 05").favourite && again.of("track 12").name.empty());
         std::string wide; for (int i = 0; i < 40; ++i) wide += "\xC3\xA9"; CHECK(SongNotes::tidy(wide).size() == 60 && SongNotes::tidy("a" + wide).size() == 59); std::filesystem::remove_all(folder);
     }
+    {   // The conversation log: sentences go on over the game's line ends, names and answers are found, and the file comes back as it was.
+        using namespace ed::talk; const auto tell = [](LineMaker& m, std::string_view t) { for (const char c : t) if (c == '|') m.line_ends(); else if (c == '{') m.colour(2); else if (c == '}') m.colour(1); else if (c == '#') m.answer_begins(); else m.letter(c == '@' ? 0 : char32_t(c)); return m.finish(); };
+        const auto line = [&](std::string_view t) { LineMaker m; return tell(m, t); };
+        auto l = line("{Old Man}|@Are you|going  there?|No, {Tom}!"); CHECK(l.speaker == "Old Man" && l.text == "Are you going there? No, Tom!" && l.answers.empty());
+        l = line("{Tom} and I|leave."); CHECK(l.speaker.empty() && l.text == "Tom and I leave."); l = line("{Remedy}|"); CHECK(l.speaker.empty() && l.text == "Remedy"); CHECK(line("@ |  |").empty());
+        l = line("First Prize|30 coins|A hat."); CHECK(l.text == "First Prize\n30 coins\nA hat."); l = line("{A}|{B}|c"); CHECK(l.speaker == "A" && l.text == "B c");
+        l = line("Well?|#@1:@Yes, I|#@2:@No@/|Think!"); CHECK(l.text == "Well? Think!" && l.answers == (std::vector<std::string>{"Yes, I", "No"}) && l.chosen == -1); CHECK(line("a|#|#@|").answers.empty());
+        LineMaker j(false); j.letter(U'\u79c1'); j.letter(U'\u306e'); j.line_ends(); j.letter(U'\u540d'); CHECK(j.finish().text == "\u79c1\u306e\u540d");
+        const Line hello{Line::said, "Tom", "Hello.\nYou", {}, -1}, ask{Line::said, "", "- Go?", {"Yes", "No\nno"}, -1}, half{Line::subtitle, "", "It was long", {}, -1}, rest{Line::subtitle, "", "ago.", {}, -1};
+        Log log; CHECK(log.empty()); log.say(hello, "Town", false); log.say(hello, "Town", false); log.say({}, "Town", true); log.say({Line::said, "", "Town", {}, -1}, "Town", true); CHECK(log.moment() == 2); log.say(ask, "Town", false); const auto then = log.moment(); log.answer(2); log.answer(1);
+        CHECK(log.lines().back().chosen == 1 && log.lines()[0].kind == Line::place && log.lines()[0].text == "Town"); log.say(half, "Cave", true); log.say(rest, "Cave", false); log.say(rest, "Cave", false); CHECK(log.lines().size() == 5 && log.lines().back().text == "It was long ago.");
+        std::stringstream file; log.write(file); Log back; back.read(file); CHECK(back.lines() == log.lines()); std::stringstream twice; back.write(twice); CHECK(twice.str() == file.str());
+        Log shop; const Line which{Line::said, "", "Which?", {}, -1}; shop.say(which, "", false); shop.say(ask, "", false); shop.say(which, "", false); shop.answer(1); CHECK(shop.lines().size() == 3 && shop.lines().back().chosen < 0); shop.say(which, "", true); CHECK(shop.lines().size() == 5);
+        // back in time: gone is what came later, and the question is open again
+        log.back_to(then); CHECK(log.moment() == then && log.lines().size() == 3); log.answer(1); CHECK(log.lines().back().chosen == 0);
+        log.happened("Save loaded"); log.happened("New game"); CHECK(log.lines().size() == 4 && log.lines().back().text == "New game"); log.answer(2); log.say(hello, "Hut", false); CHECK(log.lines()[4].text == "Hut" && log.lines()[2].chosen == 0); log.back_to(0); CHECK(log.empty()); log.back_to(99); log.answer(3);
+        for (int i = 0; i < 700; ++i) log.say({Line::said, "", std::to_string(i) + std::string(3000, 'x'), {}, -1}, "", false); CHECK(log.lines().size() == Log::most && log.moment() == 701 && log.lines().back().text.size() == Log::longest); log.back_to(1); CHECK(log.empty());
+        std::stringstream odd("\xEF\xBB\xBF> no\n\tx\n[a\n[]\n==\r\n\n~ \xE3\n> a\n--\n[x] y\r\n> 1\n> 2\n\tz\n"); Log c; c.read(odd); CHECK(c.lines().back().answers == (std::vector<std::string>{"1", "2\nz"}) && c.lines().back().speaker == "x"); std::stringstream none; c.write(none);
+    }
     {   // Undo: one line's values are one step, until the player moves; a whole set is one step; what ends where it began is none.
         Undo u; const auto one = [&](const char* what, long from, long to) { u.begin(what); u.note(what, from, to); u.end(); }; CHECK(!u.last() && !u.take());
         one("a", 0, 1); one("a", 1, 2); CHECK(u.last()->changes[0].before == 0 && u.last()->changes[0].after == 2); one("b", 5, 6); one("a", 2, 3); u.moved(); one("a", 3, 4);
@@ -460,6 +482,34 @@ int main() {
         }
         CHECK(!still_to_do({"x", 3, true}, 4) && still_to_do({"x", 3}, 4));
         for (const auto& s : all) if (changes_the_look(s.name)) CHECK(std::string_view(s.section) == "Video"); CHECK(changes_the_look("shader") && !changes_the_look("less_flashing") && !changes_the_look("smooth_motion"));
+    }
+    {   // The story so far: every step of the main story has its words, and nothing is told that the game hasn't noted.
+        using recap::Happening; const auto all = recap::everything(); const auto steps = goal::all_steps(); std::set<int> noted; const auto told = [&] { return recap::so_far([&](int f) { return noted.contains(f); }); };
+        const auto has = [&](const std::string& words) { for (const auto& c : told()) for (const char* l : c.lines) if (words == l) return true; return false; }; const auto text_of = [&](int f) { for (const auto& h : all) if (h.kind != Happening::chapter && h.note == f) return std::string(h.text); return std::string(); };
+        CHECK(told().empty() && all[0].kind == Happening::chapter); std::set<std::string> once; std::set<int> flags;
+        for (std::size_t i = 0; i < all.size(); ++i) { const std::string t = all[i].text; CHECK(once.insert(t).second && t.size() > 8 && t.size() <= 240 && t.find_first_of("0123456789#") == t.npos); for (const char c : t) CHECK(c >= 32 && c < 127);
+            if (all[i].kind != Happening::chapter) CHECK(t.back() == '.' && flags.insert(all[i].note).second); else CHECK(i + 1 < all.size() && all[i + 1].kind != Happening::chapter); }
+        std::size_t lines = 0; std::string title; for (const auto& s : steps) {              // step by step through the whole story
+            if (s.until[0] < 0) continue; const auto words = text_of(s.until[0]); CHECK(!words.empty()); noted.insert(s.until[0]); const auto now = told(); CHECK(!now.empty()); if (s.until[0] != 68) CHECK(has(words));      // 68 comes only after 22, when everybody leaves the village
+            std::size_t n = 0; for (const auto& c : now) { CHECK(!c.lines.empty()); n += c.lines.size(); } CHECK(n + 1 >= lines); lines = n; const auto last = recap::lately(now, 3); CHECK(last.size() == std::min<std::size_t>(n, 3) && last.back() == now.back().lines.back());
+        }
+        CHECK(told().size() == std::size_t(std::count_if(all.begin(), all.end(), [](const Happening& h) { return h.kind == Happening::chapter; })));
+        // A letter that was handed over is gone from the notes; what was left out isn't told; a small step only as long as it is the last; side stories never open a later chapter.
+        const auto story = [](int n) { return guide::flag_number(0, n); }; noted = {story(205), story(0), story(3), story(5)}; CHECK(has(text_of(story(1))) && !has(text_of(story(202))) && !has(text_of(story(4))) && !has(text_of(guide::flag_number(1, 223))));
+        noted = {story(205), story(0), story(202)}; CHECK(!has(text_of(story(202)))); noted.erase(story(0)); CHECK(has(text_of(story(202)))); noted = {story(40), story(119)}; CHECK(has(text_of(story(119))) && told().back().title == std::string("The road to Castle Druguant") && !has(text_of(story(36))));
+        noted = {story(119)}; CHECK(told().empty()); noted = {story(68)}; CHECK(!has(text_of(story(22))) && has(text_of(story(68))));
+    }
+    {   // The film theater: a save shows the films behind the player and none that is still to come, in the story's order; the file keeps what it knows.
+        namespace f = ed::films; const auto steps = ed::goal::all_steps(); std::set<int> noted; const auto seen = [&](const f::Film& film) { return film.always || f::in_the_story(film, steps, [&](int n) { return noted.contains(n); }); };
+        std::set<std::string> keys; std::set<int> programs; const auto count = [&] { int n = 0; for (const auto& film : f::all) n += seen(film); return n; };
+        for (const auto& film : f::all) { CHECK(keys.insert(film.key).second && programs.insert(film.program).second && film.still > 0 && film.still < film.seconds * 60 && f::all[f::of_program(film.program)].key == film.key); if (film.later >= 0) CHECK(std::any_of(steps.begin(), steps.end(), [&](const auto& s) { return s.until[0] == film.later || s.until[1] == film.later; })); }
+        CHECK(count() == 2 && f::of_program(1) < 0 && f::of_program(0x25) < 0);                             // a new game: only what comes before the title
+        int before = 2; for (const auto& s : steps) { if (s.until[0] >= 0) noted.insert(s.until[0]); const int now = count(); CHECK(now >= before && now <= before + 2); before = now; for (int i = 0; i < now; ++i) CHECK(seen(f::all[i])); }
+        CHECK(before == f::count - 2);                                                                       // the end shows only to those who have seen it
+        noted = {f::third(26)}; CHECK(count() == 3 && seen(f::all[f::of_program(0x49)]));                    // seen a moment ago, before the next step
+        const auto path = std::filesystem::temp_directory_path() / "emerald-horn-films.txt"; std::filesystem::remove(path);
+        f::Seen a; a.load(path); CHECK(a.has(f::all[0]) && !a.has(f::all[2]) && a.add(f::all[2]) && !a.add(f::all[2]) && !a.add(f::all[0])); { std::ofstream(path, std::ios::app) << "a-later-one\r\n\n# mine\n"; }
+        f::Seen b; b.load(path); CHECK(b.has(f::all[2]) && !b.has(f::all[3]) && b.add(f::all[3])); std::ifstream in(path); std::string all((std::istreambuf_iterator<char>(in)), {}); CHECK(all.starts_with("# ") && all.find("a-later-one") != all.npos && all.find(f::all[3].key) != all.npos); std::filesystem::remove(path);
     }
     std::puts(failures ? "some checks failed" : "all checks passed");
     return failures != 0;

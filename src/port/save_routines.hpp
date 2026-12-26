@@ -5,6 +5,9 @@
 #include "rewritten_routines.hpp"
 
 namespace ed {
+
+// Since the program started, from the title or from the list, for "The story so far".
+namespace saves { inline unsigned games_loaded = 0; }
 namespace memory {
 
 // Where the game keeps everything that is saved. visit(value, address of each byte...)

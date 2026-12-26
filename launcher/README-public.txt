@@ -14,7 +14,8 @@ SETUP (once)
 Windows may warn about an unknown app, because the program is not signed.
 Updating from an older build: copy your data folder over, and from the mods folder
 your own files, as far as you have them: menu-choices.txt, field-guide.txt,
-map-atlas.txt, map-notes.txt, song-names.txt and songs-heard.txt.
+map-atlas.txt, map-notes.txt, song-names.txt, songs-heard.txt, films-seen.txt,
+conversation-log.txt and the folder film-pictures.
 
 SYSTEM CARD
   Not needed any more. Without one, a few instruments of the sound chip are
@@ -35,13 +36,15 @@ CONTROLS
 
   M (hold) map while walking          N    atlas of the places you know
   B        put a note on the map where you stand
+  L        what people said lately (conversation log)
   F5 / F9  quick save / quick load     Tab  fast-forward (hold)
   Backspace  go back in time (hold)
   F12      screenshot                  F8   mark a problem
   F1       settings
   F11      fullscreen (Enter to keep)  Space pause     Esc  quit
   Gamepad: hold Back, then RB save, LB load, RT fast-forward, LT go back,
-           Y screenshot, X mark. X alone puts a note on the map.
+           Y screenshot, X mark. X alone puts a note on the map,
+           Y alone opens the conversation log.
   Page Controls puts saving, loading, fast-forward, going back, screenshots and the
   maps on any key or gamepad button you like, LT and RT too. The combinations with
   Back keep working. A button that the game itself uses has to be freed first.
@@ -131,6 +134,13 @@ IN-GAME MENU (F1)
   every effect and is no promise that the game is safe for people with
   photosensitive epilepsy. Pictures that appear at once fade in instead.
   Show play time puts the game's own clock in a corner.
+  The story so far (page Play) tells what has happened in your game until now,
+  chapter by chapter, with where you are, who is with you and the next goal, if
+  you have help with that switched on. It never tells what is still to come.
+  After a day without playing, the latest of it also shows up by itself when you
+  load a save; any button closes it. Under Game you can have that every time,
+  never, or no story at all. Our own words, in English: a language file or
+  mods\text.txt can change them.
   Statistics counts time, battles, enemies, steps, money and saves. They are
   kept in data\play-stats.txt; delete it to start again.
   Jukebox plays the music on the disc and the sounds of the place you are in.
@@ -140,7 +150,17 @@ IN-GAME MENU (F1)
   F2 gives it a name of your own. The names are in mods\song-names.txt. The list
   also says where you have heard a song. "Play while walking" keeps the jukebox
   on outside the menu; battles and films keep their own music.
+  Only music comes up by itself. The sound of the films, with voices, has a section
+  of its own at the end of the list, to be chosen one by one. (It may tell what is
+  still to come.)
   Otherwise your game waits and its music goes on afterwards.
+  Film theater shows the films of the story again, with voices, music and
+  subtitles: those you have seen, with a small picture; the others only say "Not
+  seen yet". It also knows from your save which ones were before now. Enter
+  plays one, Run skips it, X (B on a gamepad) or Esc leads back, F1 pauses it.
+  "Play all" shows them one after the other. Your game waits meanwhile and goes
+  on exactly where it was. The list is in mods\films-seen.txt, the pictures are
+  in mods\film-pictures; both can be deleted.
   Field guide has a map of the place you are in, with you, the ways out and the
   chests, and a list of the enemies you have met. Arrows move the map, Enter
   shows it closer. It shows what you have seen; "Maps show" (page Game) can
@@ -173,6 +193,16 @@ IN-GAME MENU (F1)
     to them. F1 > Game > Maps can keep them off the maps you see while walking.
     They are in mods\map-notes.txt, a line for each, to read or change in any
     editor. Lines the game doesn't understand are left alone.
+  Conversation log (L, or Y on a gamepad, also in the middle of a talk, or F1 > Play):
+  what people said lately, with their names, what you answered, the subtitles of
+  films, and where it was. Good for a line that you skipped or that was gone too
+  soon. The game waits meanwhile. Arrows, D-pad or wheel go line by line, Left and
+  Right a page; Enter goes to the newest. It only listens: nothing in the game
+  changes. After loading a save there is a line that says so; going back in time
+  (Backspace) takes out what hasn't been said then. The Japanese version has no
+  subtitles, so its films are not in it. The last 500 lines are in
+  mods\conversation-log.txt. They are the game's own words, so please don't pass that
+  file on. Page Game switches the log off.
   Widescreen shows more of the map to the left and right while walking about.
   Battles, menus and cutscenes keep the original picture. "Light up the
   sides" fills the black borders there with a soft glow.

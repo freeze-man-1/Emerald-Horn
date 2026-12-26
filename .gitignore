@@ -14,6 +14,7 @@
 /build/
 /data/
 __pycache__/
+/mods/conversation-log.txt*
 *.pot
 languages/*.problems.txt
 languages/for sharing/

@@ -6,6 +6,7 @@
 // Two lines are drawn out of sight while the last ones are still shown. A line is
 // a row of sprites, 32 x 16 pixels each, so letters are painted into cells of 16.
 #pragma once
+#include "listener.hpp"
 #include "translation.hpp"
 #include <algorithm>
 #include <array>
@@ -122,6 +123,7 @@ public:
         if (changed) send_cell();
         if (s.sprite_done) { finish_sprite(); return changed ? SubtitleWork::cell_and_sprite : SubtitleWork::sprite; }
         if (changed) return SubtitleWork::cell;
+        if (nothing_yet() && talk::listener) talk::next_subtitle.text = subtitle_here();
         if (other_line()) return SubtitleWork::letter;
         const int c = host.get(s.place); command();
         return c >= 0x20 ? SubtitleWork::letter : c == 0x02 || c == 0x07 || c == 0x0B ? SubtitleWork::line : c == 0x05 || c == 0x16 ? SubtitleWork::shown : SubtitleWork::command;
@@ -161,12 +163,13 @@ private:
         }
         return out;
     }
+    bool nothing_yet() const { return host.get(s.place) >= 0x20 && s.whole_code && !(s.x || s.cells || s.sprites_in_line || s.line || s.sprites); }       // of the next one is written
     // True if this step has gone into another language's letters.
     bool other_line() {
         auto& o = other_subtitle; int c = host.get(s.place);
         if (!translation::now) { o.on = false; return false; }
         if (!o.on) {
-            if (c < 0x20 || !s.whole_code || s.x || s.cells || s.sprites_in_line || s.line || s.sprites) return false;
+            if (!nothing_yet()) return false;
             const auto* found = translation::now->find(translation::readable(subtitle_here(), [](std::uint8_t) { return std::string(); })); if (!found) return false;
             auto text = *found; if (text.starts_with(translation::own_letters)) text.erase(0, 2);
             std::erase_if(text, [](char l) { return std::uint8_t(l) < 0x20 && l != '\r'; });
@@ -314,6 +317,7 @@ private:
 
     // The lines just written become the ones to show, at the bottom.
     void present() {
+        talk::next_subtitle.show(true);
         s.list = half(s.half); s.list_bytes = std::uint8_t(s.sprites * 8); s.half = std::uint8_t((s.half + 1) & 1);
         const auto up = [&](int i) { return std::uint8_t(s.bottom - s.lines[std::size_t(i)] * 8); };
         const std::uint8_t top = up(0), low = std::uint8_t(up(1) - 0xA8);
@@ -327,6 +331,7 @@ private:
     }
     // The lines just written go straight into the graphics chip's list of sprites; the rest of it is emptied.
     void send_list(int to) {
+        talk::next_subtitle.show(true);
         host.video_at(to); const int list = half(s.half), down = (s.bottom - s.line * 8) & 0xFF, end = s.sprites * 8 & 0xFF; int i = 0;
         do {
             const int y = (host.get(list + i) | host.get(list + i + 1) << 8) + down; std::uint8_t bytes[8] = {std::uint8_t(y), std::uint8_t(y >> 8)};

@@ -6,6 +6,7 @@
 #pragma once
 #include "settings.hpp"
 #include "story_memory.hpp"
+#include "../rules/listener.hpp"
 #include "../rules/stage_directions.hpp"
 #include "live_routine.hpp"
 #include "map_memory.hpp"
@@ -1199,7 +1200,9 @@ inline bool text_begins(Machine m) {
             for (std::size_t i = 0; i <= other->size(); ++i) stage.also(work(std::uint32_t(0x3123 + i)), i < other->size() ? std::uint8_t((*other)[i]) : 0);
             stage.also(text_at, 0x23); stage.also(text_at + 1, 0x31);
         }
-    return print(m, stage, m.cpu.a, m.cpu.y);
+    if (!print(m, stage, m.cpu.a, m.cpu.y)) return false;
+    if (talk::listener) talk::listener->text_begins(m.bus, m.cpu);
+    return true;
 }
 inline bool text_goes_on(Machine m) {                            // with as many letters as a frame's time allows
     if (!my_turn(m)) return false;
@@ -1523,6 +1526,7 @@ inline bool menu_answer(Machine m) {
     auto ram = game(m); Loaded stage(ram); const auto answer = stage.me().answer; const auto used = ram[work(0x2092)];
     if (!answer) return wait(m, stage, 0x6BD6, 40);
     if (used >= 0x7E) return false;
+    if (talk::listener) talk::listener->answer(answer & 0x80 ? 0 : answer);
     stage.also(work(0x2100) + used, answer & 0x80 ? 0 : answer); stage.also(work(0x2100) + used + 1u, 0); stage.also(work(0x2092), used + 2);
     stage.also(waiting_scripts, ram[waiting_scripts] - 1);
     return task_over(m, stage, 200);
@@ -1578,6 +1582,7 @@ inline bool leader_walks(Machine m) {                            // the way in A
     if (!leader_ready(m) || m.cpu.a > 7) return false;
     Loaded stage(game(m)); if (!walker_valid(stage)) return false;
     stage.me().way = stage.facing = m.cpu.a;
+    if (talk::listener) talk::listener->player_walks();
     return leader_sets_off(m, stage);
 }
 inline bool leader_step_frame(Machine m) { if (!leader_ready(m)) return false; Loaded stage(game(m)); return walker_valid(stage) && leader_step_goes_on(m, stage, 900); }

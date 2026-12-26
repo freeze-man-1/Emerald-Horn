@@ -74,6 +74,10 @@ in `src/rules/area_atlas.*`, what is read from the game's memory in `src/port/li
 The maps can name the next goal of the story and draw the way there. The steps of the story are a
 short list in `src/rules/next_goal.cpp`; doors, people and names are read from the player's own disc.
 
+The conversation log (L, or Y on a gamepad) keeps what people said. `src/port/talk_log.hpp` listens where a text
+begins and only reads the game's memory; what a line is and how the file looks is in
+`src/rules/conversation.*`. The file `mods/conversation-log.txt` is made of the game's words: never commit it.
+
 ## Building
 
 `scripts/build-windows.sh` builds the public Windows package on Linux. It contains no game

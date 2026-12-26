@@ -133,6 +133,16 @@ inline std::vector<translation::Entry> all_texts(const std::filesystem::path& en
     for (int i = 0; i < action_count; ++i) ours(describe_action(i, {}));
     static constexpr const char* own_words[] = {
 #include "../window/words.inc"
+        // "The story so far"
+#define CHAPTER(title) title,
+#define TOLD(note, text) text,
+#define BRIEF(note, text) text,
+#define ASIDE(note, text) text,
+#include "../rules/story_so_far.inc"
+#undef CHAPTER
+#undef TOLD
+#undef BRIEF
+#undef ASIDE
     };
     for (const char* w : own_words) if (*w) add("port", w, "", "");
     return out;

@@ -12,6 +12,7 @@ import sys
 import zlib
 
 FORBIDDEN = {'.bin', '.iso', '.cue', '.img', '.chd', '.pce', '.bram', '.pcec', '.trc', '.ram', '.jsonl', '.xdelta', '.wav', '.zip', '.7z', '.rar'}
+THE_PLAYERS_OWN = ('conversation-log.txt',)       # made of the game's words while somebody plays
 PROGRAMS = {'.exe', '.dll'}                       # fine in a release, not in the repository
 SIGNS = {
     'the start of a PC Engine disc': b'PC Engine CD-ROM SYSTEM',
@@ -41,6 +42,8 @@ def problems(path, release):
     suffix = path.suffix.lower()
     if suffix in FORBIDDEN:
         return [f'{suffix} files can hold the game']
+    if path.name.startswith(THE_PLAYERS_OWN):
+        return ['what people said while somebody played. This file stays with the player']
     if suffix in PROGRAMS and not release:
         return ['programs do not belong in the repository']
     data = path.read_bytes()

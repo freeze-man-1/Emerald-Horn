@@ -27,12 +27,13 @@ class Jukebox {
     struct Source;
 public:
     static constexpr std::uint64_t rate_of_disc = 44100;             // all lengths are in these
-    enum Kind { disc_music, chip_music, jingle, noise };             // in the order of the list
+    enum Kind { disc_music, chip_music, jingle, noise, voiced };             // in the order of the list
     struct Song {
         Kind kind = disc_music; std::string name, key;               // the key says which song it is in the player's files
         int track = 0, number = -1;                                  // on the disc, or in the sound chip's list
         std::uint32_t start = 0;                                     // where on the disc, in sectors
         std::uint64_t intro = 0, loop = 0, fade_from = 0, length = 0;  // loop 0: it ends by itself
+        std::uint64_t fade_in = 0;                                   // begins in the middle of a track, so softly
         std::shared_ptr<const Source> from;                          // the memory that a chip song needs
         bool by_itself = false;                                      // long enough to come up without being chosen
         unsigned seconds() const { return unsigned((length + rate_of_disc / 2) / rate_of_disc); }
@@ -52,13 +53,18 @@ public:
             for (unsigned i = 0; i < toc.track_count; ++i) {
                 const std::uint32_t start = toc.tracks[i].index1_lba, end = i + 1 < toc.track_count ? toc.tracks[i + 1].index1_lba : toc.leadout_lba;
                 bool audio = false; try { audio = end > start && disc_->audio_playable(start); } catch (const pce::Fault&) {}
-                if (!audio) continue;                                 // the first track of these discs is a spoken warning
-                Song s; s.name = "Track " + std::to_string(i + 1); s.by_itself = i > 0; s.key = track_key(int(i) + 1); s.track = int(i) + 1; s.start = start;
+                if (!audio) continue;
+                Song s; s.name = "Track " + std::to_string(i + 1); s.by_itself = !is_voiced(int(i) + 1, toc.track_count); if (!s.by_itself) s.kind = voiced; s.key = track_key(int(i) + 1); s.track = int(i) + 1; s.start = start;
                 const auto own = OwnMusic::now() ? OwnMusic::now()->length(s.track) : 0;     // a mod's
-                s.length = s.loop = own ? own : std::uint64_t(end - start) * 588; s.fade_from = s.length; songs.push_back(std::move(s));
+                s.length = s.loop = own ? own : std::uint64_t(end - start) * 588; s.fade_from = s.length; songs.push_back(s);
+                if (s.kind == voiced && s.track == last_track && toc.track_count == last_track && !own && s.length > spoken_end + 60 * rate_of_disc) {      // the end: a few words, then music
+                    s.kind = disc_music; s.by_itself = true; s.name = "Ending theme"; s.key = "ending theme"; s.start += std::uint32_t(spoken_end / 588);
+                    s.length = s.loop = s.fade_from = s.length - spoken_end; s.fade_in = 2 * rate_of_disc; songs.push_back(std::move(s));
+                }
             }
         }
         for (auto& s : chip_songs(bus)) songs.push_back(std::move(s));
+        std::stable_sort(songs.begin(), songs.end(), [](const Song& a, const Song& b) { return a.kind < b.kind; });
         playing_ = -1; if (!now) return;
         const auto same = std::find_if(songs.begin(), songs.end(), [&](const Song& s) { return s.key == now->key; });
         playing_ = int(same - songs.begin()); if (same == songs.end()) songs.push_back(*now);         // of another place
@@ -92,6 +98,7 @@ public:
             }
             auto sound = song_.track ? disc_sound(moment) : chip_sound(rate);
             if (!again && moment > song_.fade_from) for (auto& s : sound) s = std::int32_t(s * std::int64_t(song_.length - moment) / std::int64_t(song_.length - song_.fade_from));
+            if (moment < song_.fade_in) for (auto& s : sound) s = std::int32_t(s * std::int64_t(moment) / std::int64_t(song_.fade_in));
             for (const auto s : sound) out.push_back(std::int16_t(std::clamp(s / 3, -32768, 32767)));     // as loud as in the game, which leaves room for three sounds
             ++at_;
         }
@@ -99,6 +106,10 @@ public:
     unsigned seconds() const { return unsigned(at_ / rate_); }
     const Song* current() const { return playing_ < 0 ? nullptr : &song_; }
 
+    // The first track is a spoken warning. From the 16th on they are the sound of films, voices
+    // and music in one: the game plays them nowhere else, and all of them have subtitles.
+    static constexpr int last_track = 31, first_voiced = 16; static constexpr std::uint64_t spoken_end = 43 * rate_of_disc;
+    static constexpr bool is_voiced(int track, unsigned tracks) { return track == 1 || (tracks == last_track && track >= first_voiced); }
     static std::string track_key(int track) { char t[24]; std::snprintf(t, sizeof t, "track %02d", track); return t; }
     static std::string clock(unsigned seconds) { char t[16]; std::snprintf(t, sizeof t, "%u:%02u", seconds / 60, seconds % 60); return t; }
 

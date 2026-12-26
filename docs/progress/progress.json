@@ -1,5 +1,5 @@
 {
- "updated": "25 December 2026",
+ "updated": "26 December 2026",
  "status": {
   "done": "Done",
   "part": "Partly done",
@@ -550,7 +550,22 @@
     [
      "done",
      "Jukebox with order, repeat and shuffle",
-     "Also favourites, names of your own, and playing on while you walk."
+     "Music and voiced scenes are in separate lists. Also favourites, names of your own, and playing on while you walk."
+    ],
+    [
+     "done",
+     "Conversation log",
+     "Everything people have said, with who and where. L, or the top button of a gamepad."
+    ],
+    [
+     "done",
+     "Film theater",
+     "Watch the scenes you have seen again, one or all in order. The game waits and is left as it was."
+    ],
+    [
+     "done",
+     "The story so far",
+     "A short recap after a day away, up to where the player is and no further."
     ],
     [
      "done",
@@ -629,7 +644,7 @@
  "next": [
   [
    "Needs you",
-   "Play build 31",
+   "Play build 32",
    "A few hours of normal play would show whether the story works in order. Only separate scenes were tested here."
   ],
   [

@@ -9,6 +9,9 @@
 #   <12>     wait for a button
 #   <0e> <0f>  bold on, bold off
 #   <15><03> change colour (01 white, 02 yellow, 03 green, 04, 05, 07 ...), <14> back to normal
+# The sentences of "The story so far" (src/rules/story_so_far.inc) can be changed
+# like this, too: the whole sentence as it is, => and yours, up to 240 letters.
+#
 # Names in battle work too, for example:
 #
 # Killer Snake => Garden Snake

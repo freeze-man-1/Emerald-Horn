@@ -21,6 +21,19 @@ struct Line {
 struct Member { std::string name, level, hp; };
 struct Side { Picture picture; std::vector<std::string> lines; bool big = false; };      // big: takes most of the room (the map)
 
+// A text to read, longer than the page (the conversation log). It is laid out in
+// rows that fit; `up` says how many of them are below the last one shown.
+struct Reading {
+    struct Piece {
+        enum Kind { spoken, told, subtitle, place, event, answer, chosen } kind = told;
+        std::string name, text;                                      // the text is the game's: it isn't looked up in other languages
+    };
+    std::vector<Piece> pieces; int up = 0;
+    int page = 1, most_up = 0;                                       // found out while drawing: rows shown, and how far up it goes
+    struct Row { std::size_t piece; bool first, last; std::string text; float in; };
+    std::vector<Row> rows; int laid_out_for[2] = {};                 // kept, as measuring hundreds of lines takes a while. Clear it when `pieces` change
+};
+
 struct Page {
     std::vector<std::string> tabs; int tab = 0;
     std::vector<Line> lines; int selected = 0;
@@ -28,6 +41,7 @@ struct Page {
     std::string note;                                                // what has just happened: stands in the place of the help
     std::vector<Member> party; std::string party_note;
     std::optional<Side> side;
+    Reading* reading = nullptr;                                      // instead of the lines
     std::optional<float> progress;                                   // 0 to 1: a bar under the lines
     std::string progress_note;                                       // beside it
     // Behind it all: a picture that is laid out again and again, or one that fills the window.
@@ -61,6 +75,7 @@ public:
 private:
     struct Layout { float unit = 1; int dot = 1; Area logo, party, tabs, list, help; };
     Layout lay_out(int width, int height, const Page&) const;
+    void draw_reading(Canvas&, const Layout&, Reading&, Area);
     void draw_line(Canvas&, const Layout&, const Line&, Area, bool selected, int index);
     Letters& letters;
     struct Place { Area area; Spot spot; };

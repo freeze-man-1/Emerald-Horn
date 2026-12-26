@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace ed::window {
 namespace {
@@ -110,6 +111,52 @@ void MenuWindow::draw_line(Canvas& c, const Layout& l, const Line& english, Area
     const auto value = cut_to(letters, line.value, size, to - from); c.text(letters, from + (to - from - letters.width(value, size)) / 2, y, size, cyan, value);
 }
 
+// Names are in the colour that the game's windows have for them. What somebody says
+// goes on below the name's first letters, so that the names can be found quickly.
+void MenuWindow::draw_reading(Canvas& c, const Layout& l, Reading& r, Area in) {
+    using Piece = Reading::Piece; constexpr Colour name_colour{255, 218, 0}, pale{182, 190, 226};
+    const float u = l.unit, size = letter * u, step = 11.5f * u, indent = 10 * u, left = float(in.x) + 4 * u, room = float(in.w) - 14 * u;
+    if (r.rows.empty() || r.laid_out_for[0] != c.width || r.laid_out_for[1] != c.height) {
+        r.rows.clear(); r.laid_out_for[0] = c.width; r.laid_out_for[1] = c.height;
+        for (std::size_t i = 0; i < r.pieces.size(); ++i) {
+            const auto& p = r.pieces[i]; const auto begin = r.rows.size(); const bool answer = p.kind == Piece::answer || p.kind == Piece::chosen;
+            float at = p.kind == Piece::spoken ? letters.width(p.name, size) + 6 * u : answer ? indent + 9 * u : 0; std::string row; const float next = answer ? at : indent;
+            if (p.kind == Piece::place || p.kind == Piece::event) { r.rows.push_back({i, true, true, cut_to(letters, p.text, size, room), 0}); continue; }
+            const auto finish = [&] { r.rows.push_back({i, r.rows.size() == begin, false, std::exchange(row, {}), at}); at = next; };
+            if (p.kind == Piece::spoken && at > room * 0.7f) { r.rows.push_back({i, true, false, {}, 0}); at = indent; }      // a very long name has its own row
+            // Words stay whole where there are gaps between them; Japanese ends a row anywhere, but not before a sign that belongs to the letter in front.
+            const auto add = [&](const std::string& piece) { if (!row.empty() && letters.width(row + piece, size) > room - at) { finish(); row = piece.substr(std::min(piece.find_first_not_of(' '), piece.size())); } else row += piece; };
+            std::string word;
+            for (std::size_t k = 0; k < p.text.size();) {
+                const auto from = k; const auto one = next_letter(p.text, k); const bool wide = one >= 0x3000 && one < 0xFFF0;
+                if (one == U'\n') { add(word); word.clear(); finish(); continue; }
+                const bool sign = one == 0x3001 || one == 0x3002 || one == 0x300D || one == 0x300F || one == 0x30FC || one == 0x30FB || one == 0xFF01 || one == 0xFF1F || (one < 0x3000 && wide);
+                if ((one == U' ' || wide) && !sign && !word.empty()) { add(word); word.clear(); }
+                word += p.text.substr(from, k - from);
+            }
+            add(word); finish(); r.rows.back().last = true;
+        }
+    }
+    const int all = int(r.rows.size()), fits = std::max(1, int((float(in.h) - u) / step)); r.page = std::max(1, fits - 1); r.most_up = std::max(0, all - fits); r.up = std::clamp(r.up, 0, r.most_up);
+    if (!all) return;
+    const int first = std::max(0, all - fits - r.up); float y = float(in.y) + u;
+    for (int i = first; i < std::min(all, first + fits); ++i, y += step) {
+        const auto& row = r.rows[std::size_t(i)]; const auto& p = r.pieces[row.piece]; float x = left + row.in;
+        if (p.kind == Piece::place || p.kind == Piece::event) {      // a line across the page, with the words in it
+            const float s = size * 0.88f, wide = row.text.empty() ? 0 : letters.width(row.text, s) + 8 * u, middle_y = y + size * 0.55f, whole = float(in.w) - 8 * u; const float from = left + (whole - wide) / 2;
+            c.fill({int(left), int(middle_y), int(from - left), l.dot}, dark); c.fill({int(from + wide), int(middle_y), int(left + whole - from - wide), l.dot}, dark);
+            c.text(letters, from + 4 * u, y + (size - s) / 2, s, p.kind == Piece::place ? middle : emerald, row.text); continue;
+        }
+        if (p.kind == Piece::spoken && row.first) c.text(letters, left, y, size, name_colour, p.name);
+        if (p.kind == Piece::chosen && row.first) gem(c, int(x - 5 * u), int(y + size * 0.55f), std::max(2, int(2.6f * u)));
+        c.text(letters, x, y, size, p.kind == Piece::answer ? dim : p.kind == Piece::told || p.kind == Piece::subtitle ? pale : white, row.text);
+    }
+    if (r.most_up) {
+        const int track = in.h - int(4 * u), knob = std::max(int(12 * u), track * fits / all), at = (track - knob) * first / r.most_up; const Area bar{in.x + in.w - int(3 * u), in.y + int(2 * u), int(2 * u), track};
+        c.fill(bar, blue); c.fill({bar.x, bar.y + at, bar.w, knob}, middle);
+    }
+}
+
 void MenuWindow::draw(Canvas& c, const Page& page) {
     const auto l = lay_out(c.width, c.height, page); const float u = l.unit, size = letter * u; const int d = l.dot; places_.clear();
     const auto px = [&](float units) { return int(std::lround(units * u)); };
@@ -153,7 +200,8 @@ void MenuWindow::draw(Canvas& c, const Page& page) {
 
     window(l.list); auto in = l.list.inside(px(5)); 
     if (!page.title.empty()) { const auto title = say(page.title); c.text(letters, float(in.x) + 4 * u, float(in.y), size, gold, title); const float end = float(in.x) + 9 * u + letters.width(title, size); c.fill({int(end), in.y + int(size * 0.55f), std::max(0, in.x + in.w - int(end) - px(3)), d}, dark); in.y += px(heading_row); in.h -= px(heading_row); }
-    if (page.side && page.side->big) {
+    if (page.reading) draw_reading(c, l, *page.reading, in);
+    else if (page.side && page.side->big) {
         const auto a = room_for_picture(c.width, c.height, page); const auto& p = page.side->picture; if (!p.empty()) c.picture(p, {a.x, a.y, p.width, p.height});
         const float s = 8 * u, x = float(a.x + a.w) + 6 * u; float y = float(a.y);
         for (const auto& t : page.side->lines) { std::string_view text = t; float at = x;

@@ -19,7 +19,7 @@ inline Standing standing(std::string_view id, std::string_view section) {
     struct Known { std::string_view id; Tab tab; const char* heading; };
     static constexpr Known known[] = {
         {"quick_save", play, "Quick saves"}, {"quick_load", play, "Quick saves"}, {"slots", play, "Quick saves"},
-        {"party", play, "Your journey"}, {"guide", play, "Your journey"}, {"atlas", play, "Your journey"}, {"notes", play, "Your journey"}, {"statistics", play, "Your journey"}, {"jukebox", play, "Your journey"},
+        {"story", play, "Your journey"}, {"party", play, "Your journey"}, {"guide", play, "Your journey"}, {"atlas", play, "Your journey"}, {"notes", play, "Your journey"}, {"talk", play, "Your journey"}, {"statistics", play, "Your journey"}, {"jukebox", play, "Your journey"}, {"films", play, "Your journey"},
         {"note.sign", play, "Your note"},
         {"language", play, "The game"}, {"screenshot", play, "The game"}, {"undo", play, "The game"}, {"recommended", play, "The game"}, {"originals", play, "The game"}, {"launcher", play, "The game"}, {"quit", play, "The game"},
         {"port_view", picture, "Window"}, {"fullscreen", picture, "Window"}, {"shader", picture, "Window"}, {"filter_strength", picture, "Window"}, {"fill_sides", picture, "Window"},
@@ -28,7 +28,7 @@ inline Standing standing(std::string_view id, std::string_view section) {
         {"play_timer", picture, "Shown on top"}, {"show_fps", picture, "Shown on top"}, {"show_boxes", picture, "Shown on top"}, {"compare_looks", picture, "Shown on top"},
         {"walk_speed_percent", game, "Walking about"}, {"always_run", game, "Walking about"}, {"encounter_percent", game, "Walking about"}, {"skip_weak_encounters", game, "Walking about"}, {"mouse", game, "Walking about"},
         {"instant_text", game, "Less waiting"}, {"skip_voices", game, "Less waiting"}, {"disc_speed", game, "Less waiting"},
-        {"explain", game, "Help"}, {"shop_compare", game, "Help"}, {"sort_bags", game, "Help"},
+        {"explain", game, "Help"}, {"shop_compare", game, "Help"}, {"talk_log", game, "Help"}, {"sort_bags", game, "Help"}, {"story_so_far", game, "Help"},
         {"live_map", game, "Maps"}, {"goal_help", game, "Maps"}, {"map_look", game, "Maps"}, {"map_chests", game, "Maps"}, {"map_notes", game, "Maps"}, {"guide_map", game, "Maps"}, {"map_corner", game, "Maps"}, {"map_size", game, "Maps"},
         {"resume", game, "Going back and on"}, {"rewind", game, "Going back and on"}, {"debug_menu", game, "Going back and on"},
         {"original_code", extras, "Unfinished parts"},
@@ -37,6 +37,7 @@ inline Standing standing(std::string_view id, std::string_view section) {
         {"enemy_damage_percent", battle, "Enemies"}, {"enemy_magic_damage_percent", battle, "Enemies"}, {"enemy_action_points_percent", battle, "Enemies"}, {"enemy_hp_percent", battle, "Enemies"}, {"enemy_attack_percent", battle, "Enemies"},
         {"enemy_defense_percent", battle, "Enemies"}, {"most_enemies", battle, "Enemies"},
     };
+    if (id == "story.off") return {Tab(-1), 0, ""};                  // on no page while it is switched off
     if (id == "resume") return {play, -1, ""};                      // the menu's first line, not the setting of that name
     if (id.starts_with("rule.") || id.starts_with("host.")) id.remove_prefix(5);
     for (int i = 0; i < int(std::size(known)); ++i) if (known[i].id == id) return {known[i].tab, i, known[i].heading};
