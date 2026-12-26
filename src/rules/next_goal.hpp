@@ -16,6 +16,7 @@ using Place = std::pair<int, int>;                                   // area, ro
 struct Step {
     int place = 0;                                                   // a number of the save list's names
     int until[2] = {-1, -1};                                         // flag_number(...): either of them, and it is done
+    int closed[2] = {-1, -1};                                        // people bar the way from this area to that one meanwhile
 };
 std::vector<Step> all_steps();
 // Which step comes now: the one after the last that is done, for some may be left out.

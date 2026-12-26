@@ -412,7 +412,8 @@ inline bool order_target(Machine& m, std::uint8_t order) {
     if (f.order & 0x80) { f.order = order; ++ram[effects_running]; }
     m.cpu.x = std::uint8_t(f.task); m.go_back(); m.spend(80); return true;
 }
-inline bool target_task_valid(Machine& m) { const auto ram = game(m); return in_fight(m) && ram[memory::target] < combatant_count && ram[stats(0xEB4A) + std::uint32_t(ram[memory::target])] < most_tasks; }
+// Who isn't on the field has no figure: task 255 then, and the original looks it up all the same.
+inline bool target_task_valid(Machine& m) { return in_fight(m) && game(m)[memory::target] < combatant_count; }
 inline bool target_reacts(Machine m) { return target_task_valid(m) && order_target(m, m.cpu.a); }
 inline bool target_trembles(Machine m) {
     if (!target_task_valid(m)) return false;
@@ -497,7 +498,7 @@ inline std::uint8_t new_buttons(Memory ram) { return ram[pressed_so_far] |= ram[
 
 inline bool go_to(Machine& m, int address, unsigned cycles) { m.cpu.pc = std::uint16_t(address); m.spend(cycles); return true; }
 inline bool player_ready(Machine& m) {
-    const auto ram = game(m); return in_fight(m) && ram[memory::attacker] < combatant_count && ram[stats(0xEB4A) + std::uint32_t(ram[memory::attacker])] < most_tasks;
+    return in_fight(m) && game(m)[memory::attacker] < combatant_count;
 }
 // Walks with the pad, attacks whoever is in the way, or opens the menu.
 inline bool player_waits(Machine& m, unsigned cycles) {

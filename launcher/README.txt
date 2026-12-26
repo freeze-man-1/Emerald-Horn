@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, build 35: the screen is waited for, pause in the background, better goal marker, nearly all remaining original code replaced; since 34: voices back)
+EMERALD DRAGON - PC PORT (static recompilation, build 36: pictures in the right order while running under Wine, F1 > Picture > Drawn with, the way into Fort Apas, more fights without original code; since 35: the screen is waited for, pause in the background)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.

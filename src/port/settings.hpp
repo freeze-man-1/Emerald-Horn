@@ -31,7 +31,7 @@ struct ExtraSettings { unsigned sort_bags = 0, debug_menu = 0, disc_speed = 1, m
     resume = 0, rewind = 1, shop_compare = 2, instant_text = 0, skip_voices = 1, always_run = 0,
     less_flashing = 0, colour_filter = 0, colours = 0, play_timer = 0, guide_map = 0, explain = 0, sharp_letters = 0,
     smooth_motion = 0, filter_strength = 100, compare_looks = 1,
-    mouse = 1, vsync = 1, pause_away = 1,
+    mouse = 1, vsync = 1, drawing = 0, pause_away = 1,
     talk_log = 1, story_so_far = 2, goal_help = 2, live_map = 2, map_look = 0, map_chests = 1, map_corner = 0, map_size = 1, map_notes = 1,
     after_song = 1, only_favourites = 0, jukebox_along = 0,           // the jukebox
     original_code = 1, language = 0; };
@@ -52,6 +52,7 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
         {"pixel_style", &extra.pixel_style, 0, unsigned(PixelStyle::count) - 1, "Video", "Pixel style", "From an internal resolution of 2x on", {{"Sharp squares", 0}, {"Clean lines", 1}, {"Smooth edges", 2}, {"Rounded", 3}, {"Painted", 4}, {"Long slopes", 5}}},
         {"sharp_letters", &extra.sharp_letters, 0, 1, "Video", "Letters", "Outlines stay clean at any size", {{"Original", 0}, {"Smooth outlines", 1}}},
         {"vsync", &extra.vsync, 0, 1, "Video", "Wait for the screen", "No picture is torn in two while you run", off_on},
+        {"drawing", &extra.drawing, 0, 2, "Video", "Drawn with", "If the picture jumps while you run, try the others. Shaders need Automatic", {{"Automatic", 0}, {"Direct3D", 1}, {"OpenGL", 2}}},
         {"pause_away", &extra.pause_away, 0, 1, "Game", "Pause in the background", "While another window is in use, the game waits in silence", off_on},
         {"smooth_motion", &extra.smooth_motion, 0, 1, "Video", "Smooth motion", "On screens faster than 60 Hz, while walking about", off_on},
         {"filter_strength", &extra.filter_strength, 0, 300, "Video", "Shader strength", "Of lines, masks and grids", percent({25, 50, 75, 100, 150, 200, 300})},
@@ -143,7 +144,7 @@ inline std::optional<long> original_value(std::string_view name) {
     for (const auto& [known, value] : values) if (known == name) return value;
     return std::nullopt;
 }
-inline constexpr std::string_view without_original[] = {"vsync", "pause_away", "filter_strength", "compare_looks", "original_code", "map_look", "map_chests", "map_corner", "map_size", "map_notes", "guide_map", "after_song", "only_favourites", "jukebox_along",
+inline constexpr std::string_view without_original[] = {"vsync", "drawing", "pause_away", "filter_strength", "compare_looks", "original_code", "map_look", "map_chests", "map_corner", "map_size", "map_notes", "guide_map", "after_song", "only_favourites", "jukebox_along",
     "random_items", "random_shops", "random_enemies"};          // which parts a seed mixes up; without one they do nothing
 
 // Those that a comparison of before and after is for. What can only be seen while something moves isn't among them.
