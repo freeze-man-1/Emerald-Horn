@@ -89,6 +89,8 @@ int main(int argc, char** argv) {
     compare("voice, play", 0xE03C, cases, [&](Side& a, Side& b) {
         const int length = int(g() & 0xFFFF), at = int(g() & 0xFFFF), mode = int(g() % 3 ? g() & 0x80 : g() & 0xFF), rate = int(g() % 20);
         both(a, b, [&](Side& s) { s.word(0x20F8, length); s.word(0x20FA, at); s.ram(0x20FE) = std::uint8_t(mode); s.ram(0x20FF) = std::uint8_t(rate); s.ram(0x22AA) = 14; });
+        const int before = int(g() % 4);                                                             // nothing, one that is over, half over, or still going on
+        both(a, b, [&](Side& s) { auto& v = s.bus->adpcm; v.end_irq = before == 1; v.half_irq = before == 2; v.playing = before == 3; v.control = before == 3 ? 0x60 : 0; if (before == 3) { v.length = 0x9000; v.sample_rate = 8; } });
     }, same_voice);
     std::printf(wrong ? "%ld differences\n" : "no differences\n", wrong);
     return wrong != 0;

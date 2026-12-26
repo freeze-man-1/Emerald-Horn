@@ -71,8 +71,10 @@ void one_voice_byte(Guest& g) {
 }
 // ad_play: plays from the voice chip's memory. _dl: bit 7 repeat, the rest nonzero to play the same again.
 void play_voice(Guest& g) {
-    const bool playing = (g.get(0x180C) & 1) || (g.get(0x1803) & 4) || (g.get(0x180D) & 0x20) || (g.get(0x180C) & 8);
-    if (playing) { g.result(1); return g.go_back(); }
+    // Bit 0 of $180c only says that the last one is over (or nearly, $1803): the caller finds that in X. It is no reason to refuse.
+    const int ended = g.get(0x180C) & 1; g.cpu.x = std::uint8_t(ended ? ended : g.get(0x1803) & 4);
+    const int asked = g.get(0x180D) & 0x20, playing = asked ? asked : g.get(0x180C) & 8;
+    if (playing) { g.result(playing); return g.go_back(); }
     const int mode = g.get(dx); g.put(0x22A5, mode & 0x80);
     if (!(mode & 0x7F)) {
         g.word(0x22A8, g.word(bx)); g.word(0x22A6, g.word(ax));
