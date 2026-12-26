@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, build 33: next goal corrected, with a star on more people; since 32: conversation log, film theater, the story so far, a jukebox with music and voices apart)
+EMERALD DRAGON - PC PORT (static recompilation, build 34: spoken lines are back in cutscenes and rooms, MIT license; since 33: next goal corrected)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
