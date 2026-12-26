@@ -10,6 +10,7 @@
 #include "connecting_routines.hpp"
 #include "connecting_menus.hpp"
 #include "connecting_story.hpp"
+#include "connecting_rest.hpp"
 #include "connecting_start.hpp"
 #include "japanese_routines.hpp"
 #include "film_core_moved.hpp"
@@ -307,11 +308,11 @@ public:
 private:
     // Routines that work on the graphics chip as well as on memory.
     static constexpr std::size_t live_count = std::size(direction_live_table) + std::size(film_live_table) + std::size(letter_table) +
-        std::size(kernel::live_table) + std::size(menu::live_table) + std::size(shop::live_table) + std::size(saves::live_table) + std::size(fight_flow::live_table) + std::size(areas::live_table) + std::size(fight::live_table) + std::size(glue::live_table) + std::size(links::live_table) + std::size(links::menu_live_table) + std::size(links::story_live_table) + std::size(links::map_live_table) + std::size(links::start_live_table) + std::size(links::japanese_live_table);
+        std::size(kernel::live_table) + std::size(menu::live_table) + std::size(shop::live_table) + std::size(saves::live_table) + std::size(fight_flow::live_table) + std::size(areas::live_table) + std::size(fight::live_table) + std::size(glue::live_table) + std::size(links::live_table) + std::size(links::menu_live_table) + std::size(links::story_live_table) + std::size(links::rest_live_table) + std::size(links::map_live_table) + std::size(links::start_live_table) + std::size(links::japanese_live_table);
     static const LiveRoutine& live(std::size_t i) {
         static const auto all = [] {
             std::vector<LiveRoutine> r; const auto add = [&](const auto& table) { r.insert(r.end(), std::begin(table), std::end(table)); };
-            add(direction_live_table); add(film_live_table); add(letter_table); add(kernel::live_table); add(menu::live_table); add(shop::live_table); add(saves::live_table); add(fight_flow::live_table); add(areas::live_table); add(fight::live_table); add(glue::live_table); add(links::live_table); add(links::menu_live_table); add(links::story_live_table); add(links::map_live_table); add(links::start_live_table); add(links::japanese_live_table);
+            add(direction_live_table); add(film_live_table); add(letter_table); add(kernel::live_table); add(menu::live_table); add(shop::live_table); add(saves::live_table); add(fight_flow::live_table); add(areas::live_table); add(fight::live_table); add(glue::live_table); add(links::live_table); add(links::menu_live_table); add(links::story_live_table); add(links::rest_live_table); add(links::map_live_table); add(links::start_live_table); add(links::japanese_live_table);
             return r;
         }();
         return all[i];
@@ -332,7 +333,7 @@ private:
     }
     // English doesn't use the Japanese version's own.
     static bool right_here(std::size_t i) { return right_here(live_right(), i) && (language::is_japanese() || !language::only_japanese(live(i).name)); }
-    template <std::size_t n> static bool right_here(const std::bitset<n>& both, std::size_t i) { return !language::is_japanese() || both[i]; }
+    template <std::size_t n> static bool right_here(const std::bitset<n>& both, std::size_t i) { return both[i]; }
     static const std::bitset<live_count>& live_right() { static const auto t = [] { std::bitset<live_count> b; for (std::size_t i = 0; i < live_count; ++i) b[i] = !left_out(live(i).name); return b; }(); return t; }
     static bool fits(std::size_t i, const pce::Bus& bus, const pce::Cpu& cpu) {
         const auto& r = live(i);

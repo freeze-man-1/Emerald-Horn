@@ -252,7 +252,10 @@ inline std::optional<Effects> leave_party(Ram ram, Registers, const Tuning&) {
 inline std::optional<Effects> face(Ram ram, Registers, const Tuning&) {
     const Script script(ram); Loaded stage(ram);
     const auto task = stage.person(script.operand(1), ram[acting_as]); const auto way = script.operand(2);
-    if (!script.valid() || !task || stage.tasks[*task].figure >= most_figures) return std::nullopt;
+    if (!script.valid()) return std::nullopt;
+    // Somebody who isn't on the stage: the original turned a figure that doesn't exist. Nothing happens here.
+    if (!task) return done({}, ram, 3);
+    if (stage.tasks[*task].figure >= most_figures) return std::nullopt;
     stage.face(*task, way);
     return done(changes(stage), ram, 3);
 }
@@ -392,6 +395,24 @@ template <bool give> std::optional<Effects> item(Ram ram, Registers, const Tunin
     }
     if (asked >= 0) out.writes.push_back({work(0x3225), std::uint8_t(asked)});
     script.push(out, answer);
+    return done(std::move(out), ram, 1);
+}
+// Hands the item that was found to somebody who trades for it. What has no price is not
+// given away: the answer is 255 then. All that is known of it comes to where the menus look, too.
+inline std::optional<Effects> hand_over(Ram ram, Registers, const Tuning&) {
+    const Script script(ram); const int place = ram[work(0x3281)], thing = place < 5 * bag_size ? ram[bags + place] : 0xFF;
+    if (thing >= item_count) return std::nullopt;
+    Effects out; int price = 0;
+    for (int i = 0; i < 13; ++i) {
+        const auto value = ram[memory::in_code(0x6B, std::uint16_t(0x6A14 + i * item_count + thing))]; out.writes.push_back({work(0x3241) + std::uint32_t(i), value});
+        if (i == 3 || i == 4) price |= value;
+    }
+    if (price) {
+        const int last = place | (bag_size - 1);
+        for (int i = place; i < last; ++i) out.writes.push_back({std::uint32_t(bags + i), ram[bags + i + 1]});
+        out.writes.push_back({std::uint32_t(bags + last), 0});
+    }
+    script.push(out, price ? thing : 0xFF);
     return done(std::move(out), ram, 1);
 }
 inline int three_bytes(Ram ram, std::uint32_t at) { return ram[at] | ram[at + 1] << 8 | ram[at + 2] << 16; }
@@ -1085,19 +1106,16 @@ inline bool look_behind_everybody(Machine m) {                   // after the ba
     return true;
 }
 
-// A masked figure's outline is the chain of cover pieces. The original's
+// A figure's outline is the chain of cover pieces. The original's
 // 6b:606c/6097/6707 path does the same allocation in several small routines.
 inline bool figure_outline(Machine m) {
-    // The original starts with BBS0 $84: bit 0 means the current picture is busy.
-    if (m.get(0x2084) & 1) return false;
+    // Bit 0: the current picture is busy, everybody stays as they are.
+    if (m.get(0x2084) & 1) { m.go_back(); m.spend(6); return true; }
     if (m.cpu.mpr[1] != 0xF8 || m.cpu.y >= most_figures) return false;
     auto ram = game(m); Loaded stage(ram); auto& figure = stage.figures[m.cpu.y];
-    if (!(figure.flags & figure_flag::masked)) return false;            // the unmasked variant stays original for now
-    const auto parts = stage.book->cover_parts(m.cpu.a);
-    if (parts.empty()) return false;
-    for (const auto& part : parts) if (part.shape == 6) return false;   // lower-half pieces are a separate variant
     const int x = m.get(0x205E) | m.get(0x205F) << 8, y = m.get(0x2060) | m.get(0x2061) << 8;
-    if (!stage.outline(figure, m.cpu.a, x, y) || (figure.first_piece & 0x80)) return false;
+    if (!stage.outline(figure, m.cpu.a, x, y)) return false;
+    if (figure.first_piece & 0x80) { keep(m, stage); m.go_back(); m.spend(200); return true; }        // nothing to hide
     int last = figure.first_piece;
     for (int guard = 0; guard < int(stage.pieces.size()); ++guard) {
         const int next = stage.pieces[std::size_t(last)].next;
@@ -1113,18 +1131,15 @@ inline bool figure_outline(Machine m) {
 // Picture::draw_mask performs the same 16 words followed by 48 zero words as
 // the original's 621b/6335/6369/64ac sequence.
 inline bool look_behind_one(Machine m) {
-    // The original starts with BBS0 $84 and leaves the call to the next frame if busy.
-    if (m.get(0x2084) & 1) return false;
+    if (m.get(0x2084) & 1) { m.go_back(); m.spend(6); return true; }
     if (m.cpu.mpr[1] != 0xF8 || m.cpu.y >= most_figures) return false;
     auto ram = game(m); Loaded stage(ram); auto& figure = stage.figures[m.cpu.y];
-    if (!(figure.flags & figure_flag::masked)) return false;
     const int original_y = m.cpu.y;
     int last = m.cpu.x;
     if (!(figure.first_piece & 0x80)) {
         for (int at = figure.first_piece, guard = 0; guard < int(stage.pieces.size()); ++guard) {
             if (at >= stage.pieces.size()) return false;
             const auto& piece = stage.pieces[std::size_t(at)];
-            if (piece.shape == 6) return false;
             last = at;
             if (piece.next == last_piece) break;
             at = piece.next;
@@ -1675,6 +1690,7 @@ inline constexpr Routine direction_table[] = {
     {"count room",       0x6E, 0x6BE6, {0xAD,0x80,0x32,0xF0,0x14,0x20,0x37,0x6C}, directions::count_room},
     {"give item",        0x6E, 0x6C42, {0xAD,0x80,0x32,0xF0,0x24,0x20,0x37,0x6C}, directions::item<true>},
     {"find item",        0x6E, 0x6CA3, {0xAD,0x80,0x32,0xF0,0x21,0x20,0x37,0x6C}, directions::item<false>},
+    {"hand over",        0x6E, 0x6D00, {0xAC,0x81,0x32,0xB9,0x05,0xEA,0x20,0x63}, directions::hand_over},
     {"pay",              0x6E, 0x6E1F, {0x44,0x09,0x20,0x5D,0x48,0x2C,0xB2,0x68}, directions::change_money<-1>},
     {"earn",             0x6E, 0x6E56, {0x20,0xEC,0x48,0x20,0x5D,0x48,0x2C,0xB2}, directions::change_money<1>},
     {"enough money",     0x6E, 0x6E49, {0x20,0x0D,0x49,0x62,0x90,0x01,0x1A,0x20}, directions::enough_money},

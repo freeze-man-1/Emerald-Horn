@@ -494,7 +494,8 @@ int main() {
         for (std::size_t i = 0; i < all.size(); ++i) { const std::string t = all[i].text; CHECK(once.insert(t).second && t.size() > 8 && t.size() <= 240 && t.find_first_of("0123456789#") == t.npos); for (const char c : t) CHECK(c >= 32 && c < 127);
             if (all[i].kind != Happening::chapter) CHECK(t.back() == '.' && flags.insert(all[i].note).second); else CHECK(i + 1 < all.size() && all[i + 1].kind != Happening::chapter); }
         std::size_t lines = 0; std::string title; for (const auto& s : steps) {              // step by step through the whole story
-            if (s.until[0] < 0 || s.until[0] >= guide::flag_number(2, 0)) continue; const auto words = text_of(s.until[0]); CHECK(!words.empty()); noted.insert(s.until[0]); const auto now = told(); CHECK(!now.empty()); if (s.until[0] != 68) CHECK(has(words));      // 68 comes only after 22, when everybody leaves the village
+            if (s.until[0] < 0 || s.until[0] >= guide::flag_number(2, 0) || std::set{216, 217, 152}.contains(s.until[0])) continue;      // who only comes and goes, or is chased, is not told
+            const auto words = text_of(s.until[0]); CHECK(!words.empty()); noted.insert(s.until[0]); const auto now = told(); CHECK(!now.empty()); if (s.until[0] != 68) CHECK(has(words));      // 68 comes only after 22, when everybody leaves the village
             std::size_t n = 0; for (const auto& c : now) { CHECK(!c.lines.empty()); n += c.lines.size(); } CHECK(n + 1 >= lines); lines = n; const auto last = recap::lately(now, 3); CHECK(last.size() == std::min<std::size_t>(n, 3) && last.back() == now.back().lines.back());
         }
         CHECK(told().size() == std::size_t(std::count_if(all.begin(), all.end(), [](const Happening& h) { return h.kind == Happening::chapter; })));

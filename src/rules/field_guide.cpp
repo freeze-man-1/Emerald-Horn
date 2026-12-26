@@ -218,7 +218,13 @@ std::vector<Exit> ScriptReader::ways(int room, bool every_way) const {
     for (std::size_t i = 0; i < all.size(); ++i) {                   // somebody opens, takes along, or a scene ends elsewhere
         const auto stands = place_of(all[i], i); Found does; for (int id = 1; id < 0x80; ++id) if (id != set_up && !(i == 0 && id == on_every_step)) if (const int start = entry(all[i], id)) follow(start, every_way, does, room);
         const bool there = does.exits.empty() || is_there(all[i], i);
-        for (auto& e : does.exits) { if (e.places.empty()) { e.places = stands; e.there = there; } found.exits.push_back(std::move(e)); }
+        // Where the leader stands, as a person's script asks it, is only about lining up with them: one goes where they are,
+        // or for a figure nobody sees where one steps to set it off.
+        const auto step = found.set_off.find(int(i)); const bool stepped_on = i && stands.empty() && step != found.set_off.end() && !step->second.empty();
+        for (auto& e : does.exits) {
+            if (stepped_on) e.places = step->second; else if (e.places.empty() || (i && !stands.empty())) { e.places = stands; e.there = there; }
+            found.exits.push_back(std::move(e));
+        }
     }
     std::vector<Exit> out; for (auto& e : found.exits) if (std::find(out.begin(), out.end(), e) == out.end()) out.push_back(std::move(e));
     return out;

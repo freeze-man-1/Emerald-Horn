@@ -32,7 +32,7 @@ struct Guest {
 enum Place : std::uint16_t {
     voice_write = 0xE039, voice_play = 0xE03C, backup_format = 0xE048, get_letter = 0xE060,
     multiply_words = 0xE0C3, has_memory = 0xE0DE,
-    voice_write_bytes = 0xFE00, voice_write_picture = 0xFE01, voice_write_banks = 0xFE02,
+    voice_write_bytes = 0xFE00, voice_write_picture = 0xFE01, voice_write_banks = 0xFE02, voice_write_stored = 0xFE03,
 };
 
 // ad_write: copies memory into the voice chip's own memory.
@@ -40,7 +40,7 @@ void begin_voice_write(Guest& g) {
     g.result(g.get(0x180B) & 3);
     if (g.cpu.a) return g.go_back();                                 // busy with the disc
     if (g.word(cx) != 0xFFFF) {                                      // $ffff: go on where the last one ended
-        g.put(0x1808, g.get(cx)); g.put(0x1809, g.get(cx + 1));
+        g.cpu.x = g.get(cx); g.cpu.y = g.get(cx + 1); g.put(0x1808, g.cpu.x); g.put(0x1809, g.cpu.y);
         g.put(0x180D, g.get(0x180D) | 3); g.put(0x180D, g.get(0x180D) & ~1); g.put(0x180D, g.get(0x180D) & ~2);
     }
     const int from = g.get(dx + 1);
@@ -57,16 +57,22 @@ void begin_voice_write(Guest& g) {
     g.spend(60);
 }
 void one_voice_byte(Guest& g) {
-    if (g.get(0x180C) & 4) return g.spend(12);                       // still storing the last one
-    const auto place = g.cpu.pc; const int page = g.get(dx + 1), at = g.word(bx), left = (g.word(ax) - 1) & 0xFFFF;
+    const auto place = g.cpu.pc; if (place != voice_write_bytes && g.get(0x180C) & 4) return g.spend(12);       // still storing the last one
+    const int page = g.get(dx + 1), at = g.word(bx), left = (g.word(ax) - 1) & 0xFFFF;
     g.put(0x180A, g.get(at)); g.word(ax, left);
     if (place == voice_write_picture) g.put(bx, g.get(bx) ^ 1); else g.word(bx, at + 1);
     if (place == voice_write_banks && left && !((at + 1) & 0x1FFF)) {
         g.put(dx, g.get(dx) + 1); g.cpu.mpr[std::size_t(page)] = g.get(dx); g.word(bx, page << 13);
     }
+    if (place == voice_write_bytes) { g.cpu.pc = voice_write_stored; return g.spend(25); }     // this way every one is stored before it goes on
     if (left) return g.spend(45);
     if (place == voice_write_picture) g.put(0x2272, 0);
     if (place == voice_write_banks) g.cpu.mpr[std::size_t(page)] = g.get(0x2268);
+    g.cpu.a = 0; g.go_back();
+}
+void voice_byte_stored(Guest& g) {
+    if (g.get(0x180C) & 4) return g.spend(12);
+    if (g.word(ax)) { g.cpu.pc = voice_write_bytes; return g.spend(20); }
     g.cpu.a = 0; g.go_back();
 }
 // ad_play: plays from the voice chip's memory. _dl: bit 7 repeat, the rest nonzero to play the same again.
@@ -79,14 +85,14 @@ void play_voice(Guest& g) {
     if (!(mode & 0x7F)) {
         g.word(0x22A8, g.word(bx)); g.word(0x22A6, g.word(ax));
         const int rate = g.get(dx + 1);
-        if (rate >= 16) { g.result(rate); g.flag(pce::C, true); return g.go_back(); }
+        if (rate >= 16) { g.result(rate); g.cpu.nz(std::uint8_t(rate - 16)); g.flag(pce::C, true); return g.go_back(); }
         g.put(0x22AA, rate);
         g.put(0x1808, g.get(0x22A8)); g.put(0x1809, g.get(0x22A9)); g.put(0x180D, g.get(0x180D) | 8); g.get(0x180A); g.put(0x180D, g.get(0x180D) & ~8);
         g.put(0x1808, g.get(0x22A6)); g.put(0x1809, g.get(0x22A7)); g.put(0x180D, g.get(0x180D) | 0x10); g.put(0x180D, g.get(0x180D) & ~0x10);
-        g.put(0x180E, g.get(0x22AA));
+        g.put(0x180E, g.get(0x22AA)); g.cpu.x = g.get(0x22A6); g.cpu.y = g.get(0x22A7); g.flag(pce::C, false);
     }
     g.put(0x1802, g.get(0x1802) | 8); g.put(0x180D, 0x60);
-    g.spend(250); g.cpu.a = 0; g.go_back();
+    g.spend(250); g.result(0x60); g.cpu.a = 0; g.go_back();
 }
 // An empty backup memory: name, its end, its first free place, and no files.
 constexpr std::array<std::uint8_t, 18> empty_backup{'H', 'U', 'B', 'M', 0x00, 0x88, 0x10, 0x80};
@@ -258,6 +264,7 @@ bool run(pce::Bus& bus, pce::Cpu& cpu) {
     switch (cpu.pc) {
     case voice_write: begin_voice_write(g); return true;
     case voice_write_bytes: case voice_write_picture: case voice_write_banks: one_voice_byte(g); return true;
+    case voice_write_stored: voice_byte_stored(g); return true;
     case voice_play: play_voice(g); return true;
     case backup_format: format_backup(g); return true;
     case get_letter: if (!bus.card_data_only) return false; letter(g); return true;   // a real card has the letters

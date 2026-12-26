@@ -265,7 +265,8 @@ private:
         const auto inside = [&](double x, double y, double edge) { return x > view.room.x + edge && y > view.room.y + edge && x < view.room.x + view.room.w - edge && y < view.room.y + view.room.h - edge; };
         const std::size_t step = std::max<std::size_t>(1, std::size_t(std::ceil(6 * unit / view.scale)));
         for (std::size_t i = step; i + step / 2 < trail_.size(); i += step) { const double x = view.x(trail_[i].first + 0.5), y = view.y(trail_[i].second + 0.5); if (inside(x, y, 2 * unit)) atlas::draw_dot(to, x, y, unit); }
-        if (star_) if (const double x = view.x(star_->first), y = view.y(star_->second); inside(x, y, 3 * unit)) atlas::draw_star(to, x, y, unit);
+        // Further away than this part of the map shows: at its edge, in that direction.
+        if (star_ && view.room.w > 12 * unit && view.room.h > 12 * unit) atlas::draw_star(to, std::clamp(view.x(star_->first), view.room.x + 5 * unit, view.room.x + view.room.w - 5 * unit), std::clamp(view.y(star_->second), view.room.y + 5 * unit, view.room.y + view.room.h - 5 * unit), unit);
     }
 
     void draw(const pce::Bus& bus, const FieldGuide& guide, const ExtraSettings& set, Kind kind, int leader_x, int leader_y, int width, int height) {

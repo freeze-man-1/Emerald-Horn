@@ -90,6 +90,9 @@ IN-GAME MENU (F1)
   now. Q and E (LB and RB), or a click on a side, show one of them alone; Esc
   leads back to the list. "Before and after" (page Picture) switches it off.
   Your choices are kept in mods\menu-choices.txt. Delete it to forget them.
+  Wait for the screen (on) keeps pictures from being torn in two. Pause in the
+  background (page Game, on): with another window in use the game waits in silence.
+  On Linux with Wine the port asks the desktop, a minute at a time, not to go dark.
   Smooth motion is for screens faster than 60 Hz. While you walk about, pictures
   between two steps are shown. Battles, menus and films stay as they were, and
   the picture comes about 1/60 second later. On a 60 Hz screen it does nothing.

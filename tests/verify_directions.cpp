@@ -271,7 +271,7 @@ int main(int argc, char** argv) {
         const std::string name = r.name; if (only && name != only) continue;
         t.prepare(); auto s = start(r.bank, r.address); auto& w = *(&t);
         s.a = std::uint8_t(t.g());
-        if (name == "face") { w.operand(1) = std::uint8_t(t.one_in(3) ? 0x80 : t.one_in(3) ? 0xFF : t.below(48)); w.operand(2) = std::uint8_t(t.below(8)); }
+        if (name == "face") { w.operand(1) = std::uint8_t(t.one_in(3) ? 0x80 : t.one_in(3) ? 0xFF : t.below(48)); w.operand(2) = std::uint8_t(t.below(8)); const int who = w.operand(1); if ((who < 0x80 || who == 0xFF) && w.e(0xED54 + (who == 0xFF ? w.w(0x20A4) : who)) >= 38) continue; }
         if (name == "leave" || name == "enter" || name == "join party" || name == "leave party") for (int f = 0; f < 32; ++f) if (w.w(0x2D81 + f) > 7) w.w(0x2D81 + f) = 0;
         if (name == "enter" && t.one_in(2)) w.w(0x20A4) = 0;
         if (name == "leave party" || name == "join party") for (int i = 1; i < 5; ++i) { if (!t.one_in(2)) break; w.w(0x2FEF + i) = std::uint8_t(t.walkers.empty() ? 0xFF : t.walkers[t.below(unsigned(t.walkers.size()))]); }
@@ -288,6 +288,7 @@ int main(int argc, char** argv) {
             for (int i = 0; i < 5; ++i) w.e(0xE80A + i) = std::uint8_t(t.one_in(4) ? 0 : (1 + t.below(9)) | (t.one_in(4) ? 0x80 : 0));
             for (int i = 0; i < 40; ++i) w.e(0xEA05 + i) = std::uint8_t(t.one_in(6) ? 0 : 1 + t.below(12));
             w.w(0x3280) = std::uint8_t(t.one_in(2) ? 0 : 1 + t.below(9)); w.w(0x327D) = std::uint8_t(t.below(14)); }
+        if (name == "hand over") { const int place = int(t.below(40)); w.w(0x3281) = std::uint8_t(place); for (int i = 0; i < 40; ++i) w.e(0xEA05 + i) = std::uint8_t(t.below(item_count)); }
         if (name.find("chest") != std::string::npos) { const int used = int(t.below(65)); for (int i = 0; i < 64; ++i) w.e(0xE7BD + i) = std::uint8_t(i < used ? 1 + t.below(200) : 0); w.w(0x3281) = std::uint8_t(t.below(64)); w.w(0x327D) = std::uint8_t(1 + t.below(200)); }
         if (name == "pay" || name == "earn" || name == "enough money") for (int i = 0; i < 3; ++i) { w.e(0xE7AE + i) = std::uint8_t(t.g()); w.w(0x3471 + i) = std::uint8_t(t.one_in(3) ? w.e(0xE7AE + i) : t.g()); }
         if (name == "music is loaded") w.w(0x2643) = std::uint8_t(w.w(0x2642) + t.below(2));

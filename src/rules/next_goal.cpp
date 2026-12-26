@@ -24,7 +24,7 @@ constexpr Step steps[] = {
     {17, {story(52)}}, {18, {story(12)}}, {18, {story(13)}}, {18, {story(14)}}, {17, {story(53)}}, {19, {story(16)}}, {17, {story(54)}}, {17, {story(17)}},
     // Past the fort, Hvovi and the forest
     {20, {story(212)}}, {20, {story(215)}}, {20, {story(214)}}, {28, {story(58)}}, {28, {scene(23)}}, {28, {story(18)}}, {34, {story(19)}}, {28, {story(211)}}, {28, {story(56)}},
-    {29, {story(20)}}, {27, {story(59)}}, {32, {story(22)}}, {31, {story(68)}}, {33, {story(23)}},
+    {29, {story(20)}}, {27, {story(59)}}, {32, {story(216)}}, {32, {story(217)}}, {32, {story(152)}}, {32, {story(21)}}, {32, {story(22)}}, {31, {story(68)}}, {33, {story(23)}},
     // The way back to Eirvad
     {20, {story(220)}}, {20, {story(24)}}, {17, {scene(88)}}, {17, {story(25)}}, {17, {story(104)}}, {5, {story(26)}}, {5, {story(155)}}, {15, {story(223)}}, {15, {story(27)}},
     // Avesta

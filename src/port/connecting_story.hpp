@@ -151,6 +151,46 @@ template <int Way> bool target_does(Core& m) { m.cpu.a = Way; return m.jump(0x7F
 inline bool target_is_hit(Core& m) { return target_does<14>(m); }
 // @6f:7f50 target does 12
 inline bool target_12(Core& m) { return target_does<12>(m); }
+// Somebody is called to help. It is made ready first (the engine has its numbers).
+// @6f:765f summoned: what is done
+inline bool summoned(Core& m) { return call(m, 0x765F, 0x6EA5); }
+// @6f:7662 summoned: its script
+inline bool summoned_script(Core& m) { m.cpu.a = 0x0B; m.cpu.x = 0x43; return other_bank(m, 0x7666, 0x6E); }
+// @6f:766c summoned: its pictures
+inline bool summoned_pictures(Core& m) { m.cpu.a = m.get(0x2640); return other_bank(m, 0x766F, 0x6E); }
+// @6f:7675 summoned: a moment
+inline bool summoned_marked(Core& m) { m.cpu.y = m.get(0x3225); m.put(0xE95C + m.cpu.y, 8); m.cpu.a = 2; return call(m, 0x767F, 0x7E66, 20); }
+// @6f:7682 summoned: sound
+inline bool summoned_sound(Core& m) { m.cpu.a = 0x17; return call(m, 0x7684, 0x4ACD); }
+// @6f:7687 summoned: flash
+inline bool summoned_flash(Core& m) { m.cpu.a = m.get(0x3225); m.put(0x20AF, m.cpu.a); return call(m, 0x768C, 0x7F50); }
+// @6f:768f summoned: message
+inline bool summoned_message(Core& m) { return call(m, 0x768F, 0x6CD2); }
+// @6f:7692 summoned: the flash ends
+inline bool summoned_flash_ends(Core& m) { return call(m, 0x7692, 0x7F10); }
+// @6f:7695 summoned: the turn goes on
+inline bool summoned_done(Core& m) { return m.jump(0x72F8, 4); }
+// An enemy makes another one: the message, its script, its figure, and a flash of both.
+// @6f:7c74 newcomer: message
+inline bool newcomer(Core& m) { return call(m, 0x7C74, 0x6CD2); }
+// @6f:7c77 newcomer: its script
+inline bool newcomer_script(Core& m) { m.cpu.a = 0x43; return other_bank(m, 0x7C79, 0x6E); }
+// @6f:7c7f newcomer: a moment
+inline bool newcomer_waits(Core& m) { m.cpu.a = 2; return call(m, 0x7C81, 0x7E66); }
+// @6f:7c84 newcomer: sound
+inline bool newcomer_sound(Core& m) { m.cpu.a = 0x16; return call(m, 0x7C86, 0x4ACD); }
+// @6f:7c89 newcomer: flash
+inline bool newcomer_flash(Core& m) { return call(m, 0x7C89, 0x7F50); }
+// @6f:7c8c newcomer: it is there
+inline bool newcomer_is_there(Core& m) { m.cpu.a = 0x58; return call(m, 0x7C8E, 0x6CD5); }
+// @6f:7c91 newcomer: the flash ends
+inline bool newcomer_flash_ends(Core& m) { return call(m, 0x7C91, 0x7F97); }
+// @6f:7c94 newcomer: the turn goes on
+inline bool newcomer_done(Core& m) { return m.jump(0x72F8, 4); }
+// @6f:7f97 effects end, unless button I is held
+inline bool effects_end(Core& m) { m.result(m.get(0x2228) >> 1); m.flag(pce::C, m.get(0x2228) & 1); return m.get(0x2228) & 1 ? m.done(30) : call(m, 0x7F9B, 0x7F10, 30); }
+// @6f:7f9e effects have ended
+inline bool effects_ended(Core& m) { return m.done(7); }
 // @6f:7f54 target does 11
 inline bool target_11(Core& m) { return target_does<11>(m); }
 // @6f:7f58 target does 10
@@ -565,6 +605,15 @@ inline bool fade_somebody_begins(Core& m) { m.cpu.a = m.pop(); return other_bank
 inline bool fade_somebody_waits(Core& m) { return rest(m, 0x7158); }
 // @6e:715b fade somebody: is it done?
 inline bool fade_somebody_done(Core& m) { if (!m.get(at::task_answer + m.cpu.x)) return rest(m, 0x7158); m.cpu.a = m.get(at::task_answer + m.cpu.x); return call(m, 0x7160, 0x670A); }
+// Turning the camera when the place of the script is kept by another task (a step of the leader set it off).
+// @6e:7166 command: turn camera, kept by another
+inline bool camera_command(Core& m) { return call(m, 0x7166, 0x66DC); }
+// @6e:7169 command: turn camera, which way
+inline bool camera_which_way(Core& m) { m.cpu.x = std::uint8_t(operand(m, 1)); m.cpu.a = std::uint8_t(operand(m, 2)); m.cpu.y = 0x18; return other_bank(m, 0x7171, 0x6D); }
+// @6d:61d4 camera gets a task
+inline bool camera_task(Core& m) { m.push(m.cpu.a); m.push(m.cpu.x); m.push(m.cpu.y); return call(m, 0x61D7, 0x4B16); }
+// @6d:61dd camera has its task
+inline bool camera_has_task(Core& m) { const int x = m.cpu.x; m.put(0x2940 + x, m.pop()); m.put(0x28F4 + x, m.pop()); m.put(0x2A4A + x, m.pop()); return m.jump(0x4B61, 40); }
 // @6e:7177 camera waits
 inline bool camera_waits(Core& m) { return rest(m, 0x7177); }
 // @6e:7185 command: speak
@@ -954,7 +1003,7 @@ inline bool use_6(Core& m) { return use_raises<0x7D0C, 0x7D13>(m); }
 // @6c:7d0e use: action points were raised
 inline bool used_6(Core& m) { return use_raised<14>(m); }
 // @6c:7d1f use: tell what was raised
-inline bool use_tells(Core& m) { m.put(0xEDBA, m.cpu.a); for (const int at : {0xEDC3, 0xEDCC, 0xEDD5}) m.put(at, 0); m.push(m.cpu.y); m.cpu.a = m.pop(); m.spend(45); return other_bank(m, 0x7D24, 0x6C); }
+inline bool use_tells(Core& m) { m.put(0xEDBA, m.cpu.a); for (const int at : {0xEDC3, 0xEDCC, 0xEDD5}) m.put(at, 0); m.push(m.cpu.y); m.cpu.a = m.pop(); m.spend(45); return other_bank(m, 0x7D24, language::either(0x6C, 0x70)); }
 // What heals outside: five lines of item, points and what is done.
 // @6c:7d3a use: something that heals
 inline bool use_heals(Core& m) { int at = 0; while (at < 0x14 && m.get(0x7D5A + at) != m.get(using_item)) at += 4; m.cpu.x = std::uint8_t(at); m.spend(unsigned(20 + 6 * at)); if (at >= 0x14) return m.done(7); m.cpu.a = m.get(0x7D5B + at); return short_call(m, 0x7D50, 0x7D55); }
@@ -1081,6 +1130,25 @@ inline constexpr LiveRoutine story_live_table[] = {
     {"panel is new", 0x6F, 0x7E4A, {0x68,0x85,0x74,0x68,0x85,0x73,0x97,0x80}, kernel::live<panel_is_new>},
     {"target is hit", 0x6F, 0x7F4C, {0xA9,0x0E,0x80,0x12,0xA9,0x0C,0x80,0x0E}, kernel::live<target_is_hit>},
     {"target does 12", 0x6F, 0x7F50, {0xA9,0x0C,0x80,0x0E,0xA9,0x0B,0x80,0x0A}, kernel::live<target_12>},
+    {"summoned: what is done", 0x6F, 0x765F, {0x20,0xA5,0x6E,0xA9,0x0B,0xA2,0x43,0x20}, kernel::live<summoned>},
+    {"summoned: its script", 0x6F, 0x7662, {0xA9,0x0B,0xA2,0x43,0x20,0x75,0x48,0x2C}, kernel::live<summoned_script>},
+    {"summoned: its pictures", 0x6F, 0x766C, {0xAD,0x40,0x26,0x20,0x75,0x48,0x2C,0x2A}, kernel::live<summoned_pictures>},
+    {"summoned: a moment", 0x6F, 0x7675, {0xAC,0x25,0x32,0xA9,0x08,0x99,0x5C,0xE9}, kernel::live<summoned_marked>},
+    {"summoned: sound", 0x6F, 0x7682, {0xA9,0x17,0x20,0xCD,0x4A,0xAD,0x25,0x32}, kernel::live<summoned_sound>},
+    {"summoned: flash", 0x6F, 0x7687, {0xAD,0x25,0x32,0x85,0xAF,0x20,0x50,0x7F}, kernel::live<summoned_flash>},
+    {"summoned: message", 0x6F, 0x768F, {0x20,0xD2,0x6C,0x20,0x10,0x7F,0x4C,0xF8}, kernel::live<summoned_message>},
+    {"summoned: the flash ends", 0x6F, 0x7692, {0x20,0x10,0x7F,0x4C,0xF8,0x72,0x38,0x60}, kernel::live<summoned_flash_ends>},
+    {"summoned: the turn goes on", 0x6F, 0x7695, {0x4C,0xF8,0x72,0x38,0x60,0xA4,0xAE,0xA6}, kernel::live<summoned_done>},
+    {"newcomer: message", 0x6F, 0x7C74, {0x20,0xD2,0x6C,0xA9,0x43,0x20,0x75,0x48}, kernel::live<newcomer>},
+    {"newcomer: its script", 0x6F, 0x7C77, {0xA9,0x43,0x20,0x75,0x48,0x2C,0x69,0x79}, kernel::live<newcomer_script>},
+    {"newcomer: a moment", 0x6F, 0x7C7F, {0xA9,0x02,0x20,0x66,0x7E,0xA9,0x16,0x20}, kernel::live<newcomer_waits>},
+    {"newcomer: sound", 0x6F, 0x7C84, {0xA9,0x16,0x20,0xCD,0x4A,0x20,0x50,0x7F}, kernel::live<newcomer_sound>},
+    {"newcomer: flash", 0x6F, 0x7C89, {0x20,0x50,0x7F,0xA9,0x58,0x20,0xD5,0x6C}, kernel::live<newcomer_flash>},
+    {"newcomer: it is there", 0x6F, 0x7C8C, {0xA9,0x58,0x20,0xD5,0x6C,0x20,0x97,0x7F}, kernel::live<newcomer_is_there>},
+    {"newcomer: the flash ends", 0x6F, 0x7C91, {0x20,0x97,0x7F,0x4C,0xF8,0x72,0x38,0x60}, kernel::live<newcomer_flash_ends>},
+    {"newcomer: the turn goes on", 0x6F, 0x7C94, {0x4C,0xF8,0x72,0x38,0x60,0xA9,0x1C,0x20}, kernel::live<newcomer_done>},
+    {"effects end, unless button I is held", 0x6F, 0x7F97, {0x44,0xE7,0xB0,0x03,0x20,0x10,0x7F,0x60}, kernel::live<effects_end>},
+    {"effects have ended", 0x6F, 0x7F9E, {0x60,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF}, kernel::live<effects_ended>},
     {"target does 11", 0x6F, 0x7F54, {0xA9,0x0B,0x80,0x0A,0xA9,0x0A,0x80,0x06}, kernel::live<target_11>},
     {"target does 10", 0x6F, 0x7F58, {0xA9,0x0A,0x80,0x06,0xA9,0x09,0x80,0x02}, kernel::live<target_10>},
     {"target does 9", 0x6F, 0x7F5C, {0xA9,0x09,0x80,0x02,0xA9,0x08,0xA4,0xAF}, kernel::live<target_9>},
@@ -1267,6 +1335,10 @@ inline constexpr LiveRoutine story_live_table[] = {
     {"fade somebody: begins", 0x6E, 0x7151, {0x68,0x20,0x57,0x48,0x2C,0x74,0x71,0x20}, kernel::live<fade_somebody_begins>},
     {"fade somebody: wait", 0x6E, 0x7158, {0x20,0xC4,0x54,0xBD,0x24,0x2A,0xF0,0xF8}, kernel::live<fade_somebody_waits>},
     {"fade somebody: is it done?", 0x6E, 0x715B, {0xBD,0x24,0x2A,0xF0,0xF8,0x20,0x0A,0x67}, kernel::live<fade_somebody_done>},
+    {"command: turn camera, kept by another", 0x6E, 0x7166, {0x20,0xDC,0x66,0xB1,0x93,0xAA,0xC8,0xB1}, kernel::live<camera_command>},
+    {"command: turn camera, which way", 0x6E, 0x7169, {0xB1,0x93,0xAA,0xC8,0xB1,0x93,0xA0,0x18}, kernel::live<camera_which_way>},
+    {"camera gets a task", 0x6D, 0x61D4, {0x48,0xDA,0x5A,0x20,0x16,0x4B,0x2C,0xEC}, kernel::live<camera_task>},
+    {"camera has its task", 0x6D, 0x61DD, {0x68,0x9D,0x40,0x29,0x68,0x9D,0xF4,0x28}, kernel::live<camera_has_task>},
     {"camera waits", 0x6E, 0x7177, {0x20,0xC4,0x54,0xBD,0x24,0x2A,0xF0,0xF8}, kernel::live<camera_waits>},
     {"command: speak", 0x6E, 0x7185, {0xF7,0x81,0x0F,0x88,0x76,0x4C,0xF7,0x7E}, kernel::live<command_speak>},
     {"speak: where on the disc", 0x6E, 0x7EF7, {0x20,0x03,0x72,0x20,0x69,0x48,0x2C,0x50}, kernel::live<speak_where>},
