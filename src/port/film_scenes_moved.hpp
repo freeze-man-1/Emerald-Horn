@@ -527,6 +527,29 @@ inline int closer(Core& m, int before, int letter, unsigned& time) {
     return 0;
 }
 }
+// The Japanese version: a letter of the System Card, or one of the film's own shapes (first
+// byte 1), or, from 1 $f0 on, a digit of the time that the game was played: a hundred, ten and
+// one hours, ten and one minutes. The time is worked out when the first of them comes.
+namespace credits {
+enum Japanese : int { played = 0x2031, digits_of_time = 0x7E9C, digit_letters = 0x7EA2 };
+inline bool japanese_letter(Core& m, int first, int second) {
+    const int here = m.cpu.pc, shapes = m.word(here + 0x1B); m.put(0x20FF, 0); m.push(m.cpu.y); m.come_back_to(here + 0x1D);
+    if (first == 1 && second < 0xF0) {
+        const int shape = m.word(m.word(shapes + 0x16) + second * 2); m.word(0x201E, shape); for (int i = 0; i < 0x20; ++i) m.put(cell + i, m.get(shape + i));
+        return m.done(720);
+    }
+    if (first == 1) {
+        int digit = 0;
+        if (second == 0xF0) {
+            const int minutes = m.word(played); digit = std::min(minutes / 6000, 9); const int rest = minutes % 6000, left = rest % 60;
+            for (int i = 0; const int d : {rest / 600, rest % 600 / 60, left / 10, left % 10}) m.put(digits_of_time + i++, d);
+            m.spend(900);
+        } else digit = m.get(digits_of_time + (second - 0xF1 & 3));
+        m.put(0x20F9, m.get(digit_letters + digit * 2)); m.put(0x20F8, m.get(digit_letters + digit * 2 + 1));
+    }
+    return m.jump(shapes + 6, 40);                                   // asks the System Card for its shape
+}
+}
 // @11c4b8e-11c4ba0 credits: begin
 inline bool credits_begin(Core& m) { for (int i = 0; i < 4; ++i) m.put(0x2000 | code(m, 3 + i * 4), code(m, 1 + i * 4)); m.result(code(m, 0x11)); return go(m, 0x12, 30); }
 // @11c4ba3-11c4bae credits: the text
@@ -583,7 +606,18 @@ inline bool credits_letters_to(Core& m) { m.cpu.x = m.get(credits::row); m.resul
 inline bool credits_more_letters(Core& m) {
     const int at = m.word(credits::text) + m.cpu.y, first = m.get(at), second = m.get(at + 1); m.put(0x20F9, first); m.put(0x20F8, second); m.cpu.y = std::uint8_t(m.cpu.y + 1);
     if (!(first | second)) return m.jump(m.cpu.pc + 0x36, 35);
-    m.word(0x20FA, credits::cell); return off_to(m, 0x15, 50);
+    m.word(0x20FA, credits::cell);
+    return code(m, 0x15) == 0x4C ? off_to(m, 0x15, 50) : credits::japanese_letter(m, first, second);
+}
+// @11c4ba6-11c4bab credits: a Japanese line
+inline bool credits_japanese_line(Core& m) { m.put(credits::cells, code(m, 1)); m.cpu.y = 0; m.cpu.a = std::uint8_t(code(m, 1)); return m.jump(m.cpu.pc + 5, 8); }
+// @11c4c2c-11c4c34 credits: that was the last line
+inline bool credits_over(Core& m) { m.put(code_word(m, 3), code(m, 1)); m.cpu.a = std::uint8_t(code(m, 1)); return off_to(m, 5, 11); }
+// The Japanese version's letters fill a cell each. Out goes this one, then comes the next.
+// @11c4bab-11c4bc4 credits: a Japanese letter is written
+inline bool credits_japanese_out(Core& m) {
+    for (const int from : {0, 1, 0x10, 0x11}) credits::quarter(m, from);
+    m.cpu.y = std::uint8_t(m.pop() + 1); m.put(credits::cells, m.get(credits::cells) - 1); return m.jump(m.cpu.pc - 0x1D, 1780);
 }
 // @11c4d6e-11c4d83 credits: the rest stays empty
 inline bool credits_rest(Core& m) { const int left = m.get(credits::cells); if (!left) return m.done(12); credits::blank_cells(m, code(m, 0x0D)); m.put(credits::cells, left - 1); m.cpu.x = std::uint8_t(code(m, 0x0D)); return m.jump(m.cpu.pc, 1300); }
@@ -1122,6 +1156,9 @@ inline const std::vector<Routine> table{
     {"credits: one cell less, the last", Pattern("C6 00 C8 4C 6E 7D .. .."), kernel::live<credits_last_less>},
     {"credits: what stuck out comes first", Pattern("82 BD BE FA 9D DD 2C 9E"), kernel::live<credits_carry>},
     {"credits: a cell is written", Pattern("5A 82 20 AE 7D A2 01 20"), kernel::live<credits_cell_out>},
+    {"credits: a Japanese line", Pattern("A9 10 85 00 C2 B1 8E 85 F9"), kernel::live<credits_japanese_line>},
+    {"credits: that was the last line", Pattern("A9 01 8D 95 E6 4C 2B 42"), kernel::live<credits_over>},
+    {"credits: a Japanese letter is written", Pattern("82 20 AE 7D A2 01 20 AE"), kernel::live<credits_japanese_out>},
     {"credits: a letter", Pattern("B1 8E F0 0F 5A 20 5C FB"), kernel::live<credits_letter>},
     {"effects: the next line", Pattern("C9 FF D0 08 AD .. .. D0 0C 4C A2 45 C9 B5 90 18 AD .. .. F0 13 20 .. .. A9 .. 8D 9E"), kernel::live<effects_next_line>, true},
     {"effects: on", Pattern("EF 2E 0B AD .. .. F0 06"), kernel::live<effects_on>},

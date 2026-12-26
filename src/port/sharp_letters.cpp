@@ -202,18 +202,18 @@ std::shared_ptr<const pce::TextLayer> outline_explanation(const pce::VideoFrame&
     static std::shared_ptr<const pce::TextLayer> last;
     auto now = std::make_shared<pce::TextLayer>(); if (frame.text) *now = *frame.text;
     now->width = frame.width; now->height = frame.height;
-    const int left = (int(frame.width) - int(guest_width)) / 2, line_height = text.line_height(), top = int(frame.height) - text.height();
-    for (auto& l : now->letters) for (auto& a : l.shown) a.height = std::clamp(top - a.y, 0, a.height);       // what the strip lies on
-    if (!now->covered.empty()) std::fill(now->covered.begin() + std::ptrdiff_t(std::max(top, 0)) * std::ptrdiff_t(now->width), now->covered.end(), std::uint8_t(0));      // nothing lies on the strip itself
+    const int left = (int(frame.width) - int(guest_width)) / 2, line_height = text.line_height(); const auto area = text.area(int(guest_width), int(frame.height)); const int top = area.y, first = text.text_y(int(frame.height));
+    if (!text.boxed()) for (auto& l : now->letters) for (auto& a : l.shown) a.height = std::clamp(top - a.y, 0, a.height);       // what the strip lies on
+    if (!text.boxed() && !now->covered.empty()) std::fill(now->covered.begin() + std::ptrdiff_t(std::max(top, 0)) * std::ptrdiff_t(now->width), now->covered.end(), std::uint8_t(0));      // nothing lies on the strip itself
     for (std::size_t n = 0; n < text.lines.size(); ++n) {
-        int x = left + 4; bool name = text.lines[n].find("):") != std::string::npos;
+        int x = left + text.text_x(); bool name = text.lines[n].find("):") != std::string::npos;
         for (std::size_t i = 0; i < text.lines[n].size();) {
             const auto c = next_letter(text.lines[n], i);
             const int wide = text.letter(c).width;
             if (c != ' ') {
-                pce::TextLayer::Letter l; l.code = c; l.x = float(x); l.room = float(wide); l.baseline = float(top + 10 + int(n) * line_height); l.capital = 7; l.narrow = 0.8f;
+                pce::TextLayer::Letter l; l.code = c; l.x = float(x); l.room = float(wide); l.baseline = float(first + 8 + int(n) * line_height); l.capital = 7; l.narrow = 0.8f;
                 if (name) { l.g = 219; l.b = 73; }
-                l.shown.push_back({x - 2, top + 1, wide + 4, int(frame.height) - top - 1}); now->letters.push_back(std::move(l));
+                l.shown.push_back({x - 2, top + 1, wide + 4, area.h - 1}); now->letters.push_back(std::move(l));
             }
             x += wide; if (c == ':') name = false;
         }

@@ -29,7 +29,7 @@ inline bool speech_cut = false;                                       // the pla
 // Settings that are not about the rules of the game.
 struct ExtraSettings { unsigned sort_bags = 0, debug_menu = 0, disc_speed = 1, music_volume = 100, voice_volume = 100, effects_volume = 100, show_fps = 0, show_boxes = 0, battle_speed = 1, enemy_hp = 0, internal_resolution = 1, pixel_style = unsigned(PixelStyle::smooth_edges), fill_sides = 0,
     resume = 0, rewind = 1, shop_compare = 2, instant_text = 0, skip_voices = 1, always_run = 0,
-    less_flashing = 0, colour_filter = 0, colours = 0, play_timer = 0, guide_map = 0, explain = 0, sharp_letters = 0,
+    less_flashing = 0, colour_filter = 0, colours = 0, play_timer = 0, guide_map = 0, explain = 1, sharp_letters = 0,
     smooth_motion = 0, filter_strength = 100, compare_looks = 1,
     mouse = 1, vsync = 1, drawing = 0, pause_away = 1,
     talk_log = 1, story_so_far = 2, goal_help = 2, live_map = 2, map_look = 0, map_chests = 1, map_corner = 0, map_size = 1, map_notes = 1,
@@ -76,7 +76,7 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
         {"instant_text", &extra.instant_text, 0, 1, "Game", "Instant text", "Speech keeps its own pace", off_on},
         {"skip_voices", &extra.skip_voices, 0, 1, "Game", "Skip voiced lines", "Button I ends a spoken line and goes on", off_on},
         {"shop_compare", &extra.shop_compare, 0, 2, "Game", "Shops and equipment", "How many you have, what it does, stats now and then", {{"Original", 0}, {"Small, in shops", 1}, {"Full comparison", 2}}},
-        {"explain", &extra.explain, 0, 1, "Game", "Explain items and magic", "Below the lists, and on the Status page", off_on},
+        {"explain", &extra.explain, 0, 1, "Game", "Explain items and magic", "Beside the lists, and on the Status page", off_on},
         {"story_so_far", &extra.story_so_far, 0, 3, "Game", "The story so far", "A reminder of what has happened, on the page Play. It can also show up by itself when you load a save", {{"Off", 0}, {"In the menu", 1}, {"After a day away", 2}, {"After loading", 3}}},
         {"mouse", &extra.mouse, 0, 1, "Game", "Mouse", "Hold to walk, click to choose, right: back", off_on},
         {"talk_log", &extra.talk_log, 0, 1, "Game", "Conversation log", "What people said, to read again: L, or Y on a gamepad. Changes nothing in the game", off_on},

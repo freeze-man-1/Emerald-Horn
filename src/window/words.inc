@@ -89,7 +89,7 @@
 "Who gets stronger, and by how much",
 "Help",
 "Explain items and magic",
-"Below the lists, and on the Status page",
+"Beside the lists, and on the Status page",
 "Mouse",
 "Hold to walk, click to choose, right: back",
 "Keep bags sorted",

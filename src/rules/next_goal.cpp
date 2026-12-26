@@ -26,7 +26,7 @@ constexpr Step steps[] = {
     {20, {story(212)}}, {20, {story(215)}}, {20, {story(214)}}, {28, {story(58)}}, {28, {scene(23)}}, {28, {story(18)}}, {34, {story(19)}}, {28, {story(211)}}, {28, {story(56)}},
     {29, {story(20)}}, {27, {story(59)}}, {32, {story(216)}}, {32, {story(217)}}, {32, {story(152)}}, {32, {story(21)}}, {32, {story(22)}}, {31, {story(68)}}, {33, {story(23)}},
     // The way back to Eirvad
-    {20, {story(220)}}, {20, {story(153)}, {0x05, 0x04}}, {20, {story(24)}, {0x05, 0x04}}, {17, {scene(88)}}, {17, {story(25)}}, {17, {story(104)}}, {5, {story(26)}}, {5, {story(155)}}, {15, {story(223)}}, {15, {story(27)}},
+    {20, {story(220)}}, {20, {story(153)}, {0x05, 0x04}}, {20, {story(24)}, {0x05, 0x04}}, {17, {scene(88)}}, {17, {story(25)}}, {17, {story(104)}}, {5, {story(26)}, {0x04, 0x19}}, {5, {story(155)}}, {15, {story(223)}}, {15, {story(27)}},
     // Avesta
     {31, {story(29)}}, {29, {story(31)}}, {30, {story(32)}}, {11, {story(105)}}, {13, {story(33)}},
     // Mithramihr, Helrode and the castle in the desert

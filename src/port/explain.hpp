@@ -34,6 +34,27 @@ inline std::vector<std::string> lines(std::span<const std::uint8_t> ram, const T
     return out;
 }
 
+// The windows that are open, in dots. The one opened last is kept apart by the game.
+inline std::vector<Explanation::Area> windows(std::span<const std::uint8_t> ram) {
+    std::vector<Explanation::Area> all; const int open = ram[memory::work(0x3121)]; if (open < 1 || open > 8) return all;
+    for (int i = 0; i < open; ++i) {
+        const auto part = [&](std::uint32_t k) { return 8 * int(i == open - 1 ? ram[memory::work(0x2077 + k)] : ram[memory::in_code(0x6C, 0x77C2 + 8 * k + std::uint32_t(i))]); };
+        all.push_back({part(0), part(1), part(2), part(3)});
+    }
+    return all;
+}
+// The list at the right with nothing below it: there is room for a window. Down to dot 224, which every screen shows.
+inline bool find_room(std::span<const std::uint8_t> ram, Explanation& e, int needed) {
+    const auto all = windows(ram);
+    for (const auto& w : all) {
+        if (w.x < 128 || w.x + w.w != 256 || w.w < 72 || w.y + w.h + needed > 224) continue;
+        const Explanation::Area room{w.x, w.y + w.h, w.w, needed};
+        const bool free = std::none_of(all.begin(), all.end(), [&](const auto& o) { return o.x < room.x + room.w && room.x < o.x + o.w && o.y < room.y + room.h && room.y < o.y + o.h; });
+        if (free) { e.list = w; e.box = room; return true; }
+    }
+    return false;
+}
+
 inline Explanation explanation(std::span<const std::uint8_t> ram, const Tuning& tuning) {
     Explanation e; e.lines = lines(ram, tuning); if (e.lines.empty()) return e;
     for (std::size_t c = 0; c < e.letters.size(); ++c) {
@@ -49,6 +70,22 @@ inline Explanation explanation(std::span<const std::uint8_t> ram, const Tuning& 
     // Two short sentences share a line, so that less of the menu is hidden.
     const bool spells = e.lines[0].find("):") != std::string::npos;
     const auto wide = [&](const std::string& line) { int n = 0; for (std::size_t i = 0; i < line.size();) n += e.letter(translation::next_letter(line, i)).width; return n; };
+    if (!spells) {                                                    // in the corner below the list, a word at a time
+        std::vector<std::string> narrow; const auto list = windows(ram); int width = 0; for (const auto& w : list) if (w.x >= 128 && w.x + w.w == 256) width = std::max(width, w.w);
+        width -= 2 * Explanation::border + 2; bool fits = width > 60;
+        for (const auto& line : e.lines) {
+            std::string now;
+            for (std::size_t at = 0; at < line.size();) {
+                const auto end = std::min(line.find(' ', at), line.size()); const auto word = line.substr(at, end - at); at = end + 1;
+                if (word.empty()) continue;
+                if (wide(word) > width) fits = false;
+                if (!now.empty() && wide(now + ' ' + word) > width) { narrow.push_back(now); now.clear(); }
+                now += (now.empty() ? "" : " ") + word;
+            }
+            if (!now.empty()) narrow.push_back(now);
+        }
+        if (fits && find_room(ram, e, int(narrow.size()) * 10 + 2 * Explanation::border + 1)) { e.lines = narrow; return e; }
+    }
     for (std::size_t i = 0; !spells && i + 1 < e.lines.size();) if (const std::string gap = e.lines[i].ends_with(',') ? " " : "  "; wide(e.lines[i] + gap + e.lines[i + 1]) <= 246) { e.lines[i] += gap + e.lines[i + 1]; e.lines.erase(e.lines.begin() + std::ptrdiff_t(i) + 1); } else ++i;
     return e;
 }

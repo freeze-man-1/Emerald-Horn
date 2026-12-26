@@ -26,7 +26,15 @@ void draw_collision_boxes(const pce::DesktopFrameInput& input, pce::VideoFrame& 
 struct Explanation {
     struct Letter { std::array<std::uint8_t, 10> rows{}; int width = 0; };
     std::vector<std::string> lines; std::array<Letter, 95> letters{}; std::map<char32_t, Letter> others;      // UTF-8; others: letters of another language
-    int line_height() const { return lines.size() > 2 ? 9 : 10; }        // the letters are ten dots high; a long list of magic needs the room
+    int line_height() const { return lines.size() > 2 && !boxed() ? 9 : 10; }        // the letters are ten dots high; a long list of magic needs the room
+    // Where it goes: a window of its own in the empty corner below a list, if `list` says
+    // so, or else a strip at the bottom. In dots of the game's picture.
+    struct Area { int x = 0, y = 0, w = 0, h = 0; }; Area list, box; int guest_width = 256;
+    bool boxed() const { return box.w > 0; }
+    static constexpr int border = 4;                                                 // as thick as the game's own frame
+    Area area(int guest_width, int picture_height) const { return boxed() ? box : Area{0, picture_height - height(), guest_width, height()}; }
+    int text_x() const { return boxed() ? box.x + border + 1 : 4; }
+    int text_y(int picture_height) const { return boxed() ? box.y + border + 1 : picture_height - height() + 2; }
     int height() const { return int(lines.size()) * line_height() + 3; }
     Letter letter(char32_t c) const { const auto it = others.find(c); return it != others.end() ? it->second : letters[std::size_t(c < ' ' || c > '~' ? 0 : c - ' ')]; }
 };

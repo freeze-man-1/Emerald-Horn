@@ -299,18 +299,30 @@ void ed::draw_area_map(const pce::Bus& bus, const std::array<std::uint16_t, 512>
 
 void ed::strip_is_solid(pce::VideoFrame& before, const pce::VideoFrame& with, const Explanation& text) {
     if (before.rgb.size() != with.rgb.size() || int(with.height) < text.height()) return;
-    for (auto i = std::size_t(int(with.height) - text.height()) * with.width * 3; i < with.rgb.size(); ++i) before.rgb[i] = std::uint8_t(~with.rgb[i]);
+    const auto a = text.area(int(with.width), int(with.height)); const int left = text.boxed() ? a.x + (int(with.width) - text.guest_width) / 2 : 0;
+    for (int y = std::max(a.y, 0); y < std::min(a.y + a.h, int(with.height)); ++y) for (int x = std::max(left, 0); x < std::min(left + a.w, int(with.width)); ++x)
+        for (int c = 0; c < 3; ++c) { const auto i = (std::size_t(y) * with.width + std::size_t(x)) * 3 + std::size_t(c); before.rgb[i] = std::uint8_t(~with.rgb[i]); }
 }
 void ed::draw_explanation(pce::VideoFrame& frame, unsigned guest_width, const Explanation& text, bool letters) {
     if (text.lines.empty() || frame.height < 200 || frame.width < guest_width) return;
-    const int line_height = text.line_height(), width = int(frame.width), left = (width - int(guest_width)) / 2, high = text.height(), top = int(frame.height) - high;
-    const auto dot = [&](int x, int y, Colour c) { if (x < 0 || x >= int(guest_width) || y < 0 || y >= int(frame.height)) return; auto* to = &frame.rgb[std::size_t(y * width + left + x) * 3]; to[0] = c.r; to[1] = c.g; to[2] = c.b; };
-    for (int y = 0; y < high; ++y) for (int x = 0; x < int(guest_width); ++x) dot(x, top + y, y ? Colour{0, 0, 73} : Colour{182, 182, 219});
+    const int line_height = text.line_height(), width = int(frame.width), left = (width - int(guest_width)) / 2; const auto area = text.area(int(guest_width), int(frame.height));
+    const auto at = [&](int x, int y) { return &frame.rgb[std::size_t(y * width + left + x) * 3]; };
+    const auto inside = [&](int x, int y) { return x >= 0 && x < int(guest_width) && y >= 0 && y < int(frame.height); };
+    const auto dot = [&](int x, int y, Colour c) { if (!inside(x, y)) return; auto* to = at(x, y); to[0] = c.r; to[1] = c.g; to[2] = c.b; };
+    for (int y = 0; y < area.h; ++y) for (int x = 0; x < area.w; ++x) dot(area.x + x, area.y + y, y || text.boxed() ? Colour{0, 0, 73} : Colour{182, 182, 219});
+    if (text.boxed()) {                                              // the frame, and the colour inside, are those of the list above
+        const auto& list = text.list; constexpr int b = Explanation::border;
+        for (int y = 0; y < area.h; ++y) for (int x = 0; x < area.w; ++x) {
+            const bool middle = x >= b && x < area.w - b && y >= b && y < area.h - b;
+            const int from_x = list.x + (middle ? b : x), from_y = list.y + (middle ? b : y < b ? y : y >= area.h - b ? list.h - (area.h - y) : 2 * b);
+            if (inside(from_x, from_y)) { const auto* c = at(from_x, from_y); dot(area.x + x, area.y + y, {c[0], c[1], c[2]}); }
+        }
+    }
     for (std::size_t n = 0; letters && n < text.lines.size(); ++n) {
-        int x = 4; bool name = text.lines[n].find("):") != std::string::npos;       // a spell's name comes first
+        int x = text.text_x(); const int top = text.text_y(int(frame.height)) + int(n) * line_height; bool name = text.lines[n].find("):") != std::string::npos;       // a spell's name comes first
         for (std::size_t i = 0; i < text.lines[n].size();) {
             const auto c = translation::next_letter(text.lines[n], i); const auto letter = text.letter(c);
-            for (int y = 0; y < 10; ++y) for (int bit = 0; bit < letter.width; ++bit) if (letter.rows[std::size_t(y)] & 0x80 >> bit) dot(x + bit, top + 2 + int(n) * line_height + y, name ? Colour{255, 219, 73} : Colour{255, 255, 255});
+            for (int y = 0; y < 10; ++y) for (int bit = 0; bit < letter.width; ++bit) if (letter.rows[std::size_t(y)] & 0x80 >> bit) dot(x + bit, top + y, name ? Colour{255, 219, 73} : Colour{255, 255, 255});
             x += letter.width; if (c == ':') name = false;
         }
     }

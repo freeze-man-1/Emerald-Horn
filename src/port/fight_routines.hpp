@@ -545,7 +545,7 @@ inline bool actor_walks(Machine m) { return player_ready(m) && path_starts(m, ga
 inline bool someone_walks(Machine m) { return in_fight(m) && path_starts(m, m.cpu.y); }
 inline bool path_goes_on(Machine m) {
     const auto ram = game(m); const int who = ram[stepper];
-    if (!in_fight(m) || who >= combatant_count || ram[stats(0xEB4A) + std::uint32_t(who)] >= most_tasks) return false;
+    if (!in_fight(m) || who >= combatant_count) return false;                       // without a figure it is task 255, as in the original
     const Fighter f(ram, ram[stats(0xEB4A) + std::uint32_t(who)]);
     if (!(f.order & 0x80)) return rest(m, 0x686A, 60);
     const bool own = who == ram[memory::attacker];

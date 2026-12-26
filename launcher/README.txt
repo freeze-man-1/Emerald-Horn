@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, build 36: pictures in the right order while running under Wine, F1 > Picture > Drawn with, the way into Fort Apas, more fights without original code; since 35: the screen is waited for, pause in the background)
+EMERALD DRAGON - PC PORT (static recompilation, build 37: item descriptions in a window beside the lists, the way in Fort Zalma, Japanese version checked, more original code replaced; since 36: F1 > Picture > Drawn with)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
