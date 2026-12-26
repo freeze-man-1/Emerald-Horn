@@ -222,3 +222,9 @@ afford also loses whatever points were left.
 
 `--battle-rules original | native | verify`. `verify` runs both versions in the live game
 and logs any difference. The tests need a private memory snapshot.
+
+## License
+
+The code of this project is under the [MIT license](LICENSE). It covers our own code only: the game
+and its translation belong to their owners, and nothing of them is in here. What others made is
+listed in [licenses](licenses/README.txt).

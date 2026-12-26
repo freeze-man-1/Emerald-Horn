@@ -634,6 +634,11 @@
      "Refuses any commit that contains it."
     ],
     [
+     "done",
+     "License",
+     "Our own code is under the MIT license. The notices of everything shipped with it are included."
+    ],
+    [
      "part",
      "Automatic builds",
      "Written and tried here. Not run on GitHub yet."
