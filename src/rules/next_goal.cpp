@@ -6,10 +6,13 @@ namespace ed::goal {
 namespace {
 constexpr int story(int n) { return guide::flag_number(0, n); }
 constexpr int note(int n) { return guide::flag_number(1, n); }       // of the second set
+constexpr int scene(int n) { return guide::flag_number(2, n); }      // of the third: who is where
 
 // In the order of the story: go there, until this has been noted. Side stories are left
 // out. The conversations behind the Start button were a good check of it. A step whose
-// scene waits for another one first needs that one before it, also in the same room.
+// scene waits for another one first needs that one before it, also in the same room. The
+// makers' own jump through the story (area 15, group 14) sets every note in order: any that
+// is made in a room no step leads to may be such a scene.
 constexpr Step steps[] = {
     // The home of the dragons, and to Ishbern
     {64, {story(205)}}, {65, {story(202)}}, {65, {story(0)}},
@@ -20,14 +23,14 @@ constexpr Step steps[] = {
     // Kerdir and the two caves
     {17, {story(52)}}, {18, {story(12)}}, {18, {story(13)}}, {18, {story(14)}}, {17, {story(53)}}, {19, {story(16)}}, {17, {story(54)}}, {17, {story(17)}},
     // Past the fort, Hvovi and the forest
-    {20, {story(212)}}, {20, {story(215)}}, {20, {story(214)}}, {28, {story(58)}}, {28, {story(18)}}, {34, {story(19)}}, {28, {story(211)}}, {28, {story(56)}},
+    {20, {story(212)}}, {20, {story(215)}}, {20, {story(214)}}, {28, {story(58)}}, {28, {scene(23)}}, {28, {story(18)}}, {34, {story(19)}}, {28, {story(211)}}, {28, {story(56)}},
     {29, {story(20)}}, {27, {story(59)}}, {32, {story(22)}}, {31, {story(68)}}, {33, {story(23)}},
     // The way back to Eirvad
-    {20, {story(220)}}, {20, {story(24)}}, {20, {story(25)}}, {17, {story(104)}}, {5, {story(26)}}, {5, {story(155)}}, {15, {story(223)}}, {15, {story(27)}},
+    {20, {story(220)}}, {20, {story(24)}}, {17, {scene(88)}}, {17, {story(25)}}, {17, {story(104)}}, {5, {story(26)}}, {5, {story(155)}}, {15, {story(223)}}, {15, {story(27)}},
     // Avesta
     {31, {story(29)}}, {29, {story(31)}}, {30, {story(32)}}, {11, {story(105)}}, {13, {story(33)}},
     // Mithramihr, Helrode and the castle in the desert
-    {23, {story(34)}}, {24, {story(36)}}, {25, {story(243)}}, {26, {story(37)}}, {26, {story(74)}}, {24, {story(38)}}, {37, {story(156)}}, {37, {story(40)}},
+    {23, {story(34)}}, {24, {story(36)}}, {25, {story(243)}}, {26, {story(37)}}, {26, {story(74)}}, {24, {story(38)}}, {24, {scene(65)}}, {37, {story(156)}}, {37, {story(40)}},
     // The bay, the islands and the Infernum
     {42, {story(41)}}, {66, {note(59)}}, {42, {note(16)}}, {49, {story(43)}}, {51, {note(54)}}, {54, {story(100)}}, {52, {note(220)}}, {54, {story(101)}},
     {53, {note(204)}}, {54, {note(50)}}, {57, {story(102)}}, {45, {story(110)}}, {44, {story(45)}},

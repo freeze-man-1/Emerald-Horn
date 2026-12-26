@@ -198,6 +198,10 @@ int main() {
     {   // The next goal: a scene that waits for another one comes after it.
         const auto all = goal::all_steps(); std::set<int> noted; const auto flag = [](int n) { return guide::flag_number(0, n); };
         const auto wants = [&] { const auto now = goal::step_now(all, [&](int f) { return noted.contains(f); }); return now ? all[*now].until[0] : -1; };
+        {   // a scene that brings people to the next room comes before what they say there
+            std::set<int> so_far; const auto next = [&] { const auto now = goal::step_now(all, [&](int f) { return so_far.contains(f); }); return now ? all[*now].until[0] : -1; }; const auto scene = [](int n) { return guide::flag_number(2, n); };
+            for (const auto [before, between, after] : {std::array{58, 23, 18}, {24, 88, 25}, {38, 65, 156}}) { so_far = {flag(before)}; CHECK(next() == scene(between)); so_far.insert(scene(between)); CHECK(next() == flag(after)); }
+        }
         for (const auto& [done, next] : {std::pair{52, 12}, {12, 13}, {13, 14}, {14, 53}, {17, 212}, {212, 215}, {19, 211}, {211, 56}, {37, 74}, {74, 38}, {204, 4}, {4, 5}}) { noted = {flag(done)}; CHECK(wants() == flag(next)); }
     }
     {   // Settings: the menu always offers the original's value, and every choice is allowed.
@@ -490,7 +494,7 @@ int main() {
         for (std::size_t i = 0; i < all.size(); ++i) { const std::string t = all[i].text; CHECK(once.insert(t).second && t.size() > 8 && t.size() <= 240 && t.find_first_of("0123456789#") == t.npos); for (const char c : t) CHECK(c >= 32 && c < 127);
             if (all[i].kind != Happening::chapter) CHECK(t.back() == '.' && flags.insert(all[i].note).second); else CHECK(i + 1 < all.size() && all[i + 1].kind != Happening::chapter); }
         std::size_t lines = 0; std::string title; for (const auto& s : steps) {              // step by step through the whole story
-            if (s.until[0] < 0) continue; const auto words = text_of(s.until[0]); CHECK(!words.empty()); noted.insert(s.until[0]); const auto now = told(); CHECK(!now.empty()); if (s.until[0] != 68) CHECK(has(words));      // 68 comes only after 22, when everybody leaves the village
+            if (s.until[0] < 0 || s.until[0] >= guide::flag_number(2, 0)) continue; const auto words = text_of(s.until[0]); CHECK(!words.empty()); noted.insert(s.until[0]); const auto now = told(); CHECK(!now.empty()); if (s.until[0] != 68) CHECK(has(words));      // 68 comes only after 22, when everybody leaves the village
             std::size_t n = 0; for (const auto& c : now) { CHECK(!c.lines.empty()); n += c.lines.size(); } CHECK(n + 1 >= lines); lines = n; const auto last = recap::lately(now, 3); CHECK(last.size() == std::min<std::size_t>(n, 3) && last.back() == now.back().lines.back());
         }
         CHECK(told().size() == std::size_t(std::count_if(all.begin(), all.end(), [](const Happening& h) { return h.kind == Happening::chapter; })));

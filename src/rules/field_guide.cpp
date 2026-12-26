@@ -79,6 +79,7 @@ struct ScriptReader::Found {
     std::vector<std::pair<int, int>> flags_set, flags_asked;         // address, bit
     std::vector<Named> names; std::vector<Noted> notes;
     std::map<int, std::vector<Area>> set_off;                        // figures whose script runs, and where one has to step for it
+    std::set<int> calls;                                             // figures whose scripts it runs, wherever that is
     std::vector<int> said;                                           // lines of text, in the order they come up
     bool gives_gold = false; std::optional<EnemyNumbers> enemy;
 };
@@ -122,6 +123,7 @@ void ScriptReader::follow(int start, bool every_way, Found& found, int room) con
             if (command == 0xB0) { if (t.back.empty()) break; next = t.back.back(); t.back.pop_back(); }          // the end, or back to who called
             else if (command == 0xA0 || command == 0xA2) {           // another script, of a table or of somebody
                 const int table = command == 0xA0 ? wide(2) : byte(2) < int(people.size()) ? people[std::size_t(byte(2))] : 0;
+                if (command == 0xA2) found.calls.insert(byte(2));
                 if (room && command == 0xA2) { auto& at = found.set_off[byte(2)]; for (const auto& p : t.where) if (std::find(at.begin(), at.end(), p) == at.end()) at.push_back(p); }
                 const bool wanted = room ? table != 0 : command == 0xA0 && std::find(deciding.begin(), deciding.end(), table) != deciding.end();
                 if (const int there = wanted && t.back.size() < 3 ? entry(table, byte(1)) : 0) { t.back.push_back(next); next = there; }
@@ -254,9 +256,26 @@ std::vector<Noted> ScriptReader::notes(int room) const {
     if (all.empty()) return out;
     Found steps; for (const int id : {0x26, int(on_every_step)}) if (const int start = entry(all[0], id)) follow(start, true, steps, room);
     for (const auto& n : steps.notes) if (!n.places.empty()) { out.push_back(n); found_at_a_step.insert(n.flag); }
+    // A scene that begins when somebody is talked to, but is kept with a figure nobody sees: it is there where that somebody stands.
+    // Somebody who isn't there now counts only if nobody else will do.
+    std::map<int, std::vector<Area>> told_by; std::map<int, bool> somebody;
+    for (std::size_t i = 1; i < all.size(); ++i) {
+        const auto stands = place_of(all[i], i); const int talk = entry(all[i], looked_at); if (stands.empty() || !talk) continue;
+        const bool present = is_there(all[i], i);
+        Found says; follow(talk, true, says); std::vector<int> next(says.calls.begin(), says.calls.end()); std::set<int> been;
+        while (!next.empty()) {
+            const int n = next.back(); next.pop_back(); if (n <= 0 || n >= int(all.size()) || n == int(i) || !been.insert(n).second) continue;
+            if (!place_of(all[std::size_t(n)], std::size_t(n)).empty()) continue;
+            auto& at = told_by[n]; bool& seen = somebody[n]; if (present && !seen) at.clear();
+            if (present || !seen) for (const auto& p : stands) if (std::find(at.begin(), at.end(), p) == at.end()) at.push_back(p);
+            seen |= present; Found more; for (int id = 1; id < 0x80; ++id) if (id != set_up) if (const int start = entry(all[std::size_t(n)], id)) follow(start, true, more);
+            next.insert(next.end(), more.calls.begin(), more.calls.end());
+        }
+    }
     for (std::size_t i = 0; i < all.size(); ++i) {
         // Nobody to be seen, but a scene set off by a step: a fight at a gate, say, which is noted once it is won.
         auto stands = place_of(all[i], i); if (stands.empty()) if (const auto step = steps.set_off.find(int(i)); step != steps.set_off.end()) stands = step->second;
+        if (stands.empty()) if (const auto who = told_by.find(int(i)); who != told_by.end()) stands = who->second;
         Found does; for (int id = 1; id < 0x80; ++id) if (id != set_up && !(i == 0 && id == on_every_step)) if (const int start = entry(all[i], id)) follow(start, true, does);
         for (const auto& n : does.notes) if (!found_at_a_step.contains(n.flag)) out.push_back({n.flag, stands, is_there(all[i], i)});
     }
