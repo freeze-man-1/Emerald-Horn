@@ -564,7 +564,7 @@ inline bool fade_somebody_done(Core& m) { if (!m.get(at::task_answer + m.cpu.x))
 // @6e:7177 camera waits
 inline bool camera_waits(Core& m) { return rest(m, 0x7177); }
 // @6e:7185 command: speak
-inline bool command_speak(Core& m) { m.bits(0x2081, 0x80, true); if (!(m.get(0x2088) & 1)) return next_command(m, 5); return m.jump(0x7EF7, 18); }
+inline bool command_speak(Core& m) { m.bits(0x2081, 0x80, true); if (!(m.get(0x2088) & 1)) return next_command(m, 5); if (language::is_japanese()) { m.cpu.y = 2; m.result(operand(m, 2)); return m.jump(0x718E, 28); } return m.jump(0x7EF7, 18); }
 // @6e:7ef7 speak: where on the disc
 inline bool speak_where(Core& m) { return call(m, 0x7EF7, 0x7203); }
 // @6e:7efa speak: disc
@@ -579,6 +579,19 @@ inline bool equips(Core& m) { return other_bank(m, 0x7382, 0x6A); }
 inline bool command_join(Core& m) { const int who = operand(m, 1); if (who & 0x80) { m.cpu.a = who & 0x7F; return other_bank(m, 0x74E0, 0x70); } m.cpu.a = std::uint8_t(who); return other_bank(m, 0x74D5, 0x70); }
 // @6e:74e9 command: join first
 inline bool command_join_first(Core& m) { m.cpu.a = std::uint8_t(operand(m, 1)); return other_bank(m, 0x74EB, 0x70); }
+// @6e:74f4 command: somebody becomes another
+inline bool command_change_record(Core& m) { m.cpu.a = std::uint8_t(operand(m, 1)); return short_call(m, 0x74F6, 0x7506); }
+// @6e:74f8 becomes another: who, and whom
+inline bool change_record_whom(Core& m) { m.cpu.y = m.cpu.a; m.cpu.x = 2; m.cpu.a = std::uint8_t(operand(m, 2)); return other_bank(m, 0x74FD, 0x70); }
+// @6e:7503 command over, is another
+inline bool change_record_over(Core& m) { return next_command(m, 3); }
+// @6e:6ff0 how far to go still, in the direction given by $00
+inline bool way_to_go(Core& m) {
+    const int who = m.cpu.y = m.get(0x272C + m.cpu.x), way = m.get(0x2000), goal = m.word(0x2002);
+    const bool down = way & 2, backwards = way & 4;
+    const int place = down ? m.get(0x279E + who) | m.get(0x27C4 + who) << 8 : m.get(0x2752 + who) | m.get(0x2778 + who) << 8;
+    const int left = backwards ? place - goal : goal - place; m.flag(pce::C, left >= 0); return m.done(50, left & 0xFF);
+}
 // @6e:7557 command over, shop's new list
 inline bool shop_list_new(Core& m) { m.put(0x755E, 0); return next_command(m, 1); }
 // @6e:77f1 command: sit out
@@ -648,13 +661,18 @@ inline bool file_menu(Core& m) { m.bits(0x2080, 0x10, true); return sound(m, 0x6
 // @6a:60f2 file menu: window  ~4
 inline bool file_menu_window(Core& m) { return call(m, 0x60F2, 0x6177); }
 // @6a:60f5 file menu: choose  ~1
-inline bool file_menu_choose(Core& m) { m.cpu.a = m.get(0x60F6); m.cpu.y = 3; return call(m, 0x60F9, 0x4AAA); }
+inline bool file_menu_choose(Core& m) { m.cpu.a = m.get(0x60F6); m.cpu.y = m.get(0x60F8); return call(m, 0x60F9, 0x4AAA); }
 // @6a:60fc file menu: wait
 inline bool file_menu_waits(Core& m) { return rest(m, 0x60FC); }
+// Where the colour of a line is written into the text: Confer, Save, Teleposta, and the code that ends the text before it.
+inline int colour_of_confer() { return language::either(0x631C, 0x631A); }
+inline int colour_of_save() { return language::either(0x632D, 0x6328); }
+inline int colour_of_teleposta() { return language::either(0x6337, 0x6333); }
+inline int before_teleposta() { return language::either(0x6333, 0x632F); }
 // @6a:60ff file menu: chosen
 inline bool file_menu_chosen(Core& m) {
     const int answer = answer_here(m); if (!answer) return rest(m, 0x60FC); m.put(0x60F6, answer); m.cpu.a = std::uint8_t(answer); if (answer & 0x80) return m.jump(0x6142, 20);
-    const bool can = answer == 2 ? m.get(0x631C) == 1 : answer == 4 ? m.get(0x6337) == 0x81 : answer == 3 ? m.get(0x632D) == 0x81 : true;   // the colour its line has
+    const bool can = answer == 2 ? m.get(colour_of_confer()) == 1 : answer == 4 ? m.get(colour_of_teleposta()) == 0x81 : answer == 3 ? m.get(colour_of_save()) == 0x81 : true;   // the colour its line has
     m.spend(30); return can ? call(m, 0x6133, 0x4990) : sound(m, 0x6116, 6);
 }
 // @6a:6119 file menu: not that one
@@ -671,9 +689,9 @@ inline bool story_flag(Core& m, int row, int number) { m.cpu.x = std::uint8_t(ro
 inline bool can_save(Core& m) { m.cpu.a = story_flag(m, 2, 0xAA) ? std::uint8_t(m.cpu.a & m.get(0xECF4 + m.cpu.x)) : 0; m.cpu.nz(m.cpu.a); return m.done(20); }
 // @6a:6177 file menu: its lines
 inline bool file_menu_lines(Core& m) {
-    window_place(m, 8, 4, 9, 7); m.put(0x631C, m.get(0x323E) | m.get(0x323F) ? 1 : 4);
-    const bool long_one = story_flag(m, 1, 0xCC); if (long_one) m.put(0x207A, 9); m.put(0x6333, long_one ? 1 : 0);
-    m.put(0x6337, story_flag(m, 2, 0x6C) ? 0x81 : 0x84); m.put(0x632D, story_flag(m, 2, 0xAA) ? 0x84 : 0x81); m.spend(180); return call(m, 0x61CE, 0x4978);
+    window_place(m, 8, 4, language::either(9, 7), 7); m.put(colour_of_confer(), m.get(0x323E) | m.get(0x323F) ? 1 : 4);
+    const bool long_one = story_flag(m, 1, 0xCC); if (long_one) m.put(0x207A, 9); m.put(before_teleposta(), long_one ? 1 : 0);
+    m.put(colour_of_teleposta(), story_flag(m, 2, 0x6C) ? 0x81 : 0x84); m.put(colour_of_save(), story_flag(m, 2, 0xAA) ? 0x84 : 0x81); m.spend(180); return call(m, 0x61CE, 0x4978);
 }
 // @6a:61d1 file menu: text
 inline bool file_menu_text(Core& m) { return text(m, 0x61D1); }
@@ -737,6 +755,13 @@ inline bool block_kept(Core& m) { m.cpu.y = m.get(0x2051); m.cpu.a = std::uint8_
 inline bool tile_place(Core& m) {
     const int x = m.word(0x204C), y = m.word(0x204E), block = which_block(x >> 4, y >> 4); m.put(0x2050, x >> 4); m.put(0x2051, y >> 4); m.put(0x4E25, x >> 4 & 3); m.put(0x2052, block);
     const int place = map_tile(m, x, y); m.word(0x204A, place); m.cpu.x = m.get(0x4E5E + (y & 15)); m.cpu.y = std::uint8_t(block); m.cpu.a = std::uint8_t(place >> 8); return m.done(230);
+}
+// @68:4e8e what the ground is like, counted from the camera; far away it is what the area says
+inline bool ground_there(Core& m) {
+    const auto close_by = [](int at) { return at >= 0xF8 || at < 0x28; };
+    if (!close_by(m.cpu.x) || !close_by(m.cpu.y)) return m.done(30, m.get(0x2F5A));
+    m.result(m.cpu.x); here(m, kernel::add_step<0x2046, 0x204C>); m.result(m.cpu.y); here(m, kernel::add_step<0x2048, 0x204E>); here(m, tile_place);
+    m.cpu.mpr[6] = m.get(0x2042); return m.done(60, m.get(m.word(0x204A)));
 }
 // Sixteen blocks of the map are in memory. Is the one at $50/$51 where it belongs? If not, note it.
 inline bool block_there(Core& m, bool look) {
@@ -954,9 +979,9 @@ inline bool speech_window_opens(Core& m) { speech_place_of_window(m); return cal
 
 inline bool name_from(Core& m, int list, int number) { m.cpu.y = std::uint8_t(list >> 8); m.cpu.x = std::uint8_t(list); m.cpu.a = std::uint8_t(number); return call(m, 0x6520, 0x4582, 15); }
 // @71:6495 name of a person
-inline bool name_person(Core& m) { const int who = m.cpu.a; return who >= 0xFD ? name_from(m, 0x6595, who - 0xFD) : name_from(m, 0x6BCF, who >= 0x52 ? 0 : who); }
+inline bool name_person(Core& m) { const int who = m.cpu.a; return who >= 0xFD ? name_from(m, 0x6595, who - 0xFD) : name_from(m, language::either(0x6BCF, 0x6D30), who >= 0x52 ? 0 : who); }
 // @71:64dc name of an item
-inline bool name_thing(Core& m) { return name_from(m, 0x65C8, m.cpu.a); }
+inline bool name_thing(Core& m) { return name_from(m, language::either(0x65C8, 0x65BD), m.cpu.a); }
 
 // ---------------------------------------------------------------- escaping, and being defeated
 
@@ -1245,7 +1270,11 @@ inline constexpr LiveRoutine story_live_table[] = {
     {"equip: does it", 0x6E, 0x7382, {0x20,0x5D,0x48,0x2C,0xFD,0x68,0x4C,0x63}, kernel::live<equips>},
     {"command: join", 0x6E, 0x74D1, {0xB1,0x93,0x30,0x09,0x20,0x81,0x48,0x2C}, kernel::live<command_join>},
     {"command: join first", 0x6E, 0x74E9, {0xB1,0x93,0x20,0x81,0x48,0x2C,0xE2,0x61}, kernel::live<command_join_first>},
-    {"command over, shop's new list", 0x6E, 0x7557, {0x9C,0x5E,0x75,0x4C,0x63,0x64,0xA2,0x00}, kernel::live<shop_list_new>},
+    {"command: becomes another", 0x6E, 0x74F4, {0xB1,0x93,0x44,0x0E,0xAA,0xC8,0xB1,0x93}, kernel::live<command_change_record>},
+    {"becomes another: whom", 0x6E, 0x74F8, {0xAA,0xC8,0xB1,0x93,0x02,0x20,0x81,0x48}, kernel::live<change_record_whom>},
+    {"command over, is another", 0x6E, 0x7503, {0x4C,0x57,0x64,0x82,0xDD,0xFD,0xE7,0xF0}, kernel::live<change_record_over>},
+    {"how far to go still", 0x6E, 0x6FF0, {0xBC,0x2C,0x27,0x9F,0x00,0x1F,0xAF,0x00}, kernel::live<way_to_go>},
+    {"command over, shop's new list", 0x6E, 0x7557, {0x9C,0x5E,0x75,0x4C,0x63,0x64,0xA2,0x00}, kernel::live<shop_list_new>, false, -1, -1, 6},
     {"command: sit out", 0x6E, 0x77F1, {0x5A,0xAD,0x80,0x32,0x20,0x20,0x76,0x7A}, kernel::live<command_sit_out>},
     {"sit out, or come back", 0x6E, 0x77F8, {0x7A,0xB1,0x93,0x30,0x0D,0xBD,0x0A,0xE8}, kernel::live<sit_out_or_back>},
     {"command: tile under the leader", 0x6E, 0x781F, {0xB1,0x93,0x8D,0x27,0x78,0x44,0x08,0x29}, kernel::live<command_tile>},
@@ -1308,6 +1337,7 @@ inline constexpr LiveRoutine story_live_table[] = {
     {"block of a place, x", 0x68, 0x4DEB, {0xA5,0x4C,0x85,0x50,0xA5,0x4D,0x4A,0x66}, kernel::live<block_x>},
     {"block of a place, y", 0x68, 0x4DFE, {0xA5,0x4E,0x85,0x51,0xA5,0x4F,0x4A,0x66}, kernel::live<block_y>},
     {"where the block is kept", 0x68, 0x4E11, {0xA5,0x50,0xA4,0x51,0x44,0x03,0x85,0x52}, kernel::live<block_kept>},
+    {"what the ground is like", 0x68, 0x4E8E, {0xE0,0xF8,0xB0,0x04,0xE0,0x28,0xB0,0x1A}, kernel::live<ground_there>},
     {"tile of a place", 0x68, 0x4E27, {0x20,0xEB,0x4D,0x20,0xFE,0x4D,0x20,0x11}, kernel::live<tile_place>},
     {"is this block there?", 0x69, 0x645E, {0x20,0x11,0x4E,0xA4,0x52,0xA6,0x50,0xA5}, kernel::live<is_block_there>},
     {"this block is to be read", 0x69, 0x6474, {0x20,0x11,0x4E,0xA4,0x52,0xA5,0x50,0xA6}, kernel::live<block_to_read>},

@@ -90,7 +90,7 @@ inline bool sold(Screen& s, int a) {
 inline bool show_money(Screen& s) {
     s.open_window(s.look(0x2077), s.look(0x2078), 21, 3);
     s.number(0, std::uint32_t(s.look(gold) | s.look(gold + 1) << 8 | s.look(gold + 2) << 16), 7);
-    s.print(Text{0x6E, 0x7A94}); return next_command(s);
+    s.print(Text{0x6E, 0x7A94, 0x7A94}); return next_command(s);
 }
 
 // ---- who? A window with everybody's name; for a new item also the room in the bags.
@@ -100,7 +100,7 @@ inline int room_in_bag(const Screen& s, int slot) { int free = 0; for (int i = 0
 inline bool can_wear(Screen& s, int slot) { const auto info = look_up(s, s.look(chosen_thing)); return info.usable_by(s.look(member_type + slot)); }
 
 inline bool who_gives(Screen& s) {
-    s.open_window(s.look(0x2077), s.look(0x2078), 9, 11);
+    s.open_window(s.look(0x2077), s.look(0x2078), either(9, 7), 11);
     in_menu_bank(s, [&] {
         s.set(0x792A, 0); for (int i = 0; i < party_slots; ++i) s.set(0x7925 + i, slot_at(s, i));
         s.pen(1, 1);
@@ -114,7 +114,7 @@ inline bool who_gives(Screen& s) {
 }
 // Grey: the bag is full. Another colour: could carry it, but not use it.
 inline bool who_carries(Screen& s) {
-    s.open_window(s.look(0x2077), s.look(0x2078), 11, 11);
+    s.open_window(s.look(0x2077), s.look(0x2078), either(11, 9), 11);
     in_menu_bank(s, [&] {
         s.pen(1, 1);
         for (int i = 0; i < party_slots; ++i) {
@@ -122,7 +122,7 @@ inline bool who_carries(Screen& s) {
             if (active(s, slot)) {
                 const int room = room_in_bag(s, slot); int colour = 0x84;
                 if (room) { const bool fits = can_wear(s, slot); colour = s.look(item) & 0x10 || fits ? 0x81 : 0x82; }
-                write_member(s, slot, colour); s.set(0x2073, 18); s.set(0x649A, '0' + room); s.print(Text{0x6A, 0x649A}); s.colour_back();
+                write_member(s, slot, colour); s.set(0x2073, either(18, 15)); s.set(either(0x649A, 0x7B07), '0' + room); s.print(words::room_in_bag); s.colour_back();
             } else s.print(words::empty_name);
             if (!end_row(s)) return;
         }
@@ -130,7 +130,7 @@ inline bool who_carries(Screen& s) {
     s.set(last_member, s.look(argument));
     return ask_beside<0x766B>(s);
 }
-inline bool ask_who(Screen& s) { const int first = s.look(last_member); s.choose(first < party_slots ? first : 1, 3); return s.wait(0x767B); }
+inline bool ask_who(Screen& s) { const int first = s.look(last_member); s.choose(first < party_slots ? first : 1, either(3, 2)); return s.wait(0x767B); }
 inline bool who(Screen& s, int a) {
     if (a & 0x80) return finished(s, went_back);
     s.set(last_member, a); const int type = s.look(member_type + s.look(order + a - 1));
@@ -194,7 +194,7 @@ inline bool sleep(Screen& s) {
 }
 
 inline constexpr LiveRoutine live_table[] = {
-    {"shop: new list",       0x6E, 0x7557, {0x9C,0x5E,0x75,0x4C,0x63,0x64,0xA2,0x00}, on_screen<new_list>},
+    {"shop: new list",       0x6E, 0x7557, {0x9C,0x5E,0x75,0x4C,0x63,0x64,0xA2,0x00}, on_screen<new_list>, false, -1, -1, 6},
     {"shop: sells",          0x6E, 0x755D, {0xA2,0x00,0xB1,0x93,0x9D,0xD4,0xEB,0x20}, on_screen<sells>, false, 1},
     {"shop: goods",          0x6E, 0x7583, {0x20,0x16,0x4B,0x2C,0x8E,0x75,0xE6,0xA1}, on_screen<ask_beside<0x758E>>},
     {"shop: goods shown",    0x6E, 0x758E, {0xF7,0x82,0x20,0x5D,0x48,0x2C,0x05,0x6B}, on_screen<show_goods>},

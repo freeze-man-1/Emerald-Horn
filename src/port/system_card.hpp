@@ -10,6 +10,7 @@
 #include "pce/firmware_services.hpp"
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace ed::card {
@@ -30,5 +31,10 @@ void start_disc(pce::Bus& bus, pce::Cpu& cpu, pce::SectorProvider& disc);
 // Runs one step of a routine the toolkit has no replacement for. False when
 // there is none here either.
 bool run(pce::Bus& bus, pce::Cpu& cpu);
+
+// A Japanese letter by its Shift-JIS code: twelve rows, the highest of 16 bits is the
+// leftmost dot. From the card, or our own if there is none. Nothing if the letter
+// doesn't exist, or if this card keeps its letters elsewhere (`unknown` is set then).
+std::optional<std::array<std::uint16_t, 12>> twelve_dots(const pce::Bus& bus, int code, bool& unknown);
 
 } // namespace ed::card

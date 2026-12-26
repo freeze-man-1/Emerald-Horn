@@ -1,5 +1,5 @@
 diff --git a/cmake/PCEConsumer.cmake b/cmake/PCEConsumer.cmake
-index 1eebce0..d55e1ac 100644
+index 1eebce0..0158f27 100644
 --- a/cmake/PCEConsumer.cmake
 +++ b/cmake/PCEConsumer.cmake
 @@ -261,6 +261,12 @@ function(pce_add_consumer target)
@@ -21,7 +21,7 @@ index 1eebce0..d55e1ac 100644
      target_link_libraries(${target} PRIVATE pce-desktop-host)
 +    if(ED_PORT_DIR AND NOT PCE_PORT_RENDERER)
 +      set(PCE_PORT_RENDERER "${ED_PORT_DIR}/src/port/renderer.cpp")
-+      target_sources(${target} PRIVATE "${ED_PORT_DIR}/src/port/sharp_letters.cpp" "${ED_PORT_DIR}/src/window/canvas.cpp"
++      target_sources(${target} PRIVATE "${ED_PORT_DIR}/src/port/sharp_letters.cpp" "${ED_PORT_DIR}/src/port/fine_picture.cpp" "${ED_PORT_DIR}/src/window/canvas.cpp"
 +        "${ED_PORT_DIR}/src/window/disc_art.cpp" "${ED_PORT_DIR}/src/window/font.cpp" "${ED_PORT_DIR}/src/window/menu_window.cpp")
 +      set_property(SOURCE "${ED_PORT_DIR}/src/window/font.cpp" APPEND PROPERTY OBJECT_DEPENDS "${ED_PORT_DIR}/fonts/MPLUS1p-Medium.ttf")
 +      set_property(SOURCE "${ED_PORT_DIR}/src/window/font.cpp" APPEND PROPERTY COMPILE_DEFINITIONS ED_FONT_FILE="${ED_PORT_DIR}/fonts/MPLUS1p-Medium.ttf")
@@ -167,7 +167,7 @@ index 0000000..6f8e35e
 +}
 +} // namespace pce::controllers
 diff --git a/runtime/include/pce/desktop.hpp b/runtime/include/pce/desktop.hpp
-index 0d566c1..0ee695b 100644
+index 0d566c1..d51fe75 100644
 --- a/runtime/include/pce/desktop.hpp
 +++ b/runtime/include/pce/desktop.hpp
 @@ -1,6 +1,7 @@
@@ -205,7 +205,7 @@ index 0d566c1..0ee695b 100644
      std::uint64_t pacing_late_rebases=0,pacing_last_lateness_ns=0,pacing_max_lateness_ns=0,pacing_discontinuities=0;
      std::uint64_t focus_losses=0, gamepad_connections=0, resize_events=0;
      std::uint64_t keyboard_events=0, gamepad_events=0, input_pulses=0;
-@@ -104,11 +108,34 @@ public:
+@@ -104,11 +108,39 @@ public:
      // Hotkeys (#148), all opt-in through the input profile. Fast-forward is a
      // hold; the others are events since the last call, in order.
      bool fast_forward_held() const;
@@ -214,6 +214,11 @@ index 0d566c1..0ee695b 100644
 +    int bound_control(unsigned button,bool pad) const;      // -1: none
 +    bool bind_control(unsigned button,bool pad,int control);
 +    static std::string control_name(bool pad,int control);
++    // The same for quick saves and the like: without the modifier on a gamepad. -1 takes it
++    // away. False if the game itself uses that key or button.
++    int bound_hotkey(DesktopHotkey,bool pad) const;
++    bool bind_hotkey(DesktopHotkey,bool pad,int control);
++    std::string hotkey_name(DesktopHotkey,bool pad) const;
 +    // The next key or gamepad button goes to the caller instead of the menu.
 +    void await_control(bool on);
 +    struct Control {bool pad=false;int code=-1;bool cancelled=false,reserved=false;};
@@ -240,7 +245,7 @@ index 0d566c1..0ee695b 100644
      // In-game menu (#172). While menu mode is on, keyboard and gamepad input
      // become navigation keys (arrows/d-pad, Enter/Space/A confirm, Escape/
      // Backspace/B/Start back) and nothing reaches the guest; Escape no longer
-@@ -121,14 +148,34 @@ public:
+@@ -121,14 +153,34 @@ public:
      // Show a finished menu image (drawn by the port), or the host's own overlay
      // over `background`. Neither counts as a guest-frame present.
      void present_menu_image(const VideoFrame& image);
@@ -275,7 +280,7 @@ index 0d566c1..0ee695b 100644
      // Fullscreen on or off at once, without the confirmation prompt (the menu
      // is the confirmation).
      void set_fullscreen(bool on);
-@@ -136,6 +183,9 @@ public:
+@@ -136,6 +188,9 @@ public:
      // after release (a held key is re-read only from its next press).
      void block_held_input();
      bool checkpoint_input_quiescent() const;
@@ -285,7 +290,7 @@ index 0d566c1..0ee695b 100644
      // Publish once per newly completed guest frame. Fresh input pulses survive
      // two such boundaries so same-poll taps span one complete guest frame.
      // Consumer renderers may supply RGB frames of up to 16 Mi pixels.
-@@ -148,6 +198,8 @@ public:
+@@ -148,6 +203,8 @@ public:
      void redraw(const VideoFrame&);
      void redraw(const VideoFrame&, const PresentationStamp&);
      DesktopExtent drawable_size() const;
@@ -294,7 +299,7 @@ index 0d566c1..0ee695b 100644
      void resize_window(unsigned width, unsigned height);
      // Host wall-clock confirmation, independent of guest pacing/pauses.
      void preview_display(const DesktopSettings&, unsigned timeout_ms=10000);
-@@ -173,6 +225,13 @@ public:
+@@ -173,6 +230,13 @@ public:
      // display_guest_ticks() is the guest time at the vblank the next present
      // will be shown at, or nothing until paced.
      bool display_paced() const;
@@ -309,7 +314,7 @@ index 0d566c1..0ee695b 100644
      bool display_present_due(std::uint64_t guest_ticks);
      std::optional<std::uint64_t> display_guest_ticks() const;
 diff --git a/runtime/include/pce/desktop_input.hpp b/runtime/include/pce/desktop_input.hpp
-index 5fdfe7d..7718d52 100644
+index 5fdfe7d..0ceb418 100644
 --- a/runtime/include/pce/desktop_input.hpp
 +++ b/runtime/include/pce/desktop_input.hpp
 @@ -18,9 +18,9 @@ struct DesktopInputSlot {
@@ -324,14 +329,23 @@ index 5fdfe7d..7718d52 100644
  // The device the player last used on the menu (#174), for button prompts. The
  // gamepad family follows SDL's gamepad type; on Nintendo layouts the confirm
  // button (south) is labelled B.
-@@ -31,6 +31,7 @@ struct DesktopHotkeys {
+@@ -31,11 +31,16 @@ struct DesktopHotkeys {
      int gamepad_index=-1;
      int modifier=-1;                             // SDL gamepad button.
      std::array<DesktopHotkey,34> gamepad{};      // Buttons, then left/right trigger.
-+    int map=-1,atlas=-1;                         // SDL gamepad buttons without the modifier, or -1.
++    std::array<DesktopHotkey,34> alone{};        // The same controls, pressed without the modifier.
      bool any() const {
          for(const auto h:keyboard)if(h!=DesktopHotkey::none)return true;
          return gamepad_index>=0;
+     }
+ };
++// Those the player can put on a key or button of their own. The order is that of the
++// Controls page and of what is remembered from it.
++inline constexpr std::array chosen_hotkeys{DesktopHotkey::quick_save,DesktopHotkey::quick_load,DesktopHotkey::fast_forward,
++    DesktopHotkey::rewind,DesktopHotkey::screenshot,DesktopHotkey::map,DesktopHotkey::atlas};
+ struct DesktopInputProfile {
+     std::array<DesktopInputSlot,5> slots{};
+     DesktopHotkeys hotkeys;
 diff --git a/runtime/include/pce/desktop_menu.hpp b/runtime/include/pce/desktop_menu.hpp
 index d9f10eb..669bfb6 100644
 --- a/runtime/include/pce/desktop_menu.hpp
@@ -3594,7 +3608,7 @@ index 8889e3a..43bfd46 100644
      const std::string& identity() const {return digest;}
  };
 diff --git a/runtime/src/desktop.cpp b/runtime/src/desktop.cpp
-index 6780f71..99d0ecb 100644
+index 6780f71..464b9e2 100644
 --- a/runtime/src/desktop.cpp
 +++ b/runtime/src/desktop.cpp
 @@ -4,10 +4,12 @@
@@ -3639,6 +3653,7 @@ index 6780f71..99d0ecb 100644
          }
      }
 -    bool ff_key=false,ff_pad=false,modifier_down=false,combo_used=false;
+-    std::array<bool,34> control_down{};
 +    // --- the mouse. Places are in pixels of the output.
 +    bool mouse=false,pointer_hidden=false,drag_moved=false;std::uint64_t pointer_moved=0;
 +    float mouse_x=-1,mouse_y=-1,drag_x=0,drag_y=0;SDL_FRect picture_rect{};
@@ -3703,10 +3718,10 @@ index 6780f71..99d0ecb 100644
 +    }
 +    bool awaiting_control=false;std::optional<DesktopHost::Control> control;
 +    bool ff_key=false,ff_pad=false,rewind_key=false,rewind_pad=false,modifier_down=false,combo_used=false;
-     std::array<bool,34> control_down{};
++    std::array<bool,34> control_down{},alone_down{};
      std::array<std::uint32_t,5> blocked_buttons{};  // Held through a load: masked until released.
      int hotkey_slot=-1;
-+    bool map_key=false,map_pad=false,atlas_pad=false;  // Held now.
++    bool map_key=false,map_pad=false;  // Held now.
 +    SDL_Texture* layer=nullptr;SDL_FRect layer_place{};bool layer_on=false;
      DesktopExtent windowed_extent{256,240};
  #if SDL_VERSION_ATLEAST(3,4,0)
@@ -3774,7 +3789,27 @@ index 6780f71..99d0ecb 100644
          }
          SDL_free(ids);
      }
-@@ -224,13 +316,14 @@ struct DesktopHost::Impl {
+@@ -205,15 +297,16 @@ struct DesktopHost::Impl {
+     bool guest_withheld(unsigned slot,unsigned button) const {
+         if(blocked_buttons[slot]&(1u<<button))return true;
+         if(static_cast<int>(slot)!=hotkey_slot)return false;
+-        if(static_cast<int>(button)==input.hotkeys.modifier)return true;
++        if(static_cast<int>(button)==input.hotkeys.modifier || input.hotkeys.alone[button]!=DesktopHotkey::none)return true;
+         return modifier_down && input.hotkeys.gamepad[button]!=DesktopHotkey::none;
+     }
+     // Trigger hysteresis: pressed past half travel, released below a quarter.
+-    bool control_pressed(SDL_Gamepad* pad,unsigned control) const {
++    bool control_pressed(SDL_Gamepad* pad,unsigned control) const {return control_pressed(pad,control,control_down[control]);}
++    static bool control_pressed(SDL_Gamepad* pad,unsigned control,bool was) {
+         if(control<32)return SDL_GetGamepadButton(pad,static_cast<SDL_GamepadButton>(control));
+         const int value=SDL_GetGamepadAxis(pad,control==DesktopHotkeys::left_trigger ?
+             SDL_GAMEPAD_AXIS_LEFT_TRIGGER:SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+-        return control_down[control] ? value>8192:value>16384;
++        return was ? value>8192:value>16384;
+     }
+     void poll_hotkey_pad() {
+         for(unsigned slot=0;slot<gamepads.size();++slot) {  // Release clears a load's block.
+@@ -224,13 +317,14 @@ struct DesktopHost::Impl {
          }
          auto* pad=hotkey_slot>=0 ? gamepads[static_cast<unsigned>(hotkey_slot)]:nullptr;
          const bool modifier=pad && focused && SDL_GetGamepadButton(pad,static_cast<SDL_GamepadButton>(input.hotkeys.modifier));
@@ -3790,23 +3825,39 @@ index 6780f71..99d0ecb 100644
                  else if(!control_down[control]) {
                      if(action==DesktopHotkey::menu)note_pad(pad);
                      hotkey_events.push_back(action);
-@@ -239,7 +332,14 @@ struct DesktopHost::Impl {
+@@ -239,7 +333,21 @@ struct DesktopHost::Impl {
              }
              control_down[control]=now;
          }
 -        ff_pad=fast;
 +        ff_pad=fast;rewind_pad=back && !menu_mode;
-+        for(const auto [button,action]:{std::pair{input.hotkeys.map,DesktopHotkey::map},std::pair{input.hotkeys.atlas,DesktopHotkey::atlas}}) {
-+            if(button<0)continue;
-+            auto& was=action==DesktopHotkey::map ? map_pad:atlas_pad;
-+            const bool now=pad && focused && SDL_GetGamepadButton(pad,static_cast<SDL_GamepadButton>(button));
-+            if(now && !was && !modifier)hotkey_events.push_back(action);
-+            was=now;
++        map_pad=false;
++        for(unsigned control=0;control<input.hotkeys.alone.size();++control) {
++            const auto action=input.hotkeys.alone[control];auto& was=alone_down[control];
++            const bool now=pad && focused && !(control<32 && (blocked_buttons[static_cast<unsigned>(hotkey_slot)]&(1u<<control))) && control_pressed(pad,control,was);
++            const bool begins=now && !was;was=now;
++            if(action==DesktopHotkey::none || modifier)continue;
++            if(action==DesktopHotkey::map)map_pad=now;
++            if(menu_mode && action!=DesktopHotkey::atlas)continue;       // there the button may mean something else
++            if(action==DesktopHotkey::fast_forward)ff_pad|=now;
++            else if(action==DesktopHotkey::rewind)rewind_pad|=now;
++            else if(begins)hotkey_events.push_back(action);
 +        }
++        if(awaiting_control && menu_mode && pad)for(const unsigned trigger:{DesktopHotkeys::left_trigger,DesktopHotkeys::right_trigger})
++            if(alone_down[trigger]) {control=Control{true,static_cast<int>(trigger),false,false};awaiting_control=false;break;}
          if(modifier_down && !modifier) {
              // A clean release (no combination) is the modifier's own guest press.
              if(!combo_used && hotkey_slot>=0) {
-@@ -324,6 +424,7 @@ struct DesktopHost::Impl {
+@@ -255,7 +363,7 @@ struct DesktopHost::Impl {
+     bool withheld_at_press(unsigned slot,unsigned button) const {
+         if(blocked_buttons[slot]&(1u<<button))return true;
+         if(static_cast<int>(slot)!=hotkey_slot)return false;
+-        if(static_cast<int>(button)==input.hotkeys.modifier)return true;
++        if(static_cast<int>(button)==input.hotkeys.modifier || input.hotkeys.alone[button]!=DesktopHotkey::none)return true;
+         auto* pad=gamepads[slot];
+         return pad && input.hotkeys.gamepad[button]!=DesktopHotkey::none &&
+                SDL_GetGamepadButton(pad,static_cast<SDL_GamepadButton>(input.hotkeys.modifier));
+@@ -324,6 +432,7 @@ struct DesktopHost::Impl {
          }
      }
      void image(const VideoFrame& frame,const PresentationStamp* stamp) {
@@ -3814,7 +3865,7 @@ index 6780f71..99d0ecb 100644
          const auto pixels=std::uint64_t(frame.width)*frame.height;
          if(!pixels || pixels>MAX_DISPLAY_PIXELS || frame.width>8192 || frame.height>8192 ||
             frame.rgb.size()!=pixels*3)throw Fault("invalid desktop RGB frame");
-@@ -345,9 +446,114 @@ struct DesktopHost::Impl {
+@@ -345,9 +454,114 @@ struct DesktopHost::Impl {
              effect_stats(stamp);upload(frame);
          }
      }
@@ -3930,7 +3981,7 @@ index 6780f71..99d0ecb 100644
      bool window_icon_set=false;  // #200
      void draw_notice() {
          int output_w=0,output_h=0;
-@@ -355,13 +561,62 @@ struct DesktopHost::Impl {
+@@ -355,13 +569,62 @@ struct DesktopHost::Impl {
          checked(SDL_SetRenderLogicalPresentation(renderer,0,0,SDL_LOGICAL_PRESENTATION_DISABLED),"notice presentation");
          const int scale=std::max(1,std::min(output_w/320,output_h/240));
          const float cell=8.0f*scale;
@@ -3997,7 +4048,7 @@ index 6780f71..99d0ecb 100644
      }
      void draw_menu_overlay() {
          auto& p=*this;
-@@ -372,7 +627,20 @@ struct DesktopHost::Impl {
+@@ -372,7 +635,20 @@ struct DesktopHost::Impl {
      checked(SDL_SetRenderLogicalPresentation(p.renderer,0,0,SDL_LOGICAL_PRESENTATION_DISABLED),"menu presentation");
      // Layout in 8 px text cells (scaled): 48 columns, rows of 1.5 cells.
      constexpr int columns=48;
@@ -4019,7 +4070,7 @@ index 6780f71..99d0ecb 100644
      const int scale=std::max(1,std::min(output_w/((columns+4)*8),output_h/((lines*3/2+4)*8)));
      const float cell=8.0f*scale,row=cell*1.5f;
      const float panel_w=(columns+4)*cell,panel_h=(lines*1.5f+2)*cell;
-@@ -384,38 +652,58 @@ struct DesktopHost::Impl {
+@@ -384,38 +660,58 @@ struct DesktopHost::Impl {
      SDL_SetRenderDrawColor(p.renderer,0x0F,0x17,0x2A,235);SDL_RenderFillRect(p.renderer,&panel);  // slate
      SDL_SetRenderDrawColor(p.renderer,0x94,0xA3,0xB8,255);SDL_RenderRect(p.renderer,&panel);
      const auto text=[&](float x,float y,std::uint8_t r,std::uint8_t g,std::uint8_t b,const std::string& s) {
@@ -4086,7 +4137,7 @@ index 6780f71..99d0ecb 100644
      const char* prompt="Arrows: choose   Enter: select   Esc: back";
      switch(p.menu_input) {
      case DesktopMenuInput::keyboard:break;
-@@ -432,7 +720,8 @@ struct DesktopHost::Impl {
+@@ -432,7 +728,8 @@ struct DesktopHost::Impl {
          if(texture) {
              int output_width=0,output_height=0;
              checked(SDL_GetRenderOutputSize(renderer,&output_width,&output_height),"query desktop output size");
@@ -4096,7 +4147,7 @@ index 6780f71..99d0ecb 100644
              auto mode=SDL_LOGICAL_PRESENTATION_LETTERBOX;
              switch(display_mode) {
              case DisplayMode::integer:
-@@ -443,20 +732,38 @@ struct DesktopHost::Impl {
+@@ -443,20 +740,38 @@ struct DesktopHost::Impl {
              case DisplayMode::four_three:logical_width=4;logical_height=3;break;
              case DisplayMode::sixteen_nine:logical_width=16;logical_height=9;break;
              }
@@ -4138,7 +4189,7 @@ index 6780f71..99d0ecb 100644
          if(!notice.empty() && SDL_GetTicks()<notice_until)draw_notice();
      }
      void create_renderer(DisplayShader selected) {
-@@ -496,17 +803,21 @@ struct DesktopHost::Impl {
+@@ -496,17 +811,21 @@ struct DesktopHost::Impl {
  #if SDL_VERSION_ATLEAST(3,4,0)
          if(!shader_state)return;
          const auto tint=ShaderParameters::temperature_tint(shader_parameters.temperature);
@@ -4166,7 +4217,7 @@ index 6780f71..99d0ecb 100644
          };
          checked(SDL_SetGPURenderStateFragmentUniforms(shader_state,0,uniforms.data(),sizeof(uniforms)),
                  "set display shader uniforms");
-@@ -544,7 +855,7 @@ struct DesktopHost::Impl {
+@@ -544,7 +863,7 @@ struct DesktopHost::Impl {
          display_mode=next.mode;
          filter=next.filter==DisplayFilter::linear ? SDL_SCALEMODE_LINEAR:SDL_SCALEMODE_NEAREST;
  #if SDL_VERSION_ATLEAST(3,4,0)
@@ -4175,7 +4226,7 @@ index 6780f71..99d0ecb 100644
  #endif
          if(texture)checked(SDL_SetTextureScaleMode(texture,filter),"set display filter");
          effects.invalidate();refresh_effects(true);
-@@ -630,7 +941,9 @@ DesktopHost::DesktopHost(const DesktopOptions& options):impl_(std::make_unique<I
+@@ -630,7 +949,9 @@ DesktopHost::DesktopHost(const DesktopOptions& options):impl_(std::make_unique<I
      p.shader_parameters=options.shader_parameters;
      p.effect_settings=options.effect_settings;
      p.display_palette=options.display_palette;
@@ -4186,7 +4237,7 @@ index 6780f71..99d0ecb 100644
      p.input=options.input_profile.empty() ? default_desktop_input_profile():read_desktop_input_profile(options.input_profile);
      if(p.input.hotkeys.gamepad_index>=0) {
          for(unsigned slot=0;slot<p.input.slots.size();++slot)
-@@ -640,11 +953,12 @@ DesktopHost::DesktopHost(const DesktopOptions& options):impl_(std::make_unique<I
+@@ -640,11 +961,12 @@ DesktopHost::DesktopHost(const DesktopOptions& options):impl_(std::make_unique<I
      p.title=options.title;p.paced=options.paced;
      p.display_mode=options.display_mode;
      p.filter=options.display_filter==DisplayFilter::linear ? SDL_SCALEMODE_LINEAR:SDL_SCALEMODE_NEAREST;
@@ -4200,7 +4251,7 @@ index 6780f71..99d0ecb 100644
      checked(p.window!=nullptr,"create desktop window");
      if(!options.window_icon.empty()) {
          // A file that cannot be read or decoded is refused. A platform that
-@@ -662,6 +976,8 @@ DesktopHost::DesktopHost(const DesktopOptions& options):impl_(std::make_unique<I
+@@ -662,6 +984,8 @@ DesktopHost::DesktopHost(const DesktopOptions& options):impl_(std::make_unique<I
      checked(SDL_SetRenderVSync(p.renderer,vsync ? 1:0),vsync ? "enable renderer vsync":"disable renderer vsync");
      if(const auto* mode=SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(p.window)))
          p.refresh_hz=mode->refresh_rate_denominator ? double(mode->refresh_rate_numerator)/mode->refresh_rate_denominator:mode->refresh_rate;
@@ -4209,7 +4260,7 @@ index 6780f71..99d0ecb 100644
      if(options.display_paced) {
          if(!(p.refresh_hz>=24 && p.refresh_hz<=1000))
              throw Fault("display-paced presents require a known display refresh rate of 24 to 1000 Hz");
-@@ -671,7 +987,9 @@ DesktopHost::DesktopHost(const DesktopOptions& options):impl_(std::make_unique<I
+@@ -671,7 +995,9 @@ DesktopHost::DesktopHost(const DesktopOptions& options):impl_(std::make_unique<I
      }
      // A VSync present can end a little after a frame's deadline; catch that
      // up (up to two refreshes, or 2 frames at 60 Hz) instead of discarding it.
@@ -4220,7 +4271,7 @@ index 6780f71..99d0ecb 100644
      checked(SDL_SetWindowMinimumSize(p.window,128,120),"set minimum window size");
      p.focused=(SDL_GetWindowFlags(p.window)&SDL_WINDOW_INPUT_FOCUS)!=0;
      p.open_gamepad();
-@@ -682,12 +1000,20 @@ DesktopHost::DesktopHost(const DesktopOptions& options):impl_(std::make_unique<I
+@@ -682,12 +1008,20 @@ DesktopHost::DesktopHost(const DesktopOptions& options):impl_(std::make_unique<I
  }
  DesktopHost::~DesktopHost()=default;
  bool DesktopHost::poll() {
@@ -4242,7 +4293,7 @@ index 6780f71..99d0ecb 100644
          else if(event.type==SDL_EVENT_GAMEPAD_ADDED || event.type==SDL_EVENT_GAMEPAD_REMOVED)p.open_gamepad();
          else if(event.type==SDL_EVENT_GAMEPAD_BUTTON_DOWN || event.type==SDL_EVENT_GAMEPAD_BUTTON_UP) {
              for(unsigned slot=0;slot<p.gamepads.size();++slot) {
-@@ -696,10 +1022,18 @@ bool DesktopHost::poll() {
+@@ -696,10 +1030,18 @@ bool DesktopHost::poll() {
                  if(p.menu_mode) {
                      if(event.type!=SDL_EVENT_GAMEPAD_BUTTON_DOWN || !p.focused)continue;
                      p.note_pad(p.gamepads[slot]);
@@ -4262,7 +4313,7 @@ index 6780f71..99d0ecb 100644
                      case SDL_GAMEPAD_BUTTON_DPAD_UP:p.menu_keys.push_back(DesktopMenuKey::up);break;
                      case SDL_GAMEPAD_BUTTON_DPAD_DOWN:p.menu_keys.push_back(DesktopMenuKey::down);break;
                      case SDL_GAMEPAD_BUTTON_DPAD_LEFT:p.menu_keys.push_back(DesktopMenuKey::left);break;
-@@ -718,8 +1052,9 @@ bool DesktopHost::poll() {
+@@ -718,8 +1060,9 @@ bool DesktopHost::poll() {
          else if(event.type==SDL_EVENT_WINDOW_CLOSE_REQUESTED && event.window.windowID==window_id())p.quit=true;
          else if(event.type==SDL_EVENT_WINDOW_FOCUS_LOST && event.window.windowID==window_id()) {
              if(p.display_backup)cancel_display();
@@ -4273,14 +4324,14 @@ index 6780f71..99d0ecb 100644
          } else if(event.type==SDL_EVENT_WINDOW_FOCUS_GAINED && event.window.windowID==window_id())p.focused=true;
          else if((event.type==SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || event.type==SDL_EVENT_WINDOW_EXPOSED) && event.window.windowID==window_id()) {
              if(event.type==SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)++p.stats.resize_events;
-@@ -745,22 +1080,31 @@ bool DesktopHost::poll() {
+@@ -745,22 +1088,31 @@ bool DesktopHost::poll() {
              }
              ++p.stats.keyboard_events;
              const auto key=event.key.scancode;
 -            if(key>=0 && key<SDL_SCANCODE_COUNT && p.input.hotkeys.keyboard[key]!=DesktopHotkey::none) {
 +            if(p.awaiting_control && p.menu_mode) {
 +                if(!event.key.down || event.key.repeat)continue;
-+                const bool usable=key>0 && key<SDL_SCANCODE_COUNT && key!=SDL_SCANCODE_SPACE && key!=SDL_SCANCODE_F11 && p.input.hotkeys.keyboard[key]==DesktopHotkey::none;
++                const bool usable=key>0 && key<SDL_SCANCODE_COUNT && key!=SDL_SCANCODE_SPACE && key!=SDL_SCANCODE_F11 && p.input.hotkeys.keyboard[key]!=DesktopHotkey::menu;
 +                p.control={false,static_cast<int>(key),key==SDL_SCANCODE_ESCAPE,!usable};p.awaiting_control=false;continue;
 +            }
 +            if(key>=0 && key<SDL_SCANCODE_COUNT && p.input.hotkeys.keyboard[key]!=DesktopHotkey::none &&
@@ -4308,7 +4359,7 @@ index 6780f71..99d0ecb 100644
                  case SDL_SCANCODE_RETURN:case SDL_SCANCODE_KP_ENTER:case SDL_SCANCODE_SPACE:
                      if(!event.key.repeat)p.menu_keys.push_back(DesktopMenuKey::confirm);
                      break;
-@@ -793,6 +1137,7 @@ bool DesktopHost::poll() {
+@@ -793,6 +1145,7 @@ bool DesktopHost::poll() {
              }
          }
      }
@@ -4316,7 +4367,7 @@ index 6780f71..99d0ecb 100644
      p.poll_hotkey_pad();
      p.pressed.fill(0);
      if(p.focused && !p.paused && !p.menu_mode) {
-@@ -806,6 +1151,33 @@ bool DesktopHost::poll() {
+@@ -806,6 +1159,62 @@ bool DesktopHost::poll() {
  }
  bool DesktopHost::paused() const{return impl_->paused;}
  bool DesktopHost::fast_forward_held() const{return impl_->focused && (impl_->ff_key || impl_->ff_pad);}
@@ -4337,12 +4388,41 @@ index 6780f71..99d0ecb 100644
 +        list[static_cast<std::size_t>(control)]=mask;return true;
 +    };
 +    if(!pad && impl_->input.hotkeys.keyboard[static_cast<std::size_t>(std::clamp(control,0,511))]!=DesktopHotkey::none)return false;
++    if(pad && control>=0 && control<34 && impl_->input.hotkeys.alone[static_cast<std::size_t>(control)]!=DesktopHotkey::none)return false;
 +    return pad ? bind(impl_->input.slots[0].gamepad_buttons):bind(impl_->input.slots[0].keyboard);
++}
++int DesktopHost::bound_hotkey(DesktopHotkey action,bool pad) const {
++    const auto find=[&](const auto& list) {for(std::size_t n=0;n<list.size();++n)if(list[n]==action)return static_cast<int>(n);return -1;};
++    return pad ? find(impl_->input.hotkeys.alone):find(impl_->input.hotkeys.keyboard);
++}
++bool DesktopHost::bind_hotkey(DesktopHotkey action,bool pad,int control) {
++    const auto& h=impl_->input.hotkeys;const auto& slot=impl_->input.slots[0];
++    const auto bind=[&](auto& list) {
++        if(control>=static_cast<int>(list.size()))return false;
++        const int before=bound_hotkey(action,pad);const auto other=control>=0 ? list[static_cast<std::size_t>(control)]:DesktopHotkey::none;
++        for(auto& entry:list)if(entry==action)entry=DesktopHotkey::none;
++        if(control<0)return true;
++        if(other!=DesktopHotkey::none && other!=action && before>=0)list[static_cast<std::size_t>(before)]=other;
++        list[static_cast<std::size_t>(control)]=action;return true;
++    };
++    if(control>=0) {                               // The eight buttons of the game come first, and the way into the menu.
++        const auto n=static_cast<std::size_t>(control);
++        if(pad ? control==h.modifier || (n<slot.gamepad_buttons.size() && (slot.gamepad_buttons[n]&255)):
++                 n>=slot.keyboard.size() || (slot.keyboard[n]&255) || h.keyboard[n]==DesktopHotkey::menu || h.keyboard[n]==DesktopHotkey::mark)return false;
++    }
++    return pad ? bind(impl_->input.hotkeys.alone):bind(impl_->input.hotkeys.keyboard);
++}
++std::string DesktopHost::hotkey_name(DesktopHotkey action,bool pad) const {
++    const int control=bound_hotkey(action,pad);if(control>=0 || !pad)return control_name(pad,control);
++    const auto& h=impl_->input.hotkeys;
++    if(h.gamepad_index>=0)for(std::size_t n=0;n<h.gamepad.size();++n)if(h.gamepad[n]==action)return control_name(true,h.modifier)+" + "+control_name(true,static_cast<int>(n));
++    return control_name(pad,-1);
 +}
 +std::string DesktopHost::control_name(bool pad,int control) {
 +    if(control<0)return "none";
 +    if(!pad) {const char* name=SDL_GetScancodeName(static_cast<SDL_Scancode>(control));return name && *name ? name:"key "+std::to_string(control);}
 +    static constexpr const char* names[]={"A / Cross","B / Circle","X / Square","Y / Triangle","Back","Guide","Start","Left stick","Right stick","LB","RB","Up","Down","Left","Right"};
++    if(control==32 || control==33)return control==32 ? "LT":"RT";
 +    return control<15 ? names[control]:"button "+std::to_string(control);
 +}
 +void DesktopHost::use_letters(std::shared_ptr<LetterPainter> painter) {impl_->forget_letters();impl_->painter=std::move(painter);}
@@ -4350,7 +4430,7 @@ index 6780f71..99d0ecb 100644
  void DesktopHost::set_speed(unsigned speed) {impl_->pacer.set_speed(speed);}
  const DesktopHotkeys& DesktopHost::hotkeys() const {return impl_->input.hotkeys;}
  void DesktopHost::save_screenshot(const std::string& new_path) {
-@@ -833,18 +1205,55 @@ void DesktopHost::block_held_input() {
+@@ -833,18 +1242,55 @@ void DesktopHost::block_held_input() {
  void DesktopHost::set_menu_mode(bool on) {
      auto& p=*impl_;
      if(on==p.menu_mode)return;
@@ -4409,7 +4489,7 @@ index 6780f71..99d0ecb 100644
      p.image(image,nullptr);p.draw();
      checked(SDL_RenderPresent(p.renderer),"present menu");
  }
-@@ -853,11 +1262,37 @@ void DesktopHost::show_notice(const std::string& text,unsigned milliseconds) {
+@@ -853,11 +1299,37 @@ void DesktopHost::show_notice(const std::string& text,unsigned milliseconds) {
      if(text.size()>48 || milliseconds>10000)throw Fault("desktop notice text or duration out of range");
      impl_->notice=text;impl_->notice_until=SDL_GetTicks()+milliseconds;
  }
@@ -4448,7 +4528,7 @@ index 6780f71..99d0ecb 100644
      p.image(background,nullptr);p.draw();
      checked(SDL_RenderPresent(p.renderer),"present menu overlay");
  }
-@@ -888,7 +1323,9 @@ void DesktopHost::present(const VideoFrame& frame) {
+@@ -888,7 +1360,9 @@ void DesktopHost::present(const VideoFrame& frame) {
      impl_->completed_frame();
  }
  void DesktopHost::present(const VideoFrame& frame,const PresentationStamp& stamp) {
@@ -4458,7 +4538,7 @@ index 6780f71..99d0ecb 100644
      ++impl_->stats.presented;
      impl_->completed_frame();
  }
-@@ -995,6 +1432,33 @@ void DesktopHost::set_effect_settings(const PresentationEffectSettings& settings
+@@ -995,6 +1469,33 @@ void DesktopHost::set_effect_settings(const PresentationEffectSettings& settings
  PresentationEffectSettings DesktopHost::effect_settings() const {return impl_->effect_settings;}
  void DesktopHost::reset_pacing() {impl_->pacer.reset();impl_->present_clock.reset();impl_->refresh_since_ns=0;}
  bool DesktopHost::display_paced() const {return impl_->display_paced;}
@@ -4492,7 +4572,7 @@ index 6780f71..99d0ecb 100644
  double DesktopHost::display_refresh_hz() const {return impl_->refresh_hz;}
  bool DesktopHost::display_present_due(std::uint64_t guest_ticks) {
      auto& p=*impl_;
-@@ -1060,8 +1524,14 @@ void DesktopHost::skip_display_refresh() {
+@@ -1060,8 +1561,14 @@ void DesktopHost::skip_display_refresh() {
      ++p.stats.display_repeated;
      p.refresh_handled(now);
  }
@@ -4509,7 +4589,7 @@ index 6780f71..99d0ecb 100644
      const auto decision=p.pacer.plan(ticks,SDL_GetTicksNS(),p.paused);
      p.stats.pacing_last_lateness_ns=decision.lateness_ns;
 diff --git a/runtime/src/desktop_input.cpp b/runtime/src/desktop_input.cpp
-index 8dfc9b7..8c14d37 100644
+index 8dfc9b7..185057a 100644
 --- a/runtime/src/desktop_input.cpp
 +++ b/runtime/src/desktop_input.cpp
 @@ -143,6 +143,9 @@ struct Parser {
@@ -4522,18 +4602,17 @@ index 8dfc9b7..8c14d37 100644
          throw Fault("unknown desktop hotkey");
      }
      void hotkeys() {
-@@ -182,6 +185,9 @@ struct Parser {
+@@ -182,6 +185,8 @@ struct Parser {
                      if(name=="modifier") {
                          if(slot>=32)throw Fault("the desktop hotkey modifier must be a button");
                          h.modifier=static_cast<int>(slot);modifier=true;
 +                    } else if(name=="map" || name=="atlas") {
-+                        if(slot>=32)throw Fault("the map needs a button");
-+                        (name=="map" ? h.map:h.atlas)=static_cast<int>(slot);
++                        h.alone[slot]=hotkey(name);
                      } else h.gamepad[slot]=hotkey(name);
                  });
                  if(!index || !modifier)throw Fault("desktop gamepad hotkeys require index and modifier");
 diff --git a/runtime/src/headless.cpp b/runtime/src/headless.cpp
-index fb99e29..b1c479e 100644
+index fb99e29..ec51cba 100644
 --- a/runtime/src/headless.cpp
 +++ b/runtime/src/headless.cpp
 @@ -22,12 +22,29 @@
@@ -4927,7 +5006,7 @@ index fb99e29..b1c479e 100644
          if(port_view)bus.vdc.video.capture_state(true);
          pce::VideoFrame port_frame;
 +#ifdef ED_PORT
-+        ed::FinalPicture final_picture;
++        ed::FinePicture fine_picture;
 +        ed::FinalColours final_colours;
 +        ed::SharpLetters sharp_letters;
 +        host.use_letters(ed::outline_letters(live_rules.own_letters()));
@@ -4956,7 +5035,7 @@ index fb99e29..b1c479e 100644
          const auto display_present=[&] {
              // The display runs one guest frame behind: at guest time g it shows
              // the pair (previous, current) with current the newest frame at or
-@@ -1495,26 +1685,46 @@ int main(int argc, char** argv) {
+@@ -1495,26 +1685,47 @@ int main(int argc, char** argv) {
                     && entry.snapshot.completed_ticks<current->snapshot.completed_ticks)previous=&entry;
              }
              const DisplayFrame* shown=current;
@@ -4977,7 +5056,9 @@ index fb99e29..b1c479e 100644
 +                    // Overlays belong to the real pictures only.
 +                    const auto& chosen=live_rules.extra();
 +                    const auto between=[&](const pce::DesktopFrameInput&,const pce::DesktopFrameInput& now,double at,pce::VideoFrame& out) {
-+                        between_pictures.draw(now,at,chosen.smooth_picture<2 ? 2:1,out);return true;
++                        if(chosen.internal_resolution<2)between_pictures.draw(now,at,2,out);
++                        else between_pictures.fine(now,at,fine_picture.painter(chosen.internal_resolution,chosen.pixel_style),out);
++                        return true;
 +                    };
 +                    if(!chosen.show_boxes && between_pictures.prepare({bus,previous->snapshot,between_view,rendered_drawable,&port_settings},
 +                                                                      {bus,current->snapshot,between_view,rendered_drawable,&port_settings}) && host.display_between_affordable()) {
@@ -5001,22 +5082,25 @@ index fb99e29..b1c479e 100644
 +                            auto stamp=current->stamp;const auto* finished=&display_between;
 +#ifdef ED_PORT
 +                            finished=&with_colours(display_between,bus.vdc.video.sequence());
-+                            finished=&final_picture.of(*finished,chosen.smooth_picture);
 +#endif
 +                            stamp.width=finished->width;stamp.height=finished->height;
 +                            host.present_display(finished,&stamp,pce::DisplayPresent::interpolated,between_ns);
                              display_shown.reset();
                              return;
                          }
-@@ -1529,6 +1739,7 @@ int main(int argc, char** argv) {
+@@ -1529,6 +1740,11 @@ int main(int argc, char** argv) {
          };
          const auto write_display_status=[&](std::ostream& json) {
              const auto& stats=host.stats();
 +            json<<"\"letters\":{\"ns\":"<<stats.letters_ns<<",\"painted\":"<<stats.letters_painted<<"},";
++#if defined(ED_PORT) && defined(PCE_PORT_RENDERER)
++            {const auto& c=fine_picture.counts;const auto& p=fine_picture.painted();
++            json<<"\"fine\":{\"layered\":"<<c.layered<<",\"whole\":"<<c.whole<<",\"patched\":"<<c.patched<<",\"differ\":"<<c.differ<<",\"ns\":"<<c.ns<<",\"squares\":"<<p.squares<<",\"made\":"<<p.made<<"},";}
++#endif
              json<<"\"display\":{\"present_rate\":\""<<(host.display_paced() ? "display":"guest")<<"\",\"vsync\":"
                  <<((vsync_arg && std::string(vsync_arg)=="on") || host.display_paced() ? "true":"false")
                  <<",\"refresh_hz\":"<<host.display_refresh_hz()<<",\"guest_frames\":"<<stats.presented
-@@ -1541,15 +1752,42 @@ int main(int argc, char** argv) {
+@@ -1541,15 +1757,42 @@ int main(int argc, char** argv) {
                  <<",\"frame_render_ns\":"<<display_frame_render_ns<<",\"lead_ns\":"<<stats.display_lead_ns
                  <<",\"deferred\":"<<stats.display_deferred<<",\"cost_ns\":"<<stats.display_cost_ns
                  <<",\"between_declined\":"<<stats.display_between_declined
@@ -5029,7 +5113,7 @@ index fb99e29..b1c479e 100644
          };
  #endif
 +#if defined(ED_PORT)
-+        ed::Explanation explained;pce::VideoFrame explained_frame;
++        ed::Explanation explained;pce::VideoFrame explained_frame,before_additions;
 +#ifdef PCE_DESKTOP
 +        // The maps for walking and the atlas; the atlas can have been opened by its own button.
 +        ed::ShopPanel shop_panel;ed::LiveMap live_map;bool atlas_alone=false,map_held_by_tool=false;
@@ -5059,13 +5143,16 @@ index fb99e29..b1c479e 100644
  #ifdef PCE_PORT_RENDERER
              if(port_view) {
                  rendered_drawable=host.drawable_size();
-@@ -1563,6 +1801,70 @@ int main(int argc, char** argv) {
+@@ -1563,6 +1806,78 @@ int main(int argc, char** argv) {
                      port_last_width=frame->width;port_last_height=frame->height;
                  }
              }
 +#endif
 +#if defined(ED_PORT) && defined(PCE_PORT_RENDERER)
 +            if(live_rules.extra().fill_sides && frame==&port_frame)ed::fill_sides(port_frame,bus.vdc.video.completed().width);
++            // The picture before anything is added to it, for its layers at a higher resolution.
++            const pce::VideoFrame* game_picture=nullptr;
++            if(live_rules.extra().internal_resolution>1 && (live_rules.extra().show_boxes || live_rules.extra().explain || live_rules.extra().enemy_hp)) {before_additions=*frame;game_picture=&before_additions;}
 +            if(live_rules.extra().show_boxes) {
 +                if(!bus.vdc.video.capturing())bus.vdc.video.capture_state(true);
 +                if(frame!=&port_frame) {port_frame=*frame;frame=&port_frame;}
@@ -5084,6 +5171,7 @@ index fb99e29..b1c479e 100644
 +            }
 +#endif
 +#if defined(ED_PORT) && defined(PCE_PORT_RENDERER)
++            const auto& extra_settings=live_rules.extra();const bool fine=extra_settings.internal_resolution>1;
 +            pointer_width=frame->width;  // In the game's dots, before the picture is made finer.
 +            const auto& plain=*frame;frame=&with_colours(*frame,bus.vdc.video.sequence());
 +            if(live_rules.extra().sharp_letters) {
@@ -5093,7 +5181,11 @@ index fb99e29..b1c479e 100644
 +                    explained_frame=*frame;explained_frame.text=ed::outline_explanation(*frame,bus.vdc.video.completed().width,explained);frame=&explained_frame;
 +                }
 +            }
-+            frame=&final_picture.of(*frame,live_rules.extra().smooth_picture);
++            if(fine) {
++                if(!bus.vdc.video.capturing())bus.vdc.video.capture_state(true);
++                frame=&fine_picture.of({bus,port_view.value_or(pce::PortView::four_three),host.drawable_size(),presentation_epoch,s.ticks,&port_settings},
++                    game_picture ? *game_picture:plain,plain,*frame,final_colours,extra_settings.internal_resolution,extra_settings.pixel_style);
++            }
 +#endif
 +#if defined(ED_PORT) && defined(PCE_PORT_RENDERER)
 +            if(advanced) {
@@ -5130,7 +5222,7 @@ index fb99e29..b1c479e 100644
  #endif
              // Completed RGB time stays fixed while CPU-only partial-frame
              // steps advance s.ticks. Redraws must never decay temporal effects.
-@@ -1579,8 +1881,8 @@ int main(int argc, char** argv) {
+@@ -1579,8 +1894,8 @@ int main(int argc, char** argv) {
                  display_newest=(display_newest+1)%3;
                  auto& slot=display_frames[display_newest];
                  slot.snapshot.capture(bus,presentation_epoch);
@@ -5141,7 +5233,7 @@ index fb99e29..b1c479e 100644
                  slot.stamp=stamp;
                  display_count=std::min(display_count+1,3u);
                  host.guest_frame_completed();
-@@ -1614,11 +1916,28 @@ int main(int argc, char** argv) {
+@@ -1614,11 +1929,28 @@ int main(int argc, char** argv) {
              // One write: a host polling the log never sees the line without its number.
              std::cerr<<("PCE_DEV_PORT="+std::to_string(dev->port())+"\n")<<std::flush;
          }
@@ -5170,7 +5262,7 @@ index fb99e29..b1c479e 100644
  #endif
                  ;
          };
-@@ -1647,6 +1966,14 @@ int main(int argc, char** argv) {
+@@ -1647,6 +1979,14 @@ int main(int argc, char** argv) {
          const auto paused=[&] {return (dev && dev->paused(bus.vdc.video.sequence()))
  #ifdef PCE_DESKTOP
              || host.paused() || menu.open
@@ -5185,7 +5277,7 @@ index fb99e29..b1c479e 100644
  #endif
              ;};
          const auto drain_audio=[&] {
-@@ -1778,7 +2105,7 @@ int main(int argc, char** argv) {
+@@ -1778,7 +2118,7 @@ int main(int argc, char** argv) {
          // Host actions (#148): hotkeys or the development "hotkey" command queue
          // them; the dispatch loop performs them between dispatch calls, where no
          // dispatcher holds CPU state or a deadline.
@@ -5194,7 +5286,7 @@ index fb99e29..b1c479e 100644
          std::vector<HostAction> host_actions;
          std::uint64_t quick_saves=0,quick_loads=0,screenshots=0,marks=0;
          std::string last_host_action_error;
-@@ -1794,28 +2121,70 @@ int main(int argc, char** argv) {
+@@ -1794,28 +2134,78 @@ int main(int argc, char** argv) {
              state.firmware_suspensions=saved_suspensions();
              return state;
          };
@@ -5207,9 +5299,17 @@ index fb99e29..b1c479e 100644
 +#ifdef ED_PORT
 +        bool save_when_settled=false;
 +#ifdef PCE_DESKTOP
-+        for(const bool pad:{false,true})for(unsigned button=0;button<8U;++button)     // what was chosen on the Controls page
-+            if(const auto chosen=live_rules.choices.values.find(std::string("control_")+(pad ? "pad_":"key_")+std::to_string(button));chosen!=live_rules.choices.values.end())
-+                host.bind_control(button,pad,static_cast<int>(chosen->second));
++        {                                          // what was chosen on the Controls page
++            const auto chosen=[&](const char* what,bool pad,std::size_t n)->std::optional<int> {
++                const auto found=live_rules.choices.values.find(std::string(what)+(pad ? "pad_":"key_")+std::to_string(n));
++                return found==live_rules.choices.values.end() ? std::nullopt:std::optional(static_cast<int>(found->second));
++            };
++            for(const bool pad:{false,true}) {     // the hotkeys make room first
++                for(std::size_t n=0;n<pce::chosen_hotkeys.size();++n)if(chosen("hotkey_",pad,n))host.bind_hotkey(pce::chosen_hotkeys[n],pad,-1);
++                for(unsigned button=0;button<8U;++button)if(const auto to=chosen("control_",pad,button))host.bind_control(button,pad,*to);
++                for(std::size_t n=0;n<pce::chosen_hotkeys.size();++n)if(const auto to=chosen("hotkey_",pad,n))host.bind_hotkey(pce::chosen_hotkeys[n],pad,*to);
++            }
++        }
 +#endif
 +        std::uint64_t watched_picture=0;
 +        // The statistics are kept beside the saves.
@@ -5222,8 +5322,7 @@ index fb99e29..b1c479e 100644
 +        const auto slot_note=[&] {
 +            ed::quick::Note note;note.place=live_rules.place_name(bus);note.minutes=live_rules.time_played(bus);
 +            static constexpr const char* months[]={"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
- #ifdef _WIN32
--            if(!MoveFileExW(fresh.c_str(),slot.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))
++#ifdef _WIN32
 +            SYSTEMTIME now{};GetLocalTime(&now);
 +            const int day=now.wDay,month=now.wMonth-1,hour=now.wHour,minute=now.wMinute;
 +#else
@@ -5240,7 +5339,8 @@ index fb99e29..b1c479e 100644
 +#endif
 +        // Replaces a file only with a complete, closed one.
 +        const auto replace_file=[&](const std::filesystem::path& fresh,const std::filesystem::path& target) {
-+#ifdef _WIN32
+ #ifdef _WIN32
+-            if(!MoveFileExW(fresh.c_str(),slot.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))
 +            if(!MoveFileExW(fresh.c_str(),target.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))
                  throw pce::Fault("cannot replace the quick-state slot");
  #else
@@ -5281,7 +5381,7 @@ index fb99e29..b1c479e 100644
              // BRAM is the memory card, not the console: keep the current saves,
              // so a session's BRAM export never goes back in time.
              std::vector<std::uint8_t> card;
-@@ -1825,22 +2194,163 @@ int main(int argc, char** argv) {
+@@ -1825,22 +2215,163 @@ int main(int argc, char** argv) {
              }
              const auto remaining=deadline>s.ticks ? deadline-s.ticks:0;
              const auto old_frame=bus.vdc.video.sequence();
@@ -5376,7 +5476,7 @@ index fb99e29..b1c479e 100644
 +            host.show_notice(text,400);
 +#ifdef PCE_PORT_RENDERER
 +            final_colours.forget();
-+            host.present_menu_image(final_picture.of(with_colours(rewind_picture,~std::uint64_t(0)),live_rules.extra().smooth_picture));
++            host.present_menu_image(fine_picture.of(with_colours(rewind_picture,~std::uint64_t(0)),live_rules.extra().internal_resolution,live_rules.extra().pixel_style));
 +#else
 +            host.present_menu_image(rewind_picture);
 +#endif
@@ -5450,7 +5550,7 @@ index fb99e29..b1c479e 100644
          const auto mark=[&] {
              const auto number_text=std::to_string(++mark_number);
              const auto state=marks_root/("mark-"+number_text+".pcec"),fresh=marks_root/("mark-"+number_text+".new");
-@@ -1878,6 +2388,13 @@ int main(int argc, char** argv) {
+@@ -1878,6 +2409,13 @@ int main(int argc, char** argv) {
              for(const auto action:actions) {
                  // A refused action is reported, never fatal to the player's session.
                  try {
@@ -5464,7 +5564,7 @@ index fb99e29..b1c479e 100644
                      if(action==HostAction::quick_save)quick_save();
                      else if(action==HostAction::quick_load)quick_load();
                      else if(action==HostAction::mark)mark();
-@@ -1889,7 +2406,18 @@ int main(int argc, char** argv) {
+@@ -1889,7 +2427,18 @@ int main(int argc, char** argv) {
  #endif
                      }
                      last_host_action_error.clear();
@@ -5484,7 +5584,7 @@ index fb99e29..b1c479e 100644
              }
          };
          const auto host_actions_json=[&] {
-@@ -1898,7 +2426,13 @@ int main(int argc, char** argv) {
+@@ -1898,7 +2447,13 @@ int main(int argc, char** argv) {
                  <<",\"marks\":"<<marks
                  <<",\"pending\":"<<host_actions.size()<<",\"last_error\":\"";
              for(const char c:last_host_action_error)json<<(c=='"' || c==char(92) || c<32 ? ' ':c);  // No JSON escapes needed.
@@ -5499,7 +5599,7 @@ index fb99e29..b1c479e 100644
          };
          const auto queue_host_action=[&](HostAction action) {
              if(action==HostAction::mark) {
-@@ -1907,6 +2441,8 @@ int main(int argc, char** argv) {
+@@ -1907,6 +2462,8 @@ int main(int argc, char** argv) {
                  return;
              }
              if(action!=HostAction::screenshot && quick_root.empty())throw pce::Fault("quick save/load requires --quick-state-dir");
@@ -5508,7 +5608,7 @@ index fb99e29..b1c479e 100644
              if(action==HostAction::screenshot && !screenshot_dir)throw pce::Fault("screenshots require --screenshot-dir");
  #ifndef PCE_DESKTOP
              if(action==HostAction::screenshot)throw pce::Fault("screenshots require the desktop host");
-@@ -2148,13 +2684,25 @@ int main(int argc, char** argv) {
+@@ -2148,13 +2705,26 @@ int main(int argc, char** argv) {
  #ifdef PCE_DESKTOP
          // The paused game as the menu's background: the port's view of the
          // current frame (with its live settings), or the guest frame.
@@ -5526,7 +5626,8 @@ index fb99e29..b1c479e 100644
 +            const auto* coloured=&with_colours(menu_background,bus.vdc.video.sequence());
 +            if(live_rules.extra().sharp_letters && bus.vdc.video.capturing())
 +                coloured=&sharp_letters.of({bus,pce::PortView::four_three,host.drawable_size(),presentation_epoch,s.ticks,&port_settings},menu_background,*coloured,ed::text_notes,*bus.vdc.vram);
-+            const auto& shown=final_picture.of(*coloured,live_rules.extra().smooth_picture);
++            const auto& shown=fine_picture.of({bus,port_view.value_or(pce::PortView::four_three),host.drawable_size(),presentation_epoch,s.ticks,&port_settings},
++                menu_background,menu_background,*coloured,final_colours,live_rules.extra().internal_resolution,live_rules.extra().pixel_style);
 +            if(&shown!=&menu_background)menu_background=shown;
 +        };
 +#else
@@ -5535,7 +5636,7 @@ index fb99e29..b1c479e 100644
          // Saved after every change, atomically, for the launcher's next start.
          const auto menu_persist=[&] {
              if(!menu_settings_path)return;
-@@ -2169,7 +2717,7 @@ int main(int argc, char** argv) {
+@@ -2169,7 +2739,7 @@ int main(int argc, char** argv) {
              first=true;
              for(const auto& item:menu.items) {
                  if(item.id=="host.port_view") {
@@ -5544,7 +5645,7 @@ index fb99e29..b1c479e 100644
                      json<<(first?"":",")<<"\"port_view\":\""<<views[item.value]<<'"';first=false;
                  } else if(item.id=="host.fullscreen") {
                      json<<(first?"":",")<<"\"fullscreen\":"<<(item.value ? "true":"false");first=false;
-@@ -2192,27 +2740,270 @@ int main(int argc, char** argv) {
+@@ -2192,27 +2762,281 @@ int main(int argc, char** argv) {
              std::filesystem::rename(fresh,target);
  #endif
          };
@@ -5586,7 +5687,7 @@ index fb99e29..b1c479e 100644
 +                        found.holds=pce::checkpoint_file_identity(slot_path(slot))==quick_identity ? ed::quick::Holds::usable:ed::quick::Holds::other_version;
 +                        found.note=ed::quick::read_note(quick_root/ed::quick::note_file(slot));
 +                    }
-+                    add("slot","* F5 and F9 use this one",ed::quick::label(slot,slot==quick_slot,found.holds,found.note),"");
++                    add("slot","* The save and load buttons use this one",ed::quick::label(slot,slot==quick_slot,found.holds,found.note),"");
 +                }
 +                menu.selected=static_cast<std::size_t>(menu_slot-1);
 +            } else if(page==MenuPage::language) {
@@ -5607,9 +5708,16 @@ index fb99e29..b1c479e 100644
 +                add("page_back","","Back","");
 +            } else if(page==MenuPage::controls) {
 +                static constexpr const char* names[]={"I (talk, confirm)","II (menu, cancel)","Select","Run","Up","Right","Down","Left"};
-+                for(const bool pad:{false,true})for(unsigned button=0;button<8U;++button)
-+                    add(std::string("controls.")+(pad ? "pad.":"key.")+std::to_string(button),pad ? "Gamepad":"Keyboard",
-+                        std::string(names[button])+": "+pce::DesktopHost::control_name(pad,host.bound_control(button,pad)),"Enter: choose another");
++                static constexpr const char* more[]={"Save state","Load state","Fast-forward","Go back in time","Screenshot","Map","Atlas"};
++                static_assert(std::size(more)==pce::chosen_hotkeys.size());
++                for(const bool pad:{false,true}) {
++                    for(unsigned button=0;button<8U;++button)
++                        add(std::string("controls.")+(pad ? "pad.":"key.")+std::to_string(button),pad ? "Gamepad":"Keyboard",
++                            std::string(names[button])+": "+pce::DesktopHost::control_name(pad,host.bound_control(button,pad)),"Enter: choose another");
++                    for(std::size_t n=0;n<std::size(more);++n)
++                        add(std::string("controls.")+(pad ? "pad.":"key.")+std::to_string(8+n),pad ? "Gamepad":"Keyboard",
++                            std::string(more[n])+": "+host.hotkey_name(pce::chosen_hotkeys[n],pad),"Enter: choose another. Delete instead: none");
++                }
 +                add("controls.original","Both","Back to the original keys","From the next start");
 +            } else if(page==MenuPage::party) {
 +                const std::span<const std::uint8_t> game(bus.bytes->data(),bus.bytes->size());
@@ -5633,7 +5741,7 @@ index fb99e29..b1c479e 100644
 +                const auto holds=menu_slots[static_cast<std::size_t>(menu_slot)].holds;const auto name="Slot "+std::to_string(menu_slot);
 +                if(holds==ed::quick::Holds::usable)add("slot_load",name,"Load",live_rules.extra().rewind ? "The rewind key can undo it":"");
 +                add("slot_save",name,"Save here","");
-+                if(menu_slot!=quick_slot)add("slot_use",name,"Use for F5 and F9","");
++                if(menu_slot!=quick_slot)add("slot_use",name,"Use for the save and load buttons","");
 +                add("slot_back",name,"Back","");
 +            } else {
 +                add("slot_back","Replace slot "+std::to_string(menu_slot)+"?","No, keep it","");
@@ -5646,7 +5754,7 @@ index fb99e29..b1c479e 100644
 +            if(action=="controls") {menu_show_page(MenuPage::controls);return;}
 +            if(action=="controls.original") {
 +                for(auto entry=live_rules.choices.values.begin();entry!=live_rules.choices.values.end();)
-+                    entry=entry->first.rfind("control_",0)==0 ? live_rules.choices.values.erase(entry):std::next(entry);
++                    entry=entry->first.rfind("control_",0)==0 || entry->first.rfind("hotkey_",0)==0 ? live_rules.choices.values.erase(entry):std::next(entry);
 +                live_rules.choices.set("controls_changed",0);menu.items[menu.selected].label="Original keys from the next start";return;
 +            }
 +            control_waits=static_cast<int>(menu.selected);host.await_control(true);
@@ -5655,11 +5763,15 @@ index fb99e29..b1c479e 100644
 +        const auto menu_control_pump=[&] {
 +            if(control_waits<0)return;
 +            const auto pressed=host.take_control();if(!pressed)return;
-+            const auto row=static_cast<unsigned>(control_waits);const bool pad=row>=8;const unsigned button=pad ? row-8:row;control_waits=-1;
-+            bool done=false;
-+            if(!pressed->cancelled && !pressed->reserved && pressed->pad==pad)done=host.bind_control(button,pad,pressed->code);
-+            if(done)for(unsigned n=0;n<8U;++n)     // all of them: two may have swapped
-+                live_rules.choices.set(std::string("control_")+(pad ? "pad_":"key_")+std::to_string(n),host.bound_control(n,pad));
++            constexpr unsigned rows=8U+static_cast<unsigned>(pce::chosen_hotkeys.size());
++            const auto row=static_cast<unsigned>(control_waits);const bool pad=row>=rows;const unsigned button=pad ? row-rows:row;control_waits=-1;
++            bool done=false;constexpr int delete_key=76;               // SDL's number
++            if(button>=8 && !pressed->cancelled && !pressed->pad && pressed->code==delete_key)done=host.bind_hotkey(pce::chosen_hotkeys[button-8],pad,-1);
++            else if(!pressed->cancelled && !pressed->reserved && pressed->pad==pad)
++                done=button<8 ? host.bind_control(button,pad,pressed->code):host.bind_hotkey(pce::chosen_hotkeys[button-8],pad,pressed->code);
++            const std::string kind=pad ? "pad_":"key_";                  // all of them: two may have swapped
++            if(done && button<8)for(unsigned n=0;n<8U;++n)live_rules.choices.set("control_"+kind+std::to_string(n),host.bound_control(n,pad));
++            else if(done)for(std::size_t n=0;n<pce::chosen_hotkeys.size();++n)live_rules.choices.set("hotkey_"+kind+std::to_string(n),host.bound_hotkey(pce::chosen_hotkeys[n],pad));
 +            menu_show_page(MenuPage::controls);menu.selected=row;
 +            if(!done && !pressed->cancelled)menu.items[row].label+=pressed->pad!=pad ? (pad ? "  (use the gamepad)":"  (use the keyboard)"):"  (that one is taken)";
 +        };
@@ -5815,7 +5927,7 @@ index fb99e29..b1c479e 100644
              const pce::DesktopMenuView view{menu_background,host.drawable_size(),menu_refresh,"Settings",menu.items,menu.selected,
                                              host.menu_input()};
              if(const auto draw=pce::desktop_menu_renderer(); draw && draw(view,menu_image)) {
-@@ -2226,14 +3017,62 @@ int main(int argc, char** argv) {
+@@ -2226,14 +3050,62 @@ int main(int argc, char** argv) {
                                  item.kind==pce::DesktopMenuItem::Kind::action,item.changed_since_open});
              }
              host.present_menu_overlay(menu_background,"Settings",rows,menu_refresh);
@@ -5878,7 +5990,7 @@ index fb99e29..b1c479e 100644
              else if(result.action=="quick_save")queue_host_action(HostAction::quick_save);
              else if(result.action=="quick_load")queue_host_action(HostAction::quick_load);
              else if(result.action=="screenshot")queue_host_action(HostAction::screenshot);
-@@ -2242,10 +3081,47 @@ int main(int argc, char** argv) {
+@@ -2242,10 +3114,47 @@ int main(int argc, char** argv) {
          const auto menu_toggle=[&] {
              if(menu.items.empty())throw pce::Fault("the in-game menu requires a menu hotkey in the input profile");
              if(menu.open){menu_close();return;}
@@ -5926,7 +6038,7 @@ index fb99e29..b1c479e 100644
              for(const auto key:host.take_menu_keys())if(!menu_press(key))return;
              menu_draw();
          };
-@@ -2255,15 +3131,29 @@ int main(int argc, char** argv) {
+@@ -2255,15 +3164,29 @@ int main(int argc, char** argv) {
              if(!host.poll()) host_quit=true;
              if(menu.open)menu_pump();
              for(const auto hotkey:host.take_hotkeys()) {
@@ -5957,7 +6069,7 @@ index fb99e29..b1c479e 100644
  #ifdef PCE_PORT_RENDERER
              // Display-paced (#154): pump() runs about every millisecond of guest
              // time while emulating, well inside the clock's 2 ms margin.
-@@ -2275,6 +3165,9 @@ int main(int argc, char** argv) {
+@@ -2275,6 +3198,9 @@ int main(int argc, char** argv) {
                  redraw_adaptive_view();
              }
  #endif
@@ -5967,7 +6079,7 @@ index fb99e29..b1c479e 100644
  #endif
              apply_buttons();
              if(dev) {
-@@ -2292,12 +3185,17 @@ int main(int argc, char** argv) {
+@@ -2292,12 +3218,17 @@ int main(int argc, char** argv) {
  #ifdef PCE_DESKTOP
                      // #172: open/close the menu and press its keys, as the player would.
                      else if(action=="menu")menu_toggle();
@@ -5986,7 +6098,7 @@ index fb99e29..b1c479e 100644
                          bool known=false;
                          for(const auto& [name,key]:keys)if(action==name){known=true;if(menu_press(key)){menu_drawn={};menu_draw();}}
                          if(!known)throw pce::Fault("unknown menu key");
-@@ -2534,7 +3432,16 @@ int main(int argc, char** argv) {
+@@ -2534,7 +3465,16 @@ int main(int argc, char** argv) {
              // guest PCM or alter the FIR/queue state between save and resume.
              if(!paused())drain_audio();
  #ifdef PCE_DESKTOP
@@ -6004,7 +6116,7 @@ index fb99e29..b1c479e 100644
  #endif
              if(wall_limit && std::chrono::steady_clock::now()-wall_start>=std::chrono::seconds(wall_limit)) wall_expired=true;
          };
-@@ -2543,6 +3450,9 @@ int main(int argc, char** argv) {
+@@ -2543,6 +3483,9 @@ int main(int argc, char** argv) {
          std::optional<pce::CodeCapture::Pending> capture_pending;
  #ifdef PCE_TITLE_ADAPTER
          std::optional<pce::TitleAdapterRuntime::Pending> title_pending;
@@ -6014,7 +6126,7 @@ index fb99e29..b1c479e 100644
  #endif
          const auto before_instruction=[&]() -> bool {
                  if(dev && dev->instruction_control())dev->instruction_boundary({s.pc,s.mpr,s.native_steps,s.interpreter_steps},s.ticks);
-@@ -2554,6 +3464,7 @@ int main(int argc, char** argv) {
+@@ -2554,6 +3497,7 @@ int main(int argc, char** argv) {
  #ifdef PCE_DESKTOP
                  if(paused()) host.reset_pacing();
  #endif
@@ -6022,7 +6134,7 @@ index fb99e29..b1c479e 100644
                  while(paused() && !host_quit && !wall_expired) {
                      pump();
                      std::this_thread::sleep_for(std::chrono::milliseconds(1));
-@@ -2575,6 +3486,59 @@ int main(int argc, char** argv) {
+@@ -2575,6 +3519,59 @@ int main(int argc, char** argv) {
                          return false;
                      }
                  }
@@ -6082,7 +6194,7 @@ index fb99e29..b1c479e 100644
                  if(code_capture && (!capture_start_frame || bus.vdc.video.sequence()>=observation_start)) {
                      if(!capture_started) {
                          capture_started=true;capture_actual_frame=bus.vdc.video.sequence();capture_actual_ticks=s.ticks;
-@@ -2618,7 +3582,8 @@ int main(int argc, char** argv) {
+@@ -2618,7 +3615,8 @@ int main(int argc, char** argv) {
  #endif
  #ifdef PCE_DESKTOP
                  if(bus.vdc.video.sequence() && bus.vdc.video.sequence()!=last_presented) {
@@ -6092,7 +6204,7 @@ index fb99e29..b1c479e 100644
  #ifdef PCE_PORT_RENDERER
                      if(host.display_paced())host.pace(bus.vdc.video.completed_ticks(),display_present);
                      else
-@@ -2634,12 +3599,50 @@ int main(int argc, char** argv) {
+@@ -2634,12 +3632,50 @@ int main(int argc, char** argv) {
                  pump();std::this_thread::sleep_for(std::chrono::milliseconds(1));
              }
              dispatch_started=true;
@@ -6144,7 +6256,7 @@ index fb99e29..b1c479e 100644
                  if(residual_log_path && (++residual_poll&4095)==0 && std::chrono::steady_clock::now()>=residual_due) {
                      code_capture->write_residual(utf8_path(residual_log_path));
                      residual_due=std::chrono::steady_clock::now()+std::chrono::seconds(30);
-@@ -2689,6 +3692,9 @@ int main(int argc, char** argv) {
+@@ -2689,6 +3725,9 @@ int main(int argc, char** argv) {
                              checkpoint_origin_cpu.native_steps,checkpoint_origin_cpu.interpreter_steps};
                          bus_trace->attach(bus,s);bus_trace_attached=true;
                      }
@@ -6154,7 +6266,7 @@ index fb99e29..b1c479e 100644
                      if(firmware_verifier)firmware_verifier->begin(bus,s);
                      try {status=pce::step(bus,s,deadline,reference_selected ? pce::ExecutionPolicy::interpreter_only:
                          (tier=="hybrid" ? pce::ExecutionPolicy::hybrid:pce::ExecutionPolicy::native_only));}
-@@ -2737,7 +3743,19 @@ int main(int argc, char** argv) {
+@@ -2737,7 +3776,19 @@ int main(int argc, char** argv) {
          std::ostringstream report;
          report<<"{\"bus_trace\":"<<bus_trace_summary()<<',';
          if(bus_trace)report<<"\"bus_trace_sha256\":\""<<bus_trace_sha256<<"\",";
@@ -6175,7 +6287,7 @@ index fb99e29..b1c479e 100644
          if(host_quit) stop=dev && dev->quit_requested() ? "dev_quit":"window_closed";
          else if(wall_expired) stop="wall_limit";
          else if(boot_state_written) stop="boot_state";
-@@ -2850,6 +3868,7 @@ int main(int argc, char** argv) {
+@@ -2850,6 +3901,7 @@ int main(int argc, char** argv) {
          report << "},\"desktop\":{\"presented\":" << host.stats().presented << ",\"polls\":" << host.stats().polls
                    << ",\"focus_losses\":" << host.stats().focus_losses << ",\"gamepad_connections\":" << host.stats().gamepad_connections
                    << ",\"resize_events\":" << host.stats().resize_events << ",\"pacing_resets\":" << host.stats().pacing_resets
@@ -6183,7 +6295,7 @@ index fb99e29..b1c479e 100644
                    << ",\"pacing_late_rebases\":" << host.stats().pacing_late_rebases
                    << ",\"pacing_last_lateness_ns\":" << host.stats().pacing_last_lateness_ns
                    << ",\"pacing_max_lateness_ns\":" << host.stats().pacing_max_lateness_ns
-@@ -2886,8 +3905,16 @@ int main(int argc, char** argv) {
+@@ -2886,8 +3938,16 @@ int main(int argc, char** argv) {
              std::copy_n(bus.bytes->data()+(0xF7u<<13),snapshot.size(),snapshot.begin());
              pce::export_bram_new(std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(bram_out_path))),snapshot);
          }

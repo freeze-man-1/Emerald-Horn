@@ -20,7 +20,7 @@ using memory::work; using memory::in_code; using memory::stats;
 inline constexpr std::uint32_t text_at = work(0x207C), text_kept = work(0x2B59), speed = work(0x2B57), time = work(0x2B58), style = work(0x2B5B), old_style = in_code(0x71, 0x6122),
     keys = work(0x2B5C), arrow_time = work(0x2B5D), letters = work(0x3122), inside = work(0x2B56), next_text = work(0x2B7F), next_number = work(0x2B80), acting = work(0x2B81),
     group = in_code(0x68, 0x5E89), modes = work(0x2081), skipping = work(0x2082), options = work(0x2088), written = stats(0xE78E), pile = stats(0xEB94), pile_height = work(0x208C),
-    name_type = work(0x323B), enemy_names = work(0x2640), names = in_code(0x71, 0x6AF6), text_bank = in_code(0x68, 0x515A);
+    name_type = work(0x323B), enemy_names = work(0x2640), names = in_code(0x71, 0x6AF6), names_in_japanese = in_code(0x71, 0x6C28), trap = in_code(0x71, 0x65B7), trap_in_japanese = in_code(0x71, 0x65B0), text_bank = in_code(0x68, 0x515A);
 }
 
 inline const TextChanges* text_changes = nullptr;                // the player's own wording
@@ -32,12 +32,14 @@ public:
         Telling t; const auto get = [&](std::uint32_t at) { return d.get(at); };
         t.from = std::uint16_t(d.word_at(place::text_at)); t.style = get(place::style); t.old_style = get(place::old_style); t.speed = get(place::speed); t.time = get(place::time);
         t.keys = get(place::keys); t.letters = get(place::letters); t.inside = get(place::inside); t.pile = get(place::pile_height); t.next_text = get(place::next_text); t.next_number = get(place::next_number);
+        if (language::is_japanese()) return t;                       // it has no groups
         t.group = get(place::group); t.after_group = std::uint16_t(d.word_at(place::group + 1)); for (int i = 0; i < 24; ++i) t.spelled[i] = get(place::group + 3 + i);
         return t;
     }
     void save(const Telling& t) {
         d.put(place::text_at, t.from); d.put(place::text_at + 1, t.from >> 8); d.put(place::style, t.style); d.put(place::old_style, t.old_style); d.put(place::speed, t.speed); d.put(place::time, t.time);
         d.put(place::keys, t.keys); d.put(place::letters, t.letters); d.put(place::inside, t.inside); d.put(place::pile_height, t.pile); d.put(place::next_text, t.next_text); d.put(place::next_number, t.next_number);
+        if (language::is_japanese()) return;
         d.put(place::group, t.group); d.put(place::group + 1, t.after_group); d.put(place::group + 2, t.after_group >> 8); for (int i = 0; i < 24; ++i) d.put(place::group + 3 + i, t.spelled[i]);
     }
 
@@ -58,7 +60,7 @@ public:
         if (who >= 0x7E) {                                       // whoever acts in a battle
             const int fighter = d.get(place::acting);
             if (fighter >= 5 && fighter < 13) {                  // enemies have a line of the area's text
-                const int line = d.get(memory::stats(0xE9D1) + std::uint32_t(fighter)); auto trap = memory::in_code(0x71, 0x65B7);
+                const int line = d.get(memory::stats(0xE9D1) + std::uint32_t(fighter)); auto trap = language::is_japanese() ? place::trap_in_japanese : place::trap;
                 if (line == 0xFF) { while (const auto c = d.get(trap++)) { out += char(c); if (out.size() > 40) return false; } translate(out); return true; }
                 const int group = d.get(place::enemy_names); d.put(memory::work(0x20AB), group);
                 const story::AreaText text({m.bus.bytes->data(), m.bus.bytes->size()});
@@ -69,7 +71,7 @@ public:
             }
             who = fighter < 5 ? d.get(memory::stats(memory::type) + (who == 0x7F ? d.get(memory::marching_order + fighter) : fighter)) : 0;
         } else if (who >= 0x0E) who = d.get(place::name_type);
-        auto at = place::names;
+        auto at = language::is_japanese() ? place::names_in_japanese : place::names;
         for (int skip = who < 0x10 ? who : 0; skip > 0;) if (!d.get(at++)) --skip;
         while (const auto c = d.get(at++)) { out += char(c); if (out.size() > 40) return false; }
         translate(out); return true;
@@ -131,7 +133,10 @@ public:
         const int at = (count * 2 + 1 + menu) & 0xFF;
         d.put(memory::menu_choices + at, d.get(memory::pen_x)); d.put(memory::menu_choices + at + 1, d.get(memory::pen_y));
     }
-    bool only_measuring() const override { return d.get(memory::only_measuring); }
+    bool japanese() const override { return language::is_japanese(); }
+    bool japanese_letter(std::uint8_t first, std::uint8_t second, const Telling& t) override { return letters::in_japanese::letter(d, first, second, t.font(), t.bold(), at_any_place()); }
+    bool waits_for_keys() const override { return !language::is_japanese() || !(d.get(place::modes) & 0x80) || !(d.get(place::options) & 1); }
+    bool only_measuring() const override { return !language::is_japanese() && d.get(memory::only_measuring); }
     bool at_any_place() const override { return d.get(memory::window_modes) & 8; }
     bool own_speed() const override { return !(d.get(place::modes) & 0x80) || (d.get(place::options) & 1); }
 private:
@@ -149,11 +154,11 @@ inline bool tell(Machine m) {
     const bool spoken = (m.get(0x2081) & 0x80) && (m.get(0x2088) & 1);                // voices can be switched off
     if (!spoken) speech_cut = false;
     const bool at_once = (extras().instant_text && !spoken) || speech_cut;
-    if (language::is_japanese()) { if (at_once) m.put(0x2B58, 0xF8); return false; }      // the original tells it, letters and all; with time in hand it doesn't stop
+    const int time_for_one = language::is_japanese() ? 16 : 8;
     for (int steps = 0; steps < 300; ++steps) {
         letters::Desk desk(m.bus); MessageDesk world(m, desk); auto telling = world.load();
         Told told = Told::more;
-        if (!(desk.get(place::skipping) & 0x40) && telling.speed && !at_once) { if (telling.time < 8) told = Told::pause; else telling.time -= 8; }
+        if (!(desk.get(place::skipping) & 0x40) && telling.speed && !at_once) { if (telling.time < time_for_one) told = Told::pause; else telling.time -= std::uint8_t(time_for_one); }
         if (told != Told::pause) told = Storyteller(world, telling).step();
         if (told != Told::unable) world.save(telling);
         if (told == Told::unable || !desk.finish_work(m.bus)) return steps > 0;      // the original does this step

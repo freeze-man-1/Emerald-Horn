@@ -202,6 +202,8 @@ inline void figure_in_tiles(Core& m) { m.cpu.y = m.get(at::task_figure + m.cpu.x
 inline bool where_figure_stands(Core& m) { figure_in_tiles(m); return m.done(10); }
 // @6d:6593 where a figure stands, and wants to go
 inline bool where_and_whereto(Core& m) { m.cpu.x = std::uint8_t(now(m)); m.put(0x2066, m.get(0x27EA + m.cpu.x)); m.put(0x2067, m.get(0x2810 + m.cpu.x)); figure_in_tiles(m); return m.done(35); }
+// @6d:6595 where somebody stands, and wants to go
+inline bool where_somebody_goes(Core& m) { m.put(0x2066, m.get(0x27EA + m.cpu.x)); m.put(0x2067, m.get(0x2810 + m.cpu.x)); figure_in_tiles(m); return m.done(32); }
 
 // ---------------------------------------------------------------- messages: the sign for a button (68:50a3)
 
@@ -556,7 +558,7 @@ inline bool walk_goes_on(Core& m) { return walk_on(m); }
 // @6e:70d6 command: breathe
 inline bool breathe(Core& m) { return call(m, 0x70D6, 0x66DC); }
 // @6e:70d9 breathing
-inline bool breathing(Core& m) { m.cpu.a = std::uint8_t(operand(m, 1)); m.put(0x7AA9, m.cpu.a); if (!m.get(0x3121)) return call(m, 0x70E9, 0x670A, 25); return call(m, 0x70E3, 0x500A, 25); }
+inline bool breathing(Core& m) { m.cpu.a = std::uint8_t(operand(m, 1)); m.put(language::either(0x7AA9, 0x70EF), m.cpu.a); if (!m.get(0x3121)) return call(m, 0x70E9, 0x670A, 25); return call(m, 0x70E3, 0x500A, 25); }
 // @6e:70e6 breathed
 inline bool breathed(Core& m) { m.cpu.pc = 0x70E9; return call(m, 0x70E9, 0x670A, 17); }
 // @6e:7105 command: party stands there
@@ -579,7 +581,7 @@ inline bool find_speech(Core& m) { speech_place(m); return m.done(40); }
 // @6e:71c9 speech: read it
 inline bool read_speech(Core& m) {
     speech_place(m); const int low = operand(m, 3), high = operand(m, 4); m.push(low); m.push(high); m.put(0x20F8, low); m.put(0x20F9, high); if (!high && low <= 0x20) m.put(0x20F8, 0x20);
-    m.put(0x20FA, 0); m.cpu.y = 4; m.spend(110); return call(m, 0x71E3, 0x7ED9);
+    m.put(0x20FA, 0); m.cpu.y = 4; m.spend(110); return call(m, 0x71E3, language::either(0x7ED9, 0x3B0C));
 }
 // @6e:7ed9 read from the disc for speech
 inline bool read_for_speech(Core& m) { return call(m, 0x7ED9, 0x3B0C); }
@@ -763,6 +765,7 @@ inline constexpr LiveRoutine live_table[] = {
     {"figure's x", 0x68, 0x4EB6, {0x18,0x79,0x01,0x2D,0x85,0x5E,0x62,0x79}, kernel::live<figure_x>},
     {"figure's y", 0x68, 0x4ED3, {0x18,0x79,0x41,0x2D,0x85,0x60,0x62,0x79}, kernel::live<figure_y>},
     {"where a figure stands", 0x6D, 0x659F, {0xBC,0x8C,0x29,0x62,0x20,0xB6,0x4E,0x62}, kernel::live<where_figure_stands>},
+    {"where somebody stands, and wants to go", 0x6D, 0x6595, {0xBD,0xEA,0x27,0x85,0x66,0xBD,0x10,0x28}, kernel::live<where_somebody_goes>},
     {"where a figure stands, and wants to go", 0x6D, 0x6593, {0xA6,0x2C,0xBD,0xEA,0x27,0x85,0x66,0xBD}, kernel::live<where_and_whereto>},
     {"button is awaited", 0x68, 0x50A3, {0x20,0x6F,0x48,0x2C,0x20,0x79,0x20,0x87}, kernel::live<sign_wanted>},
     {"sign's place", 0x68, 0x50A9, {0x20,0x87,0x48,0x2C,0x8A,0x62,0xE7,0x80}, kernel::live<sign_placed>},

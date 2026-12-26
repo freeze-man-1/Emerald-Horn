@@ -255,7 +255,8 @@ inline bool effect_ends(Machine& m, unsigned cycles) {
     if (!stage.drop_set(stage.figures[me.figure].set) || !stage.remove_figure(me.figure)) { m.cpu.x = ram[now]; m.cpu.pc = 0x7A0E; m.spend(20); return true; }
     return task_over(m, stage, cycles);
 }
-inline constexpr int next_picture = 0x7A06, along_the_field = 0x7AC2, down_the_field = 0x7B01;
+inline constexpr int next_picture = 0x7A06;
+template <bool down> int on_its_way() { return down ? language::either(0x7B01, 0x7AFC) : language::either(0x7AC2, 0x7ABD); }
 inline bool effect_stays(Machine m) {                            // on its target
     if (!effect_ready(m)) return false;
     const Effect e(game(m)); e.move_pictures();
@@ -277,7 +278,7 @@ template <bool down> bool effect_flies(Machine m) {
         go(flight.rise(ram[in_code(0x70, 0x7BB1)]), down); cycles += 1500;
         if (!--flight.moves_left) return effect_ends(m, cycles + 1200);
     } while (hurried(ram) || kept_hurrying(ram));
-    return rest(m, down ? down_the_field : along_the_field, cycles);
+    return rest(m, on_its_way<down>(), cycles);
 }
 // The figure is there (its number in A): puts it into place.
 inline bool effect_starts(Machine m) {
@@ -300,9 +301,9 @@ inline bool effect_starts(Machine m) {
     const auto what = e.what; const bool beam = what == 0x38 || what == 0xFC || what == 9 || what == 0xFB;      // straight ahead
     auto [to_x, to_y] = middle_of(e, beam ? e.from : e.to);
     if (beam) to_y = e.from < party_slots ? 0 : 17;
-    auto flight = e.flight(); const bool down = flight.aim(to_x - x, to_y - y, ram[in_code(0x70, 0x7BA5)]);
-    if (hurried(ram) || kept_hurrying(ram)) { m.cpu.x = std::uint8_t(e.task); m.cpu.pc = std::uint16_t(down ? down_the_field : along_the_field); m.spend(2000); return true; }
-    return rest(m, down ? down_the_field : along_the_field, 2000);
+    auto flight = e.flight(); const bool down = flight.aim(to_x - x, to_y - y, ram[in_code(0x70, 0x7BA5)]); const int way_on = down ? on_its_way<true>() : on_its_way<false>();
+    if (hurried(ram) || kept_hurrying(ram)) { m.cpu.x = std::uint8_t(e.task); m.cpu.pc = std::uint16_t(way_on); m.spend(2000); return true; }
+    return rest(m, way_on, 2000);
 }
 
 // "Shows magic glowing": the whole picture turns to its negative and back, ten times.
@@ -314,13 +315,13 @@ inline bool glow_frame(Machine m) {
     if (!my_turn(m) || m.cpu.mpr[3] != 0x70) return false;
     const Actor me(game(m)); const auto ram = me.ram;
     if (!--me.at(0x28F4)) { Loaded stage(ram); stage.also(effects_running, ram[effects_running] - 1); return task_over(m, stage, 400); }
-    turn_negative(ram); Loaded stage(ram); return wait(m, stage, 0x7976, 9000, 3);
+    turn_negative(ram); Loaded stage(ram); return wait(m, stage, language::either(0x7976, 0x7977), 9000, 3);
 }
 inline bool glow_starts(Machine m) {
     if (!my_turn(m) || m.cpu.mpr[3] != 0x70) return false;
     const Actor me(game(m)); const auto ram = me.ram;
     if (hurried(ram)) { Loaded stage(ram); stage.also(effects_running, ram[effects_running] - 1); return task_over(m, stage, 400); }
-    me.at(0x28F4) = 10; turn_negative(ram); Loaded stage(ram); return wait(m, stage, 0x7976, 9000, 3);
+    me.at(0x28F4) = 10; turn_negative(ram); Loaded stage(ram); return wait(m, stage, language::either(0x7976, 0x7977), 9000, 3);
 }
 
 // ---------------------------------------------------------------- whose turn it is
@@ -623,6 +624,11 @@ inline constexpr LiveRoutine live_table[] = {
     {"pointer",             0x70, 0x72AA, {0x20,0x66,0x73,0xAD,0x2D,0x22,0x89,0x04}, pointer_waits},
     {"pointer moves",       0x70, 0x72EA, {0x20,0x66,0x73,0x20,0x85,0x6D,0xDE,0xC4}, pointer_moves},
     {"actor glows",         0x6F, 0x7EFB, {0x20,0x81,0x48,0x2C,0x58,0x79,0x60,0x20}, actor_glows},
+    {"jp: swing over",          0x70, 0x7227, {0xCE,0xE2,0x35,0x4C,0x09,0x6D,0xA9,0xF4}, swing_over},
+    {"jp: glow starts",         0x70, 0x7962, {0xA9,0x0A,0x9D,0xF4,0x28,0x20,0x57,0x48}, glow_starts},
+    {"jp: glow",                0x70, 0x7977, {0xDE,0xF4,0x28,0xD0,0xEB,0xCE,0xE2,0x35}, glow_frame},
+    {"jp: effect flies across", 0x70, 0x7ABD, {0x20,0xC2,0x7C,0x20,0x0C,0x7C,0xA9,0x02}, effect_flies<false>},
+    {"jp: effect flies down",   0x70, 0x7AFC, {0x20,0xC2,0x7C,0x20,0x0C,0x7C,0xA9,0x02}, effect_flies<true>},
     {"something flies",     0x6F, 0x7F02, {0x20,0x81,0x48,0x2C,0x82,0x79,0x60,0x20}, something_flies},
     {"target glows",        0x6F, 0x7F09, {0x20,0x81,0x48,0x2C,0x85,0x79,0x60,0xBA}, target_glows},
     {"effects awaited",     0x6F, 0x7F10, {0xBA,0xA0,0xFF,0x80,0x06,0xC8,0x68,0x99}, effects_awaited},

@@ -27,7 +27,7 @@ template <class F> bool try_it(Screen& s, F f) { { Screen trial(s); f(trial); if
 
 inline void open(Screen& s) {
     shown = -1;
-    if (extras().shop_compare != 1 || is_ours(s, s.windows_open() - 1)) return;
+    if (extras().shop_compare != 1 || language::is_japanese() || is_ours(s, s.windows_open() - 1)) return;
     try_it(s, [](Screen& t) { t.open_window(place[0], place[1], place[2], place[3]); });
 }
 inline void close(Screen& s) { if (is_ours(s, s.windows_open() - 1)) s.close_window(); shown = -1; }
@@ -94,7 +94,7 @@ inline void show(Screen& s, int number) {
     shown = number;
     const bool drawn = try_it(s, [&](Screen& t) {
         const std::uint32_t old = memory::in_code(0x6C, 0x623F), now = memory::in_code(0x6C, 0x6241); const int colours[2] = {t.get(old), t.get(now)};
-        const int choices = 0xEC54 + t.look(Screen::menu_start), kept = t.look(choices), x = t.look(0x2073), y = t.look(0x2074), rest = t.get(memory::pen_rest);
+        const int choices = 0xEC54 + t.look(Screen::menu_start), kept = t.look(choices), x = t.look(0x2073), y = t.look(0x2074), rest = language::is_japanese() ? 0 : t.get(memory::pen_rest);
         t.in_window(window, [&] { t.clear(); write(t, number); });
         t.set(choices, kept); t.pen(x, y); t.put(memory::pen_rest, rest); t.colour(colours[0]); t.colour(colours[1]);
     });

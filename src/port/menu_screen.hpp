@@ -27,7 +27,12 @@
 
 namespace ed::menu {
 
-struct Text { std::uint8_t bank; std::uint16_t at; };                // a string in the game's memory
+// A string in the game's memory. In the Japanese version the same one lies somewhere else;
+// without that place, a screen that needs it is left to the original.
+struct Text {
+    std::uint8_t bank; std::uint16_t at, in_japanese = 0;
+    Text here() const { return language::is_japanese() ? Text{bank, in_japanese, in_japanese} : *this; }
+};
 struct Place { int x, y; };
 enum Colour { grey = 4, white = 1, title = 2 };
 
@@ -65,18 +70,19 @@ public:
     }
     void colour_back() { colour(get(old_colour)); }
     // `who` is what the code 13 127 names.
-    bool print(Text text, int who = 0) { return print(Source{text.bank, text.at, {}, 0}, who, 0); }
+    bool print(Text text, int who = 0) { text = text.here(); if (!text.at) return give_up(); return print(Source{text.bank, text.at, {}, 0}, who, 0); }
     bool print(std::string_view text, int who = 0) { return print(Source{0, 0, std::string(text), 0}, who, 0); }
     // Names of items and people are printed in narrow letters.
     bool print_name(Text list, int number) {
+        if (language::is_japanese()) return print(nth(list, number));
         const int style = look(0x2B5B); set(0x2B5B, 2);
         const bool ok = print(Source{list.bank, nth(list, number).at, {}, 0}, 0, 2); set(0x2B5B, style); return ok;
     }
-    bool print_people(int figure) { return print(nth({0x71, 0x6AF6}, figure < 0x10 ? figure : 0)); }
-    Text nth(Text list, int number) const { while (number-- > 0) while (get(memory::in_code(list.bank, list.at++))) {} return list; }
+    bool print_people(int figure) { return print(nth({0x71, 0x6AF6, 0x6C28}, figure < 0x10 ? figure : 0)); }
+    Text nth(Text list, int number) const { list = list.here(); if (!list.at) return list; if (language::is_japanese()) { while (number-- > 0) while (get(memory::in_code(list.bank, list.at++))) {} list.in_japanese = list.at; return list; } while (number-- > 0) while (get(memory::in_code(list.bank, list.at++))) {} return list; }
     // Fills in the text that the code 1a of the next string stands for.
     void fill_in(Text text) {
-        if (language::is_japanese()) { give_up(); return; }
+        text = text.here(); if (!text.at) { give_up(); return; }
         constexpr int buffer = 0xE200; int to = buffer, c;
         do { c = get(memory::in_code(text.bank, text.at++)); set(to++, c); } while (c && to < buffer + 0x100);
         set(0xEDDE, buffer); set(0xEDE4, buffer >> 8); set(0x20AC, 1); set(0x68, 0x527A, to); set(0x68, 0x5281, to >> 8);
@@ -213,12 +219,13 @@ private:
     }
     int letter(Printing& p) {
         int c = p.from.raw(*this);
+        if (language::is_japanese()) return c;
         if (c == 0x17) { auto after = p.from; if (after.raw(*this) == 0x17) { p.from = after; p.from.own = true; c = p.from.raw(*this); } }
         if (c >= 0x80 && !p.from.own) { p.from.spelled = group(c); p.from.next = 0; c = p.from.raw(*this); }
         return c;
     }
     bool print(Source from, int who, int style) {
-        if (language::is_japanese() || bit(0x2084, 3) || get(memory::only_measuring) || style < 0) return give_up();      // the lists and letters here are the English ones
+        if (bit(0x2084, 3) || (!language::is_japanese() && get(memory::only_measuring)) || style < 0) return give_up();
         Printing p{in_other_words(std::move(from)), who, style, 0, 0, {}};
         set(0x2B81, who); set(0x2B57, 0); set(0x2B56, 0); set(0x2B5C, 0); set(0x2B58, 0x10);
         for (int guard = 0; guard < 4000; ++guard) {
@@ -226,6 +233,13 @@ private:
             if (!c) {
                 if (p.outer.empty()) { set(0x2B5B, p.style); set(0x2B7F, p.strings); set(0x2B80, p.numbers); return fine(); }
                 p.style = p.outer.back().second; p.from = std::move(p.outer.back().first); p.outer.pop_back(); continue;
+            }
+            if (language::is_japanese()) {
+                if (c < 0x20) { if (!code(p, c)) return give_up(); continue; }
+                if (c == '`') { put(memory::pen_x, get(memory::pen_x) + 1); put(memory::screen_x, get(memory::screen_x) + 1); continue; }
+                const int second = letters::in_japanese::one_byte(c) ? 0 : p.from.raw(*this); set(0x3122, look(0x3122) + 1);
+                if (!letters::in_japanese::letter(*this, c, second, p.style & 3, p.style & 0x80, false)) return give_up();
+                continue;
             }
             const bool new_line_first = breaks_here(p, c);
             if (failed_) return false;
@@ -314,8 +328,8 @@ private:
         const int places = look(0xEDD5 + i), count = places ? places + 1 : 7;
         set(filled_in + count, 0);
         for (int k = count; k-- > 0; value /= 10) set(filled_in + k, int('0' + value % 10));
-        for (int k = 0; k + 1 < count && look(filled_in + k) == '0'; ++k) set(filled_in + k, places ? 0x7E : 0x1F);
-        set(filled_in, small ? 5 : 4);                               // a letter size takes the first place
+        for (int k = 0; k + 1 < count && look(filled_in + k) == '0'; ++k) set(filled_in + k, places ? language::is_japanese() ? ' ' : 0x7E : 0x1F);
+        set(filled_in, small ? 5 : language::is_japanese() ? 6 : 4);                               // a letter size takes the first place
     }
     bool name(Printing& p, int who) {
         int figure = who;
@@ -327,7 +341,7 @@ private:
         }
         if (figure >= 0x10) figure = 0;
         int to = filled_in; set(to++, 0x15); set(to++, 0x82);
-        std::string called; for (auto from = nth({0x71, 0x6AF6}, figure).at; ; ++from) { const int c = look(0x71, from); if (!c) break; called += char(c); }
+        std::string called; for (auto from = nth({0x71, 0x6AF6, 0x6C28}, figure).at; ; ++from) { const int c = look(0x71, from); if (!c) break; called += char(c); }
         if (const auto* other = story::other_words(game, called); other && other->size() < 60) called = *other;
         for (const char c : called) set(to++, std::uint8_t(c));
         set(to++, 0x14); set(to, 0);

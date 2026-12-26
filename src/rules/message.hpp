@@ -73,6 +73,12 @@ public:
 
     virtual bool only_measuring() const = 0;                     // captions are told twice, first only to see how wide they are
     virtual bool at_any_place() const = 0;                       // no window, so no line to be full
+    // The Japanese version: letters of one or two bytes, no groups, and lines that end where they are full.
+    virtual bool japanese() const { return false; }
+    static constexpr bool one_byte(std::uint8_t c) { return (c >= 0x20 && c < 0x80) || (c >= 0xA0 && c < 0xE0); }
+    virtual bool japanese_letter(std::uint8_t /*first*/, std::uint8_t /*second*/, const Telling&) { return false; }
+    virtual bool waits_for_keys() const { return true; }
+
     virtual bool own_speed() const = 0;                          // the message's codes for speed and pauses count
 };
 
@@ -85,6 +91,7 @@ public:
 private:
     MessageWorld& w; Telling& t;
     std::uint8_t next();
+    Told step_in_japanese();
     std::uint8_t next_letter();
     std::uint8_t spell(std::uint8_t code);
     std::uint8_t peek();

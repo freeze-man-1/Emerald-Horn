@@ -22,7 +22,7 @@ inline Standing standing(std::string_view id, std::string_view section) {
         {"party", play, "Your journey"}, {"guide", play, "Your journey"}, {"atlas", play, "Your journey"}, {"statistics", play, "Your journey"}, {"jukebox", play, "Your journey"},
         {"language", play, "The game"}, {"screenshot", play, "The game"}, {"launcher", play, "The game"}, {"quit", play, "The game"},
         {"port_view", picture, "Window"}, {"fullscreen", picture, "Window"}, {"shader", picture, "Window"}, {"filter_strength", picture, "Window"}, {"fill_sides", picture, "Window"},
-        {"smooth_picture", picture, "Dots and letters"}, {"sharp_letters", picture, "Dots and letters"}, {"smooth_motion", picture, "Dots and letters"},
+        {"internal_resolution", picture, "Dots and letters"}, {"pixel_style", picture, "Dots and letters"}, {"sharp_letters", picture, "Dots and letters"}, {"smooth_motion", picture, "Dots and letters"},
         {"colours", picture, "Colours"}, {"colour_filter", picture, "Colours"}, {"less_flashing", picture, "Colours"},
         {"play_timer", picture, "Shown on top"}, {"show_fps", picture, "Shown on top"}, {"show_boxes", picture, "Shown on top"},
         {"walk_speed_percent", game, "Walking about"}, {"always_run", game, "Walking about"}, {"encounter_percent", game, "Walking about"}, {"skip_weak_encounters", game, "Walking about"}, {"mouse", game, "Walking about"},

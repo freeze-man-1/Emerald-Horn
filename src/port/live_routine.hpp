@@ -89,11 +89,12 @@ struct LiveRoutine {
     bool (*run)(Machine);
     bool anywhere = false;                                                             // also while the System Card is mapped, as during interrupts
     int variable = -1, variable_2 = -1;                                                // bytes above that the game changes
+    int known = 8;                                                                     // how many of them are code; data may follow
 };
 
 inline bool code_matches(const LiveRoutine& r, const std::uint8_t* game) {
     const auto* here = game + (std::uint32_t(r.bank) << 13 | (r.address & 0x1FFF));
-    for (int i = 0; i < 8; ++i) if (r.code[i] != here[i] && i != r.variable && i != r.variable_2) return false;
+    for (int i = 0; i < r.known; ++i) if (r.code[i] != here[i] && i != r.variable && i != r.variable_2) return false;
     return true;
 }
 

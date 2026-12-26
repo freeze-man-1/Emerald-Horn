@@ -300,6 +300,11 @@
      "done",
      "The game's core loop",
      "Tasks, frame timing, buttons and sprites run in C++."
+    ],
+    [
+     "done",
+     "The Japanese version, too",
+     "Letters, text, menus, saves, shops, fights, mini games and films of the Japanese version run as C++ as well."
     ]
    ]
   },
@@ -468,6 +473,16 @@
      "Button I ends a spoken line early and goes to the next one."
     ],
     [
+     "done",
+     "Internal resolution, 2x to 4x",
+     "Ground and figures drawn in up to 16 times the dots, with five pixel styles: sharp, clean lines, smooth, rounded, painted. Off, the picture is the original's."
+    ],
+    [
+     "done",
+     "Save and load on any button",
+     "Also fast-forward, going back in time, screenshots and both maps: on any free key or gamepad button."
+    ],
+    [
      "todo",
      "Map of the journey",
      "All regions on one page."
@@ -589,7 +604,7 @@
  "next": [
   [
    "Needs you",
-   "Play build 27",
+   "Play build 28",
    "A few hours of normal play would show whether the story works in order. Only separate scenes were tested here."
   ],
   [

@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, build 27: next goal, shop comparison, skipping voiced lines)
+EMERALD DRAGON - PC PORT (static recompilation, build 28: Japanese, too, runs as C++; internal resolution; save and load on any button)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
@@ -44,6 +44,9 @@ CONTROLS
   F11      fullscreen (Enter to keep)  Space pause     Esc  quit
   Gamepad: hold Back, then RB save, LB load, RT fast-forward, LT go back,
            Y screenshot, X mark.
+  Page Controls puts saving, loading, fast-forward, going back, screenshots and the
+  maps on any key or gamepad button you like, LT and RT too. The combinations with
+  Back keep working. A button that the game itself uses has to be freed first.
 
   Mouse (F1 > Mouse switches it off):
   Hold the left button to walk towards the pointer. Click somebody or something
@@ -77,8 +80,12 @@ IN-GAME MENU (F1)
   bent screen, a handheld, an arcade screen, soft, and more. Shader strength
   makes the lines and grids weaker or stronger. They need a graphics card that
   can do it; otherwise the plain picture is shown.
-  Smooth picture (2x to 4x) draws slanted lines instead of staircases. Off is
-  the original look.
+  Internal resolution (2x to 4x) draws the ground and every figure in more dots.
+  Pixel style says how: Sharp squares (exactly the original's dots), Clean lines
+  (finer steps, no new colours), Smooth edges (slanted lines), Rounded (corners
+  and dots become round too), Painted (dot patterns become mixed colours, with
+  soft shades). Original is the original look. Windows of 960 x 720 and more
+  show the difference best.
   Show enemy HP puts a bar, the number, or both under every enemy.
   Battle speed (2x to 4x) speeds up everyone's moves. The music, your own
   turn and the text stay as they are.

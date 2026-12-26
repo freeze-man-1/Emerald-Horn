@@ -8,6 +8,7 @@
 #include "language.hpp"
 #include "live_routine.hpp"
 #include "rewritten_routines.hpp"
+#include "system_card.hpp"
 #include <cstdio>
 #include <map>
 #include <utility>
@@ -42,7 +43,7 @@ enum Bits : std::uint8_t { tall_letter_in_line = 2, bold = 8 /* text_modes */, e
 // if there is no room for a tile, nothing has happened and the original runs.
 class Desk : public TextScreen, public PictureMemory {
 public:
-    explicit Desk(pce::Bus& bus) : ram_{bus.bytes->data(), bus.bytes->size()}, video_(*bus.vdc.vram) {
+    explicit Desk(pce::Bus& bus) : bus_(bus), ram_{bus.bytes->data(), bus.bytes->size()}, video_(*bus.vdc.vram) {
         for (int i = 0; i < PagePool::most; ++i) { pool.pages.start[i] = get(memory::work(0x2DA1 + i)); pool.pages.end[i] = get(memory::work(0x2E01 + i)); }
         pool.pages.used = get(memory::work(0x2E64)); pool.pages.first = get(memory::in_code(0x68, 0x5717));
         for (int i = 0; i < 64; ++i) { pool.page[i] = get(memory::work(0x2FF5 + i)); pool.low[i] = get(memory::work(0x3035 + i)); pool.high[i] = get(memory::work(0x3075 + i)); }
@@ -68,8 +69,10 @@ public:
     void set_place(int column, int row, std::uint16_t value) override { set_word(on_map(column, row), value); }
     Tile tile(int number) const override { Tile t; for (int i = 0; i < 16; ++i) t[i] = word(number * 16 + i); return t; }
     void set_tile(int number, const Tile& t) override { for (int i = 0; i < 16; ++i) set_word(number * 16 + i, t[i]); notes_.push_back({finish, number, 0, {}}); }
-    void note_tile(int number, int from) override { if (from >= 0 && !drawn_.contains(from * 16)) text_notes.check(from, tile(from)); if (number != from) notes_.push_back({start, number, from, {}}); }
-    void note_letter(int number, int x, int y) override { notes_.push_back({drawn, number, 0, {name, colours.number, colours.see_through, x, y, width, height}}); }
+    void note_tile(int number, int from) override { if (language::is_japanese()) return; if (from >= 0 && !drawn_.contains(from * 16)) text_notes.check(from, tile(from)); if (number != from) notes_.push_back({start, number, from, {}}); }
+    void note_letter(int number, int x, int y) override { if (language::is_japanese()) return; notes_.push_back({drawn, number, 0, {name, colours.number, colours.see_through, x, y, width, height}}); }
+    // A Japanese letter from the System Card, or an empty one.
+    std::array<std::uint16_t, 12> from_the_card(int code) { bool unknown = false; const auto rows = card::twelve_dots(bus_, code, unknown); if (unknown) odd = true; return rows.value_or(std::array<std::uint16_t, 12>{}); }
     LetterName name; int width = 8, height = 12; Ink colours;                                    // of the letter being drawn
     int port = 2;                                                    // the video register the original has chosen at the end
 
@@ -93,7 +96,7 @@ public:
 private:
     enum What { start, drawn, finish };
     struct Event { What what; int tile, from; TextNotes::Piece piece; };
-    std::span<std::uint8_t> ram_; std::array<std::uint16_t, 32768>& video_;
+    pce::Bus& bus_; std::span<std::uint8_t> ram_; std::array<std::uint16_t, 32768>& video_;
     std::map<std::uint32_t, std::uint8_t> changed_; std::map<int, std::uint16_t> drawn_; std::vector<Event> notes_;
     int map_x_ = 0, map_y_ = 0; mutable bool outside_ = false, looked_ = false;
     int on_map(int column, int row) const { return ((map_y_ + row) & 31) << 6 | ((map_x_ + column) & 63); }
@@ -177,12 +180,13 @@ inline bool new_line(Desk& desk) {
 
 // If anything moved the pen since the last letter, it stands on a full step again.
 inline void check_pen(Desk& desk) {
+    if (language::is_japanese()) return;                             // there the pen moves in whole steps
     for (std::size_t i = 0; i < std::size(memory::last_pen); ++i) if (desk.get(memory::last_pen[i]) != desk.get(memory::pen_now[i])) desk.put(memory::pen_rest, 0);
 }
 
 inline bool new_line_unless_empty(Desk& desk) {
     check_pen(desk);
-    return (!desk.get(memory::pen_rest) && desk.get(memory::pen_x) == desk.get(memory::line_start)) || new_line(desk);
+    return ((language::is_japanese() || !desk.get(memory::pen_rest)) && desk.get(memory::pen_x) == desk.get(memory::line_start)) || new_line(desk);
 }
 
 inline bool paint(Desk& desk, const LetterShape& shape, int x, int y, LetterName name) {
@@ -198,6 +202,77 @@ inline LetterName name_of(int code, bool narrow, bool thick) {
 inline void put_on_screen(Desk& desk) {
     desk.put(memory::screen_x, desk.get(memory::window_left) * 2 + desk.get(memory::pen_x)); desk.put(memory::screen_y, desk.get(memory::window_top) * 2 + desk.get(memory::pen_y));
 }
+
+// ---- the Japanese version's letters: twelve dots wide, or eight, and the menus' small ones.
+// In a text, a byte from 20 to 7f or a0 to df is a letter by itself, as in the old
+// one-byte code: signs, digits, capitals and kana. Everything else is Shift-JIS.
+namespace in_japanese {
+enum Size { full, narrow, tiny };
+enum : std::uint32_t { second_byte = memory::work(0x20F8), signs = memory::in_code(0x71, 0x63A6), kana = memory::in_code(0x71, 0x6326),
+    own_codes = memory::in_code(0x6C, 0x67D7), own_letters = memory::in_code(0x6C, 0x67E7), narrow_codes = memory::in_code(0x6C, 0x6959), narrow_letters = memory::in_code(0x6C, 0x69D4) };
+inline constexpr int narrow_count = 0x7B, small_v = 0x8394, first_kana = 0x82;
+inline bool one_byte(int code) { return (code >= 0x20 && code < 0x80) || (code >= 0xA0 && code < 0xE0); }
+// The two-byte letter that stands for a one-byte one: hiragana, or katakana if the text is "bold".
+inline int full_code(const Desk& desk, int code, bool katakana) {
+    const auto at = code < 0x80 ? signs + std::uint32_t(code - 0x20) * 2 : kana + std::uint32_t(code - 0xA0) * 2; int high = desk.get(at), low = desk.get(at + 1);
+    if (high == first_kana && low >= 0x9F && katakana) { low += 0xA1 + (low >= 0xDE); ++high; }
+    return high << 8 | (low & 0xFF);
+}
+inline LetterShape twelve_wide(Desk& desk, int code) {
+    LetterShape shape; shape.width = 12;
+    for (std::uint32_t i = 0; i < 8; ++i) if (desk.get(own_codes + i * 2) == (code & 0xFF) && desk.get(own_codes + i * 2 + 1) == code >> 8) {      // the game's own signs
+        for (std::uint32_t k = 0; k < 12; ++k) { shape.rows[k] = desk.get(own_letters + i * 24 + k * 2); shape.right[k] = desk.get(own_letters + i * 24 + k * 2 + 1); }
+        return shape;
+    }
+    const auto rows = desk.from_the_card(code); for (std::size_t k = 0; k < 12; ++k) { shape.rows[k] = std::uint8_t(rows[k] >> 8); shape.right[k] = std::uint8_t(rows[k]); }
+    return shape;
+}
+inline LetterShape eight_wide(Desk& desk, int code, int second, bool katakana) {
+    const auto own = [&](int i) { LetterShape shape; for (std::uint32_t k = 0; k < 12; ++k) shape.rows[k] = desk.get(narrow_letters + std::uint32_t(i) * 12 + k); return shape; };
+    for (int i = 0; i < narrow_count; ++i) if (desk.get(narrow_codes + std::uint32_t(i)) == code) return own(i);
+    const int large = code < 0x20 ? full_code(desk, 0x20, katakana) : one_byte(code) ? full_code(desk, code, katakana) : code << 8 | second;
+    if (large == small_v) return own(narrow_count);
+    LetterShape shape; const auto rows = desk.from_the_card(large);
+    // Twelve dots become eight: of three, one stays and two become one.
+    for (std::size_t k = 0; k < 12; ++k) { const auto dot = [&](int i) { return rows[k] >> (15 - i) & 1; }; for (int i = 0; i < 12; i += 3) shape.rows[k] = std::uint8_t(shape.rows[k] << 2 | dot(i) << 1 | dot(i + 1) | dot(i + 2)); }
+    return shape;
+}
+inline LetterShape tiny_letter(const Desk& desk, int code, bool as_it_is) {
+    if (!(desk.get(memory::kana_modes) & no_digits) && code >= '0' && code <= '9') return small_letter(desk, code);
+    if (!as_it_is && code >= 0xA0 && code < 0xE0) code += code < 0xC0 ? -0x20 : 0x20;      // the card has both kinds of kana there
+    LetterShape shape; shape.height = 8; for (std::uint32_t i = 0; i < 8; ++i) shape.rows[i] = desk.get(memory::in_code(0x01, 0) + std::uint32_t(code) * 8 + i);
+    return shape;
+}
+inline void place_pen(Desk& desk) { desk.put(memory::screen_x, desk.get(memory::window_left) * 2 + desk.get(memory::pen_x)); desk.put(memory::screen_y, desk.get(memory::window_top) * 2 + desk.get(memory::pen_y)); }
+template <Size size> inline constexpr int steps = size == full ? 3 : 2;
+template <Size size> bool draw(Desk& desk) {
+    const int code = desk.get(memory::letter), second = desk.get(second_byte); const bool katakana = desk.get(memory::text_modes) & bold;
+    const auto shape = size == full ? twelve_wide(desk, code << 8 | second) : size == narrow ? eight_wide(desk, code, second, katakana) : tiny_letter(desk, code, katakana);
+    return paint(desk, shape, desk.get(memory::screen_x) * 4, desk.get(memory::screen_y) * 4 + (size == tiny ? 0 : 2), {});
+}
+// In a window, where lines end, and at any place of the screen.
+template <Size size> bool type(Desk& desk) {
+    if (!sensible(desk)) return false;
+    if (desk.window().width * 2 - 1 < desk.get(memory::pen_x) + steps<size> && !new_line(desk)) return false;
+    if (!make_room(desk, size == tiny ? 2 : 4)) return false;
+    place_pen(desk); if (!draw<size>(desk)) return false;
+    if (size != tiny) desk.bits(memory::text_modes, tall_letter_in_line, true);
+    desk.put(memory::pen_x, desk.get(memory::pen_x) + steps<size>);
+    return desk.get(memory::pen_x) <= desk.window().width * 2 - 1 || new_line(desk);
+}
+template <Size size> bool put(Desk& desk) { if (!draw<size>(desk)) return false; desk.put(memory::screen_x, desk.get(memory::screen_x) + steps<size>); return true; }
+// A letter of a text: `second` only counts if the first byte isn't a letter by itself. `font` as in Telling.
+inline bool letter(Desk& desk, int code, int second, int font, bool katakana, bool at_any_place) {
+    if (one_byte(code)) desk.bits(memory::text_modes, bold, katakana);
+    else if (code == first_kana && second >= 0xF2) { ++code; second = (second + 0xA2) & 0xFF; }
+    desk.put(memory::letter, code); if (!one_byte(code)) desk.put(second_byte, second);
+    if (one_byte(code) && font == 3) return true;
+    if (one_byte(code) && font == 1) return at_any_place ? put<tiny>(desk) : type<tiny>(desk);
+    if (font == 2) return at_any_place ? put<narrow>(desk) : type<narrow>(desk);
+    if (one_byte(code)) { const int large = full_code(desk, code, katakana); desk.put(memory::letter, large >> 8); desk.put(second_byte, large); }
+    return at_any_place ? put<full>(desk) : type<full>(desk);
+}
+} // namespace in_japanese
 
 inline bool type_letter(Desk& desk) {
     if (!sensible(desk)) return false;
@@ -248,6 +323,7 @@ inline bool paint_small(Desk& desk) {
     return paint(desk, small_letter(desk, code), desk.get(memory::screen_x) * 4, desk.get(memory::screen_y) * 4, {LetterName::small, code, false});
 }
 inline bool type_small_letter(Desk& desk) {
+    if (language::is_japanese()) return in_japanese::type<in_japanese::tiny>(desk);
     if (!sensible(desk) || !make_room(desk, 2)) return false;
     put_on_screen(desk);
     if (!paint_small(desk)) return false;
@@ -255,6 +331,7 @@ inline bool type_small_letter(Desk& desk) {
     return desk.get(memory::pen_x) <= desk.window().width * 2 - 1 || new_line(desk);
 }
 inline bool put_small_letter(Desk& desk) {
+    if (language::is_japanese()) return in_japanese::put<in_japanese::tiny>(desk);
     if (!paint_small(desk)) return false;
     desk.put(memory::screen_x, desk.get(memory::screen_x) + 2);
     return true;
@@ -360,6 +437,12 @@ inline constexpr LiveRoutine letter_table[] = {
     {"window frame",    0x6C, 0x782B, {0xA9,0x00,0xF0,0x04,0x9C,0x2C,0x78,0x60}, letters::at_the_desk<letters::frame_around>},
     {"keep background", 0x6C, 0x789A, {0xA9,0x00,0xF0,0x06,0x9C,0x9B,0x78,0x64}, letters::at_the_desk<letters::keep_behind>},
     {"background back", 0x6C, 0x78E9, {0xA5,0x7B,0xF0,0x3A,0x20,0x77,0x57,0xEF}, letters::at_the_desk<letters::bring_back>},
+    // The Japanese version's own.
+    {"jp: letter",                0x6C, 0x6000, {0xA9,0x03,0xA0,0x04,0x20,0x8A,0x66,0x20}, letters::at_the_desk<letters::in_japanese::type<letters::in_japanese::full>>},
+    {"jp: letter at place",       0x6C, 0x6014, {0x44,0x08,0xA9,0x03,0x18,0x65,0x71,0x85}, letters::at_the_desk<letters::in_japanese::put<letters::in_japanese::full>>},
+    {"jp: narrow letter",         0x6C, 0x6432, {0xA9,0x02,0xA0,0x04,0x20,0x8A,0x66,0x20}, letters::at_the_desk<letters::in_japanese::type<letters::in_japanese::narrow>>},
+    {"jp: narrow at place",       0x6C, 0x6446, {0x44,0x08,0xA9,0x02,0x18,0x65,0x71,0x85}, letters::at_the_desk<letters::in_japanese::put<letters::in_japanese::narrow>>},
+    {"jp: end of line",           0x6C, 0x66C4, {0xA5,0x73,0xCD,0x1B,0x31,0xF0,0x23,0x20}, letters::at_the_desk<letters::new_line_unless_empty>},
 };
 
 inline constexpr Routine letter_rules[] = {

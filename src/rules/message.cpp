@@ -58,6 +58,7 @@ std::uint8_t Storyteller::spell(std::uint8_t c) {
     return next();
 }
 std::uint8_t Storyteller::next() {
+    if (w.japanese()) return w.text(t.from++);
     const auto at = std::uint16_t(t.from++ - w.spelled_place());
     return at < t.spelled.size() ? t.spelled[at] : w.text(std::uint16_t(t.from - 1));
 }
@@ -93,7 +94,18 @@ int Storyteller::rest_of_word(int first) {
     return known ? dots : -1;
 }
 
+Told Storyteller::step_in_japanese() {
+    const auto c = next();
+    if (!c) return Told::over;
+    if (c < 0x20) return code(c);
+    if (c == '`') { w.move_pen(1, 0); return Told::more; }
+    const auto second = MessageWorld::one_byte(c) ? std::uint8_t(0) : next();
+    ++t.letters;
+    return w.japanese_letter(c, second, t) ? Told::more : Told::unable;
+}
+
 Told Storyteller::step() {
+    if (w.japanese()) return step_in_japanese();
     const auto c = next_letter();
     if (!c) { t.style &= std::uint8_t(~Telling::own_letters); return Told::over; }
     if (t.font() != Telling::small && !w.at_any_place() && !w.only_measuring()) {
@@ -128,11 +140,12 @@ Told Storyteller::code(std::uint8_t c) {
         const auto n = w.number(which);
         const int digits = n.digits ? n.digits : 6;
         if (digits > 9) return Told::unable;
-        return inside(font + digits_of(n.value, digits, n.digits ? '~' : '\x1F'));
+        return inside(font + digits_of(n.value, digits, n.digits ? w.japanese() ? ' ' : '~' : '\x1F'));
     };
+    const char number_font = w.japanese() ? 6 : 4;
     switch (c) {
     case 0x00: case 0x1F: return Told::more;
-    case 0x17: { const auto here = t; if (next() == 0x17) t.style |= Telling::own_letters; else t = here; return Told::more; }
+    case 0x17: if (w.japanese()) return Told::more; { const auto here = t; if (next() == 0x17) t.style |= Telling::own_letters; else t = here; return Told::more; }
     case 0x01: w.mark_choice(); if (!w.only_measuring()) t.speed = 0; return Told::more;
     case 0x02: case 0x03: { const auto n = next(); const int to = n & 0x40 ? n : n & 0x7F; if (c == 2) w.pen_column(to); else w.pen_line(to); return Told::more; }
     case 0x04: case 0x05: case 0x06: t.old_style = t.style; t.style = std::uint8_t((t.style & 0xC0) | (c - 4)); return Told::more;
@@ -147,7 +160,7 @@ Told Storyteller::code(std::uint8_t c) {
     case 0x0F: t.style &= 0x7F; return Told::more;
     case 0x10: { const auto speed = next(); if (w.own_speed() && !w.only_measuring()) t.speed = speed; return Told::more; }
     case 0x11: { const auto frames = next(); if (!w.own_speed() || w.only_measuring()) return Told::more; w.sleep(frames); return Told::pause; }
-    case 0x12: if (!w.only_measuring()) ++t.keys; return Told::more;
+    case 0x12: if (!w.only_measuring() && w.waits_for_keys()) ++t.keys; return Told::more;
     case 0x13: {
         const auto who = next(); std::string name;
         if (!w.name(who & 0x7F, name)) return Told::unable;
@@ -159,9 +172,9 @@ Told Storyteller::code(std::uint8_t c) {
     case 0x19: w.close_window(); return Told::errand;
     case 0x1A: go_inside(w.listed_text(t.next_text++)); return Told::more;
     case 0x1D: go_inside(w.listed_text(next() - 1)); return Told::more;
-    case 0x1B: return number(t.next_number++, 4);
+    case 0x1B: return number(t.next_number++, number_font);
     case 0x1C: return number(t.next_number++, 5);
-    case 0x1E: return number(next() - 1, 4);
+    case 0x1E: return number(next() - 1, number_font);
     }
     return Told::unable;
 }

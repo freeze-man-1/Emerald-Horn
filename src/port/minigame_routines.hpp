@@ -1,6 +1,8 @@
 // The two mini games. Each is a program of its own, loaded over the ordinary
 // one like a film, and uses the film player's tasks, objects and colours.
 #pragma once
+#include "system_card.hpp"
+#include "language.hpp"
 #include "live_routine.hpp"
 #include "film_routines.hpp"
 #include "script_routines.hpp"
@@ -79,14 +81,27 @@ inline bool object_away(Machine m) { if (!known(m)) return false; remove_object(
 // Line `text` of the program's messages at a column and row of the screen, with
 // tiles from page `place` of a list on.
 inline bool write_sign(Machine& m, int place, int text, int column, int row, int blocks) {
-    int from = m.word(0x6B80 + text * 2); std::string line;
+    int from = m.word(0x6B80 + text * 2), painted = sign_width / 16; std::string line; Sign sign;
+    if (language::is_japanese()) {                                   // two bytes each, the higher one first; 01 xx are pictures of buttons in this program
+        int letters = 0;
+        for (;; ++letters, from += 2) {
+            const int high = m.get(from), low = m.get(from + 1); if (!high && !low) break;
+            if (!high || letters >= japanese_sign_width / japanese_letter) return false;
+            std::array<std::uint16_t, 16> dots{};
+            if (high == 1) { const int at = m.word(0x723C + low * 2); for (int i = 0; i < 16; ++i) dots[std::size_t(i)] = std::uint16_t(m.get(at + 2 * i) << 8 | m.get(at + 2 * i + 1)); }
+            else { bool unknown = false; const auto rows = card::twelve_dots(m.bus, high << 8 | low, unknown); if (unknown) return false; if (rows) std::copy(rows->begin(), rows->end(), dots.begin()); }
+            paint_japanese(sign, letters, dots);
+        }
+        painted = (letters + 3) / 4 * 3;
+    } else {
     while (const auto c = m.get(from++)) { line += char(c); if (line.size() > 60) return false; }
-    Sign sign; const SignFont font{[&](std::uint8_t c) { return m.get(0x714C + c - 0x20); }, [&](std::uint8_t c, int y) { return m.get(0x6D8C + (c - 0x20) * letter_rows + y); }};
+    const SignFont font{[&](std::uint8_t c) { return m.get(0x714C + c - 0x20); }, [&](std::uint8_t c, int y) { return m.get(0x6D8C + (c - 0x20) * letter_rows + y); }};
     if (!paint_sign(sign, line, font)) return false;
+    }
     const int page = m.get(0xE672 + place);
     for (int i = 0; i < blocks; ++i) for (int k = 0; k < 4; ++k) to_picture(m, (row + k / 2) * 64 + column + i * 2 + k % 2, std::uint16_t(0xF000 | ((page << 4) + i * 4 + k)));
     int at = page << 8;
-    for (int block = 0; block < sign_width / 16; ++block) for (int k = 0; k < 4; ++k) {       // a block is four tiles; the paper is colour 14, letters 15
+    for (int block = 0; block < painted; ++block) for (int k = 0; k < 4; ++k) {       // a block is four tiles; the paper is colour 14, letters 15
         for (int y = 0; y < 8; ++y) to_picture(m, at++, std::uint16_t(0xFF00 | sign.rows[std::size_t(k / 2 * 8 + y)][std::size_t(block * 2 + k % 2)]));
         for (int y = 0; y < 8; ++y) to_picture(m, at++, 0xFFFF);
     }

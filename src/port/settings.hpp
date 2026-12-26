@@ -2,6 +2,7 @@
 // called in the in-game menu, and which values the menu offers.
 #pragma once
 #include "../rules/look.hpp"
+#include "../rules/pixel_styles.hpp"
 #include "../rules/translation.hpp"
 #include "../rules/turns.hpp"
 #include <algorithm>
@@ -24,7 +25,7 @@ struct Setting {
 inline bool speech_cut = false;                                       // the player ended the line being spoken, so its text comes at once
 
 // Settings that are not about the rules of the game.
-struct ExtraSettings { unsigned sort_bags = 0, debug_menu = 0, disc_speed = 1, music_volume = 100, voice_volume = 100, effects_volume = 100, show_fps = 0, show_boxes = 0, battle_speed = 1, enemy_hp = 0, smooth_picture = 0, fill_sides = 0,
+struct ExtraSettings { unsigned sort_bags = 0, debug_menu = 0, disc_speed = 1, music_volume = 100, voice_volume = 100, effects_volume = 100, show_fps = 0, show_boxes = 0, battle_speed = 1, enemy_hp = 0, internal_resolution = 1, pixel_style = unsigned(PixelStyle::smooth_edges), fill_sides = 0,
     resume = 0, rewind = 1, shop_compare = 2, instant_text = 0, skip_voices = 1, always_run = 0,
     less_flashing = 0, colour_filter = 0, colours = 0, play_timer = 0, guide_map = 0, explain = 0, sharp_letters = 0,
     smooth_motion = 0, filter_strength = 100,
@@ -44,7 +45,8 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
     Choices seeds{{"Off", 0}}; for (unsigned i = 1; i <= 50; ++i) seeds.push_back({std::to_string(i), i});
     const auto volume = percent({0, 10, 25, 50, 75, 100, 125, 150, 200});
     return {
-        {"smooth_picture", &extra.smooth_picture, 0, 4, "Video", "Smooth picture", "Slanted lines instead of staircases", {{"Off", 0}, {"2x", 2}, {"3x", 3}, {"4x", 4}}},
+        {"internal_resolution", &extra.internal_resolution, 1, 4, "Video", "Internal resolution", "Ground and figures are drawn in this many times the dots", {{"Original", 1}, {"2x", 2}, {"3x", 3}, {"4x", 4}}},
+        {"pixel_style", &extra.pixel_style, 0, unsigned(PixelStyle::count) - 1, "Video", "Pixel style", "From an internal resolution of 2x on", {{"Sharp squares", 0}, {"Clean lines", 1}, {"Smooth edges", 2}, {"Rounded", 3}, {"Painted", 4}}},
         {"sharp_letters", &extra.sharp_letters, 0, 1, "Video", "Letters", "Outlines stay clean at any size", {{"Original", 0}, {"Smooth outlines", 1}}},
         {"smooth_motion", &extra.smooth_motion, 0, 1, "Video", "Smooth motion", "On screens faster than 60 Hz, while walking about", off_on},
         {"filter_strength", &extra.filter_strength, 0, 300, "Video", "Shader strength", "Of lines, masks and grids", percent({25, 50, 75, 100, 150, 200, 300})},
@@ -113,6 +115,13 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
     };
 }
 
+// "Smooth picture" of the builds up to 27 became two settings. Old files keep their meaning.
+template <class Set> bool from_older_builds(const std::string& name, long value, const Set& set) {
+    if (name != "smooth_picture") return false;
+    set("internal_resolution", std::clamp(value, 1L, 4L)); if (value > 1) set("pixel_style", long(PixelStyle::smooth_edges));
+    return true;
+}
+
 // Lines of `name = value`; # starts a comment. Returns what is wrong, or "".
 inline std::string read_rules_file(const std::filesystem::path& path, const std::vector<Setting>& settings) {
     std::ifstream file(path); std::string line;
@@ -121,6 +130,8 @@ inline std::string read_rules_file(const std::filesystem::path& path, const std:
         std::replace(line.begin(), line.end(), '=', ' ');
         std::istringstream text(line); std::string name, extra; long value = 0;
         if (!(text >> name)) continue;
+        if (name == "smooth_picture" && text >> value && value >= 0 && value <= 4 && !(text >> extra)) {
+            from_older_builds(name, value, [&](const char* now, long v) { for (const auto& s : settings) if (std::string_view(s.name) == now) *s.value = unsigned(v); }); continue; }
         const auto setting = std::find_if(settings.begin(), settings.end(), [&](const auto& s) { return name == s.name; });
         if (setting == settings.end() || !(text >> value) || value < setting->low || value > setting->high || (text >> extra))
             return "rules file: problem on line " + std::to_string(number);
@@ -144,6 +155,8 @@ public:
             std::istringstream text(line); std::string name; long value;
             if (text >> name >> value) values[name] = value;
         }
+        if (const auto old = values.find("smooth_picture"); old != values.end()) {
+            const long value = old->second; values.erase(old); from_older_builds("smooth_picture", value, [&](const char* now, long v) { values.try_emplace(now, v); }); }
         return !values.empty();
     }
     // Written to a second file first, so that a crash can't leave half of it.

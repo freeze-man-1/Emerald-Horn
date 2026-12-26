@@ -27,10 +27,8 @@ bool fit_to_frame(TextScreen& screen, TilePool& pool, const Frame& frame, Row& t
         auto tile = screen.tile(old); const auto piece = screen.tile(frame.pictures + int(part));
         const int text_dots = i == 0 ? 0x0F0F : i == width - 1 ? 0xF0F0 : 0xFFFF;
         for (int y = 0; y < 16; ++y) tile[y] = std::uint16_t(((y & 7) >= 4) == text_is_below ? (tile[y] & text_dots) | piece[y] : piece[y]);
-        left_over.push_back(old);
-        const int fresh = pool.take();
-        if (!fresh) return false;
-        screen.note_tile(fresh, old);
+        int fresh = pool.take();
+        if (fresh) { left_over.push_back(old); screen.note_tile(fresh, old); } else fresh = old;      // no room for a copy: its own place will do, for nobody else shows it
         screen.set_tile(fresh, tile);
         tiles[i] = std::uint16_t(fresh | (tiles[i] & 0xF000));
     }

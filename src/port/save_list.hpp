@@ -19,9 +19,9 @@ enum SaveMemory { last_file = 0x2085, packed_game = 0xFE00, name_in_memory = 0x5
 inline constexpr std::uint32_t backup_memory = 0xF7u << 13;
 
 namespace words {
-constexpr Text in(int at) { return {0x6B, std::uint16_t(at)}; }
-inline constexpr Text list = in(0x79E9), entry = in(0x78D1), empty = in(0x7776), place_names{0x71, 0x6BCF}, odd_place_names{0x71, 0x6595},
-    nothing_there = in(0x7887), is_damaged = in(0x78A3), no_room = in(0x78BB), failed = in(0x79D6);
+constexpr Text in(int at, int in_japanese) { return {0x6B, std::uint16_t(at), std::uint16_t(in_japanese)}; }
+inline constexpr Text list = in(0x79E9, 0x78CD), entry = in(0x78D1, 0x78E1), empty = in(0x7776, 0x7776), place_names{0x71, 0x6BCF, 0x6D30}, odd_place_names{0x71, 0x6595, 0x6595},
+    nothing_there = in(0x7887, 0x7893), is_damaged = in(0x78A3, 0x78AF), no_room = in(0x78BB, 0x7879), failed = in(0x79D6, 0x785D);
 }
 
 // ---- the files
@@ -88,7 +88,7 @@ inline void preview(Screen& s) {
     in_menu_bank(s, [&] { empty_panels(s); show_panels(s); });
 }
 // A message that waits for a button; the text engine tells it, then `back` comes.
-inline bool tell(Screen& s, Text text, int back) { s.set16(0x207C, text.at); return s.call(0x504C, 0, s.me(), 0, back); }
+inline bool tell(Screen& s, Text text, int back) { s.set16(0x207C, text.here().at); return s.call(0x504C, 0, s.me(), 0, back); }
 
 // ---- the end: 1 done, $FF went back
 inline bool finish(Screen& s, int result) { s.bit(screen_busy, 6, false); s.set(0x26E0 + s.me(), 0x6A); return s.wait(result & 0x80 ? 0x7C09 : 0x7C05); }

@@ -410,7 +410,7 @@ inline bool window_place_again(Core& m) { m.cpu.y = std::uint8_t(m.get(0x3121));
 // @6c:79b0 the place of a certain window again
 inline bool certain_window_again(Core& m) { return window_place_of(m); }
 // @71:64b9 name of a kind of armour
-inline bool armour_kind(Core& m) { if (m.cpu.a >= 0x17) m.cpu.a = 0; m.cpu.y = 0x78; m.cpu.x = 0xAC; return m.jump(0x6520, 16); }
+inline bool armour_kind(Core& m) { if (m.cpu.a >= 0x17) m.cpu.a = 0; m.cpu.y = 0x78; m.cpu.x = language::either(0xAC, 0x42); return call(m, 0x6520, 0x4582); }
 inline void change_of_music(Core& m) {                                  // the song now, and the one before it
     m.put(0x3277, m.get(0x3275)); m.put(0x3278, m.get(0x3276)); m.put(0x3275, m.cpu.a); m.put(0x3276, m.cpu.x); m.cpu.y = std::uint8_t(m.get(0x3278));
 }

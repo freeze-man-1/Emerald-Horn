@@ -268,7 +268,7 @@ inline bool shimmers(Core& m) {
     return m.done(50);
 }
 // @6e:71e3 speech: start the disc
-inline bool speech_starts(Core& m) { return call(m, 0x71E3, 0x7ED9); }
+inline bool speech_starts(Core& m) { return call(m, 0x71E3, language::either(0x7ED9, 0x3B0C)); }
 
 // ---------------------------------------------------------------- an area comes back after a fight (69:663d)
 
@@ -470,7 +470,7 @@ inline bool fight_menu(Core& m) { const int from = m.pop() | m.pop() << 8; m.wor
 // @6f:6a15 fight's menu: message  ~7
 inline bool fight_menu_message(Core& m) { m.cpu.a = m.get(0x35B1); m.come_back_to(0x6A1B); m.cpu.a = 3; return m.jump(0x6CD7, 40); }
 // @6f:6a1b fight's menu: choose  ~1
-inline bool fight_menu_choose(Core& m) { m.cpu.a = m.get(0x6A1C); m.cpu.y = 2; return call(m, 0x6A1F, 0x4AAA); }
+inline bool fight_menu_choose(Core& m) { m.cpu.a = m.get(0x6A1C); m.cpu.y = m.get(0x6A1E); return call(m, 0x6A1F, 0x4AAA); }
 // @6f:6a22 fight's menu: wait
 inline bool fight_menu_wait(Core& m) { return rest(m, 0x6A22); }
 // @6f:6a2a fight's menu: chosen
@@ -772,7 +772,7 @@ inline constexpr LiveRoutine menu_live_table[] = {
     {"empty lines", 0x6A, 0x790A, {0x20,0x0A,0x50,0x2C,0x98,0x7D,0xA5,0x79}, kernel::live<empty_lines>},
     {"empty lines, first one", 0x6A, 0x790D, {0x2C,0x98,0x7D,0xA5,0x79,0x3A,0x48,0x20}, kernel::live<first_empty_line>},
     {"empty lines, next one", 0x6A, 0x7917, {0x2C,0x9B,0x7D,0x68,0x3A,0xD0,0xF5,0x20}, kernel::live<next_empty_line>},
-    {"empty lines, last one", 0x6A, 0x7921, {0x2C,0x9D,0x7D,0x60,0x00,0x00,0x00,0x00}, kernel::live<last_empty_line>},
+    {"empty lines, last one", 0x6A, 0x7921, {0x2C,0x9D,0x7D,0x60,0x00,0x00,0x00,0x00}, kernel::live<last_empty_line>, false, -1, -1, 4},
     {"name of the thing", 0x6A, 0x776C, {0xA9,0x01,0x85,0x73,0xA9,0x0B,0x85,0x74}, kernel::live<name_of_thing>},
     {"info: window", 0x6A, 0x7733, {0xA9,0x0A,0x85,0x77,0xA9,0x0A,0x85,0x78}, kernel::live<info_window>},
     {"info: picture", 0x6A, 0x7746, {0xA9,0x0D,0xA2,0x39,0x20,0x75,0x48,0x2C}, kernel::live<info_picture>},

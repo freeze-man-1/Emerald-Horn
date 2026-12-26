@@ -440,6 +440,14 @@ inline bool grown(Core& m) {
     if (step >> 8 != code(m, 0x1A)) return rest(m, 0x744B);
     m.put(0xE686, 0); return task_ends(m);
 }
+// @8c4489-8c4498 film 23: the picture shrinks
+inline bool shrinking_begins(Core& m) { const int task = m.cpu.x; m.put(effects, 1); m.put(own_first + task, 0); m.put(own_second + task, 0x20); return wait_here(m, 15); }
+// @8c44b0-8c44d3 film 23: gone?
+inline bool shrunk(Core& m) {
+    const int task = m.get(task_now), step = (m.word(0x2000) - (code(m, 6) | code(m, 12) << 8)) & 0xFFFF; m.word(0x2000, step); m.put(own_first + task, step); m.put(own_second + task, step >> 8); m.spend(50);
+    if (step >> 8) return rest(m, 0x7498);
+    m.put(0xE686, 0); return task_ends(m);
+}
 // @8c451c-8c4524 film 23: trembling begins
 inline bool trembling_begins(Core& m) { m.put(effects, 0); m.put(own_first + m.cpu.x, 0); m.put(own_second + m.cpu.x, m.cpu.a); return m.jump(m.cpu.pc + 8, 16); }
 // @8c4576-8c457d effect: goes on after a rest  fixed ~1,6
@@ -568,8 +576,9 @@ inline bool line_height(Core& m) { int by = m.get(code_word(m, 3) + m.cpu.y); if
 inline bool line_2a(Core& m) { m.result(m.get(code_word(m, 1) + m.cpu.y)); return off_to(m, 3, 9); }
 // @a815e5-a81622 film 2a: a line's place  any
 inline bool line_place(Core& m) {
+    const unsigned before = m.owed ? *m.owed : 0;
     line_from(m, 8, m.cpu.a); line_from(m, 7, std::int8_t(m.get(code_word(m, 0x14) + m.cpu.y)));
-    ++m.cpu.y; m.put(0x208E, m.cpu.y); next_line(m, m.cpu.y + 0x40); return off_to(m, 0x3A, 120);
+    ++m.cpu.y; m.put(0x208E, m.cpu.y); next_line(m, m.cpu.y + 0x40); return core::in_time(m, before, code_word(m, 0x3B), 105);
 }
 // @a815a2-a815a9 film 2a: line done  ~3  any
 inline bool line_done_2a(Core& m) { m.put(0x208F, m.get(0x208F) + 1); return code(m, 3) ? m.done(20) : m.jump(m.cpu.pc + 7, 12); }
@@ -787,6 +796,8 @@ inline const std::vector<Routine> table{
     {"effect: the new list is ready", Pattern("F7 2E 20 .. .. .. .. .."), kernel::live<new_list>},
     {"effect: over, black", Pattern("9C 02 04 9C 03 04 9C 04 04 9C 05 04 4C"), kernel::live<effect_over>},
     {"film 23: the picture grows", Pattern("A9 01 85 2E 9E 16 27 A9 01"), kernel::live<growing_begins>},
+    {"film 23: the picture shrinks", Pattern("A9 01 85 2E 9E 16 27 A9 20"), kernel::live<shrinking_begins>},
+    {"film 23: gone?", Pattern("A6 27 A5 00 38 E9 .. 85 00 A5 01 E9 .. 85 01 A5 00 9D 16 27 A5 01 9D 36 27 C9 00 D0"), kernel::live<shrunk>},
     {"film 23: this step", Pattern("BD 16 27 85 00 BD 36 27 85 01"), kernel::live<growing>},
     {"film 23: grown?", Pattern("A6 27 A9 00 18 65 00 85"), kernel::live<grown>},
     {"film 23: trembling begins", Pattern("64 2E 9E 16 27 9D 36 27"), kernel::live<trembling_begins>},

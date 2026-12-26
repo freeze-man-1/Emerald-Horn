@@ -23,7 +23,7 @@
 #include "../src/rules/menu.hpp"
 #include "../src/rules/save_file.hpp"
 #include "../src/rules/script.hpp"
-#include "../src/rules/smooth.hpp"
+#include "../src/rules/pixel_styles.hpp"
 #include "../src/rules/statistics.hpp"
 #include "../src/rules/subtitles.hpp"
 #include "../src/rules/text.hpp"
@@ -85,7 +85,7 @@ int main() {
         std::ostringstream out; d->write(out); std::istringstream in(out.str()); const auto back = DiscDifference::read(in); CHECK(back && back->pieces == d->pieces);
         std::istringstream cut(out.str().substr(0, out.str().size() - 1)), more(out.str() + "z"), other("EDDIFF2\n...."); CHECK(!DiscDifference::read(cut) && !DiscDifference::read(more) && !DiscDifference::read(other));
         std::istringstream c(have), shorter(wanted.substr(0, 2048 * 4)); CHECK(!DiscDifference::between(c, shorter));
-        CHECK(language::matches("equip: whose", "equip*") && !language::matches("text goes on", "text") && language::in_both("list sprites") && !language::in_both("item list: cursor"));
+        CHECK(language::matches("equip: whose", "equip*") && !language::matches("text goes on", "text") && language::only_japanese("jp: equip") && !language::only_japanese("equip"));
     }
     {   // Explanations: something for every item and spell, and every line fits below the menus.
         const auto wide = [&](const std::string& line) { for (const char c : line) CHECK(c >= ' ' && c <= '~'); return int(line.size()); };      // the game's narrow letters: about 4.6 dots each, 248 in all
@@ -184,10 +184,11 @@ int main() {
     }
     {   // Settings: the menu always offers the original's value, and every choice is allowed.
         Tuning tuning; ExtraSettings extra;
-        for (const auto* name : {"shop_compare", "instant_text", "always_run"}) {               // comforts: the player asks for them
+        for (const auto* name : {"instant_text", "always_run"}) {               // comforts: the player asks for them
             int found = 0; for (const auto& s : all_settings(tuning, extra)) if (std::string_view(s.name) == name) { ++found; CHECK(*s.value == 0 && s.choices.size() == 2); }
             CHECK(found == 1);
         }
+        for (const auto& s : all_settings(tuning, extra)) if (std::string_view(s.name) == "shop_compare") CHECK(*s.value == 2 && s.choices.size() == 3);     // off, short, the panel
         for (const auto& s : all_settings(tuning, extra)) {
             CHECK(long(*s.value) >= s.low && long(*s.value) <= s.high); bool offered = s.choices.empty(); long before = -1;
             for (const auto& [label, value] : s.choices) { CHECK(!label.empty() && long(value) >= s.low && long(value) <= s.high && long(value) > before); before = value; offered |= value == *s.value; }
@@ -210,18 +211,51 @@ int main() {
         CHECK(!m.write("SECOND FILE.", huge)); const auto f = m.find("SECOND FILE."); CHECK(f && f->length == 500);
         m.bytes[std::size_t(f->at)] ^= 1; CHECK(!m.find("SECOND FILE.")->intact && m.find("FIRST FILE..")->intact); m.bytes[0] = 0; CHECK(!m.formatted() && !m.write("FIRST FILE..", small));
     }
-    {   // The smooth picture: flat parts and boxes stay as they are, staircases don't, and only changed rows are drawn.
-        const int wide = 24, high = 20; std::vector<std::uint8_t> dots(wide * high * 3), out, again; SmoothPicture picture;
-        const auto set = [&](int x, int y, int v) { for (int i = 0; i < 3; ++i) dots[std::size_t((y * wide + x) * 3 + i)] = std::uint8_t(v); };
-        const auto blocks = [&](int n) { int same = 0; for (int y = 0; y < high * n; ++y) for (int x = 0; x < wide * n; ++x) same += out[std::size_t((y * wide * n + x) * 3)] == dots[std::size_t((y / n * wide + x / n) * 3)]; return same == wide * high * n * n; };
-        for (int y = 5; y < 15; ++y) for (int x = 6; x < 18; ++x) set(x, y, 200);
-        for (int n = 2; n <= 4; ++n) { picture.draw(dots, wide, high, n, out); CHECK(out.size() == dots.size() * std::size_t(n * n) && blocks(n)); }
-        for (int y = 0; y < high; ++y) for (int x = 0; x < wide; ++x) set(x, y, x > y ? 255 : 0);
-        picture.draw(dots, wide, high, 4, out); CHECK(!blocks(4)); const auto dot = [&](int x, int y) { return int(out[std::size_t((y * wide * 4 + x) * 3)]); };
-        CHECK(dot(4 * 10 + 1, 4 * 10 + 2) == 0 && dot(4 * 10 + 3, 4 * 10) == 255 && dot(4 * 11, 4 * 10 + 3) == 0);        // the corners at the step are cut
-        picture.draw(dots, wide, high, 4, out); CHECK(picture.rows_drawn() == 0);
-        set(3, 9, 77); picture.draw(dots, wide, high, 4, out); CHECK(picture.rows_drawn() == 5); SmoothPicture other; other.draw(dots, wide, high, 4, again); CHECK(out == again);
-        std::vector<std::uint8_t> one{1, 2, 3}; other.draw(one, 1, 1, 3, again); CHECK(again.size() == 27 && again[24] == 1 && again[26] == 3);
+    {   // Pixel styles: flat parts stay flat, sizes are right, staircases become finer, patterns become mixtures.
+        const auto scaled = [](const DotImage& from, int n, PixelStyle style) { std::vector<Dot> to(std::size_t(from.width * n * from.height * n)); scale_dots(from.row(0), from.line(), from.width, from.height, n, style, to.data(), from.width * n); return to; };
+        const Dot grey = dot_of(90, 90, 90), white = dot_of(255, 255, 255), black = dot_of(0, 0, 0); DotImage flat, box, stairs, board, noise;
+        flat.resize(21, 13); for (int y = 0; y < 13; ++y) std::fill_n(flat.row(y), 21, grey); flat.extend();
+        box.resize(24, 20); for (int y = 5; y < 15; ++y) std::fill_n(box.row(y) + 6, 12, white);          // nothing around it
+        stairs.resize(24, 24); board.resize(16, 16); noise.resize(40, 33); unsigned seed = 1;
+        for (int y = 0; y < 24; ++y) for (int x = 0; x < 24; ++x) stairs.row(y)[x] = x > y ? white : black;
+        for (int y = 0; y < 16; ++y) for (int x = 0; x < 16; ++x) board.row(y)[x] = (x + y) % 2 ? grey : black;
+        for (int y = 0; y < 33; ++y) for (int x = 0; x < 40; ++x) { seed = seed * 1103515245 + 12345; const unsigned v = seed >> 16; noise.row(y)[x] = v % 5 ? dot_of(std::uint8_t(v % 4 * 80), std::uint8_t(v / 4 % 3 * 100), std::uint8_t(v % 7 * 30)) : 0; }
+        stairs.extend(); board.extend();
+        for (int style = 0; style < int(PixelStyle::count); ++style) for (int n = least_scale; n <= most_scale; ++n) {
+            const auto how = PixelStyle(style); const bool soft_edges = how >= PixelStyle::rounded;
+            const auto even = scaled(flat, n, how); CHECK(std::all_of(even.begin(), even.end(), [&](Dot d) { return d == grey; }));
+            const auto b = scaled(box, n, how); bool same = true, inside = true;
+            for (int y = 0; y < 20 * n; ++y) for (int x = 0; x < 24 * n; ++x) { const Dot d = b[std::size_t(y * 24 * n + x)], was = box.row(y / n)[x / n]; same &= d == was; const int gx = x / n, gy = y / n; if (gx > 6 && gx < 17 && gy > 5 && gy < 14) inside &= d == white; if (gx < 5 || gx > 18 || gy < 4 || gy > 15) inside &= !d; }
+            CHECK(inside && same != soft_edges);                     // a box keeps its corners, unless they are to be round
+            const auto s = scaled(stairs, n, how); int differ = 0; for (int y = 0; y < 24 * n; ++y) for (int x = 0; x < 24 * n; ++x) differ += s[std::size_t(y * 24 * n + x)] != stairs.row(y / n)[x / n]; CHECK((differ > 0) == (how != PixelStyle::sharp));
+            // No colour is multiplied by more than its alpha, whatever is thrown at it, and any part of a picture is scaled like the whole.
+            const auto z = scaled(noise, n, how); CHECK(std::all_of(z.begin(), z.end(), [](Dot d) { const Dot a = (d >> 24) + 1; return (d & 255) <= a && (d >> 8 & 255) <= a && (d >> 16 & 255) <= a; }));
+            LayerPainter painter; painter.choose(how, n); std::vector<std::uint8_t> one(std::size_t(40 * n * 33 * n * 3), 7), two = one;
+            painter.draw(noise, 0, 0, 0, 0, {one.data(), 40 * n, 33 * n}); painter.draw(noise, -3, 5, 0, 0, {two.data(), 40 * n, 33 * n}); CHECK(one == two);
+            const auto made = painter.counts.made; two.assign(two.size(), 7); painter.draw(noise, 0, 0, 0, 0, {two.data(), 40 * n, 33 * n}); CHECK(one == two && painter.counts.made == made);
+            // Moved half out of the picture on every side: the rest stays where it belongs.
+            for (const auto& [mx, my] : {std::pair{-17 * n - 1, -9 * n + 1}, {23 * n + 1, 20 * n - 1}, {-500, 0}, {0, 500}}) {
+                std::vector<std::uint8_t> moved(one.size(), 7); painter.draw(noise, 0, 0, mx, my, {moved.data(), 40 * n, 33 * n}); bool right = true;
+                for (int y = 0; y < 33 * n; ++y) for (int x = 0; x < 40 * n; ++x) { const int fx = x - mx, fy = y - my; const auto want = fx >= 0 && fy >= 0 && fx < 40 * n && fy < 33 * n ? one[std::size_t((fy * 40 * n + fx) * 3)] : 7; right &= moved[std::size_t((y * 40 * n + x) * 3)] == want; }
+                CHECK(right);
+            }
+        }
+        const auto mixed = scaled(board, 4, PixelStyle::painted); CHECK(std::count(mixed.begin(), mixed.end(), dot_of(45, 45, 45)) > 40 * 40);
+        const auto cut = scaled(stairs, 4, PixelStyle::smooth_edges); const auto dot = [&](int x, int y) { return cut[std::size_t(y * 96 + x)]; };
+        CHECK(dot(4 * 10 + 1, 4 * 10 + 2) == black && dot(4 * 10 + 3, 4 * 10) == white && dot(4 * 11, 4 * 10 + 3) == black);      // the corners at the step are cut
+        const auto fine = scaled(stairs, 4, PixelStyle::clean_lines); CHECK(std::all_of(fine.begin(), fine.end(), [&](Dot d) { return d == black || d == white; }));
+        // More squares than the store holds: old ones go, the result stays right.
+        LayerPainter small_store; small_store.choose(PixelStyle::sharp, 2); DotImage many; many.resize(8 * 100, 8 * 150); for (int i = 0; i < 800 * 1200; ++i) many.row(i / 800)[i % 800] = solid | Dot(i);
+        std::vector<std::uint8_t> all(std::size_t(1600 * 2400 * 3)); for (int k = 0; k < 2; ++k) small_store.draw(many, 0, 0, 0, 0, {all.data(), 1600, 2400}); bool right = true;
+        for (int y = 0; y < 2400; ++y) for (int x = 0; x < 1600; ++x) { const int i = y / 2 * 800 + x / 2; const auto* d = &all[std::size_t((y * 1600 + x) * 3)]; right &= d[0] == (i & 255) && d[1] == (i >> 8 & 255) && d[2] == (i >> 16 & 255); } CHECK(right);
+    }
+    {   // "Smooth picture" of older builds becomes an internal resolution with smooth edges.
+        const auto folder = std::filesystem::temp_directory_path() / "ed_old_smooth"; std::filesystem::create_directories(folder); Tuning tuning; ExtraSettings extra; const auto settings = all_settings(tuning, extra);
+        CHECK(extra.internal_resolution == 1); extra.pixel_style = 0; std::ofstream(folder / "rules.txt") << "smooth_picture = 3 # as it was\n"; CHECK(read_rules_file(folder / "rules.txt", settings).empty() && extra.internal_resolution == 3 && extra.pixel_style == unsigned(PixelStyle::smooth_edges));
+        std::ofstream(folder / "rules.txt") << "smooth_picture = 0\n"; CHECK(read_rules_file(folder / "rules.txt", settings).empty() && extra.internal_resolution == 1); std::ofstream(folder / "rules.txt") << "smooth_picture = 9\n"; CHECK(!read_rules_file(folder / "rules.txt", settings).empty());
+        MenuChoices choices; std::ofstream(folder / "choices.txt") << "smooth_picture = 4\nmap_size = 2\n"; CHECK(choices.load(folder / "choices.txt") && choices.values.size() == 3 && choices.values["internal_resolution"] == 4 && choices.values["pixel_style"] == 2);
+        std::ofstream(folder / "choices.txt") << "smooth_picture = 4\ninternal_resolution = 2\npixel_style = 1\n"; CHECK(choices.load(folder / "choices.txt") && choices.values.size() == 2 && choices.values["internal_resolution"] == 2 && choices.values["pixel_style"] == 1);
+        std::filesystem::remove_all(folder);
     }
     {   // Quick saves: the names of the files, and the note beside each.
         CHECK(quick::state_file(1) == "quick.pcec" && quick::state_file(2) == "slot-02.pcec" && quick::note_file(12) == "slot-12.ppm");

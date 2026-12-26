@@ -11,6 +11,7 @@
 #include "connecting_menus.hpp"
 #include "connecting_story.hpp"
 #include "connecting_start.hpp"
+#include "japanese_routines.hpp"
 #include "film_core_moved.hpp"
 #include "film_scenes_moved.hpp"
 #include "original_code.hpp"
@@ -295,11 +296,11 @@ public:
 private:
     // Routines that work on the graphics chip as well as on memory.
     static constexpr std::size_t live_count = std::size(direction_live_table) + std::size(film_live_table) + std::size(letter_table) +
-        std::size(kernel::live_table) + std::size(menu::live_table) + std::size(shop::live_table) + std::size(saves::live_table) + std::size(fight_flow::live_table) + std::size(areas::live_table) + std::size(fight::live_table) + std::size(glue::live_table) + std::size(links::live_table) + std::size(links::menu_live_table) + std::size(links::story_live_table) + std::size(links::map_live_table) + std::size(links::start_live_table);
+        std::size(kernel::live_table) + std::size(menu::live_table) + std::size(shop::live_table) + std::size(saves::live_table) + std::size(fight_flow::live_table) + std::size(areas::live_table) + std::size(fight::live_table) + std::size(glue::live_table) + std::size(links::live_table) + std::size(links::menu_live_table) + std::size(links::story_live_table) + std::size(links::map_live_table) + std::size(links::start_live_table) + std::size(links::japanese_live_table);
     static const LiveRoutine& live(std::size_t i) {
         static const auto all = [] {
             std::vector<LiveRoutine> r; const auto add = [&](const auto& table) { r.insert(r.end(), std::begin(table), std::end(table)); };
-            add(direction_live_table); add(film_live_table); add(letter_table); add(kernel::live_table); add(menu::live_table); add(shop::live_table); add(saves::live_table); add(fight_flow::live_table); add(areas::live_table); add(fight::live_table); add(glue::live_table); add(links::live_table); add(links::menu_live_table); add(links::story_live_table); add(links::map_live_table); add(links::start_live_table);
+            add(direction_live_table); add(film_live_table); add(letter_table); add(kernel::live_table); add(menu::live_table); add(shop::live_table); add(saves::live_table); add(fight_flow::live_table); add(areas::live_table); add(fight::live_table); add(glue::live_table); add(links::live_table); add(links::menu_live_table); add(links::story_live_table); add(links::map_live_table); add(links::start_live_table); add(links::japanese_live_table);
             return r;
         }();
         return all[i];
@@ -312,18 +313,19 @@ private:
         }();
         return places[pc & 0x3FFF];
     }
-    // ED_ORIGINAL="name,other*": leaves these to the original code, to find a wrong one. In Japanese only.
+    // ED_ORIGINAL="name,other*": leaves these to the original code, to find a wrong one.
     static bool left_out(std::string_view name) {
         static const std::string names = std::getenv("ED_ORIGINAL") ? std::getenv("ED_ORIGINAL") : ""; std::istringstream in(names);
         for (std::string n; std::getline(in, n, ',');) if (language::matches(name, n)) return true;
         return false;
     }
-    // Which routines are right in both languages. English uses all of them.
-    template <std::size_t n> static bool right_here(const std::bitset<n>& both, std::size_t i) { static const bool try_all = std::getenv("ED_TRY_ALL"); return !language::is_japanese() || both[i] || try_all; }      // ED_TRY_ALL: for the search for what is right
-    static const std::bitset<live_count>& live_right() { static const auto t = [] { std::bitset<live_count> b; for (std::size_t i = 0; i < live_count; ++i) b[i] = language::in_both(live(i).name) && !left_out(live(i).name); return b; }(); return t; }
+    // English doesn't use the Japanese version's own.
+    static bool right_here(std::size_t i) { return right_here(live_right(), i) && (language::is_japanese() || !language::only_japanese(live(i).name)); }
+    template <std::size_t n> static bool right_here(const std::bitset<n>& both, std::size_t i) { return !language::is_japanese() || both[i]; }
+    static const std::bitset<live_count>& live_right() { static const auto t = [] { std::bitset<live_count> b; for (std::size_t i = 0; i < live_count; ++i) b[i] = !left_out(live(i).name); return b; }(); return t; }
     static bool fits(std::size_t i, const pce::Bus& bus, const pce::Cpu& cpu) {
         const auto& r = live(i);
-        return cpu.pc == r.address && cpu.mpr[cpu.pc >> 13] == r.bank && right_here(live_right(), i) && (cpu.mpr[7] == 0x87 || (r.anywhere && !cpu.mpr[7])) && code_matches(r, bus.bytes->data());
+        return cpu.pc == r.address && cpu.mpr[cpu.pc >> 13] == r.bank && right_here(i) && (cpu.mpr[7] == 0x87 || (r.anywhere && !cpu.mpr[7])) && code_matches(r, bus.bytes->data());
     }
     bool draw_and_move(pce::Bus& bus, pce::Cpu& cpu) {
         if (cpu.mpr[1] != 0xF8) return false;
@@ -445,7 +447,7 @@ private:
         }();
         return all[i];
     }
-    static const std::bitset<routine_count>& routine_right() { static const auto t = [] { std::bitset<routine_count> b; for (std::size_t i = 0; i < routine_count; ++i) b[i] = language::in_both(routine(i).name) && !left_out(routine(i).name); return b; }(); return t; }
+    static const std::bitset<routine_count>& routine_right() { static const auto t = [] { std::bitset<routine_count> b; for (std::size_t i = 0; i < routine_count; ++i) b[i] = !left_out(routine(i).name); return b; }(); return t; }
     static const std::vector<std::uint16_t>& lookup() {           // address -> first routine there, plus one
         static const auto table = [] {
             std::vector<std::uint16_t> t(0x4000);

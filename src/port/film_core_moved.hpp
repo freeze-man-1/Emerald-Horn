@@ -270,7 +270,30 @@ inline bool colour_of_line(Core& m) {
     const int low = m.get(m.word(base + 17) + entry); m.cpu.y = m.get(m.word(base + 20) + entry);
     m.put(0x0402, 0); m.put(0x0403, 0); m.put(0x0404, low); m.put(0x0405, m.cpu.y); m.cpu.a = m.get(m.word(base + 35) + entry); return jump_at(m, 37, 70);
 }
+// The Japanese version looks for the end of the list right there, the translation somewhere else.
+// @= ! a9 1a 48 68 3a d0 fb a5 8f 85 90 0a 18 65 90 aa bd .. .. bc .. .. 9c 02 04 9c 03 04 8d 04 04 8c 05 04 bd .. .. c9 ff f0 .. a8 80 line's colour, and the next
+inline bool colour_of_line_and_next(Core& m) {
+    const int base = here(m); colour_of_line(m); const int next = m.cpu.a; m.cpu.nz(next);
+    if (next == 0xFF) return m.jump(behind_branch(m, base + 39), 8);
+    m.cpu.y = std::uint8_t(next); return m.jump(behind_branch(m, base + 42), 12);
+}
+// @= e7 2e 60 67 2e 60 9c .. colours of lines on
+inline bool line_colours_on(Core& m) { m.put(screen_state, m.get(screen_state) | 0x40); return m.done(14); }
+// @= 67 2e 60 9c .. .. 60 80 colours of lines off
+inline bool line_colours_off(Core& m) { m.put(screen_state, m.get(screen_state) & ~0x40); return m.done(14); }
 inline void line_wanted(Core& m, int line) { m.put(0x208E, line); m.video(0, 6); m.video_word(line + 0x40); m.spend(36); }
+// Every line of the picture moved by itself: up or down from one list, to the side from another.
+// This happens in every line, so it has to be over before the next one: `in_time` counts the original's cycles, whatever was written.
+inline bool in_time(Core& m, unsigned owed_before, int to, unsigned cycles) { if (m.owed) *m.owed = owed_before; return m.jump(to, cycles); }
+// @= ! b9 .. .. c9 ff f0 .. 03 08 18 6d 10 22 8d 02 00 62 6d 11 22 8d 03 00 03 07 82 b9 line is moved, or the end
+inline bool line_moves_or_ends(Core& m) {
+    const unsigned before = m.owed ? *m.owed : 0; const int base = here(m), y = m.cpu.y, down = m.get(m.word(base + 1) + y); m.cpu.a = std::uint8_t(down); if (down == 0xFF) return m.jump(m.word(base + 0x42), 16);
+    m.video(0, 8); m.video_word(down + m.word(0x2210));
+    const int aside = std::int8_t(m.get(m.word(base + 0x1B) + y)); m.cpu.x = aside < 0 ? 0xFF : 0; m.video(0, 7); m.video_word(aside + m.word(0x220C));
+    m.cpu.y = std::uint8_t(y + 1); line_wanted(m, m.cpu.y); return in_time(m, before, m.word(base + 0x42), 115);
+}
+// @= ! 9c .. .. 60 e7 2e 60 67 its interrupt may come again
+inline bool interrupt_may_come(Core& m) { m.put(m.word(here(m) + 1), 0); return m.done(12); }
 // @= ! a8 80 .. 03 08 b9 .. .. next line is known
 inline bool next_line_known(Core& m) { m.cpu.y = m.cpu.a; return branch(m, 1, 6); }
 // @= ! 84 8e 03 06 98 18 69 40 8d 02 00 62 69 00 8d 03 00 80 next line
@@ -680,6 +703,11 @@ inline const std::vector<Routine> table{
     {"film: interrupt", {"48 da 5a ad 00 00 85 f6 df f6 03 4c .. .. 03 07"}, kernel::live<interrupt>, true},
     {"film: interrupt ends", {"20 .. .. ee 41 22 ee 49 22 03 05 a5 f3 8d"}, kernel::live<interrupt_ends>, true},
     {"film: other interrupt", {"7a fa 68 40 60 60 87 2e 60"}, kernel::live<other_interrupt>, true},
+    {"film: line's colour, and the next", {"a9 1a 48 68 3a d0 fb a5 8f 85 90 0a 18 65 90 aa bd .. .. bc .. .. 9c 02 04 9c 03 04 8d 04 04 8c 05 04 bd .. .. c9 ff f0 .. a8 80"}, kernel::live<colour_of_line_and_next>, true},
+    {"film: line is moved, or the end", {"b9 .. .. c9 ff f0 .. 03 08 18 6d 10 22 8d 02 00 62 6d 11 22 8d 03 00 03 07 82 b9"}, kernel::live<line_moves_or_ends>, true},
+    {"film: its interrupt may come again", {"9c .. .. 60 e7 2e 60 67"}, kernel::live<interrupt_may_come>, true},
+    {"film: colours of lines on", {"e7 2e 60 67 2e 60 9c .."}, kernel::live<line_colours_on>},
+    {"film: colours of lines off", {"67 2e 60 9c .. .. 60 80"}, kernel::live<line_colours_off>},
     {"film: line interrupt ends", {"a5 f7 8d 00 00 7a fa 68 40"}, kernel::live<line_interrupt_ends>, true},
     {"film: line interrupt ends, counted", {"e6 8f a5 f7 8d 00 00 7a fa 68 40"}, kernel::live<line_interrupt_ends>, true},
     {"film: line interrupt", {"6f 2e 13 a4 8e c0 ef b0 .. a5 2e 29 07 0a aa 7c"}, kernel::live<line_interrupt>, true},

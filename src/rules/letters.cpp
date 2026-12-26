@@ -101,7 +101,8 @@ LetterShape thicken(const LetterShape& letter, const Thickening& how) {
 bool draw_letter(TextScreen& screen, TilePool& pool, const LetterShape& letter, int x, int y, const Ink& ink) {
     const int shift = x & 7, tiles_across = shift + letter.width > 8 ? 2 : 1;
     // The dots that belong to this letter, over two tiles: they are cleared first.
-    const int area = (0xFF00 << (8 - std::min(letter.width, 8)) & 0xFF00) >> shift;
+    const bool wide = letter.width > 9;
+    const int area = (wide ? 0xFFFF << (16 - letter.width) & 0xFFFF : 0xFF00 << (8 - std::min(letter.width, 8)) & 0xFF00) >> shift;
     for (int row = 0, rows = 0; row < letter.height; row += rows) {
         const int top = (y + row) & 7; rows = std::min(8 - top, letter.height - row);
         for (int across = 0; across < tiles_across; ++across) {
@@ -117,7 +118,7 @@ bool draw_letter(TextScreen& screen, TilePool& pool, const LetterShape& letter, 
             }
             const int here = area >> (across ? 0 : 8) & 0xFF;
             for (int i = 0; i < rows; ++i) {
-                const int dots = letter.rows[row + i] << 8 >> shift >> (across ? 0 : 8) & 0xFF;
+                const int dots = (letter.rows[row + i] << 8 | (wide ? letter.right[row + i] : 0)) >> shift >> (across ? 0 : 8) & 0xFF;
                 const auto part = [&](int bits, bool on) { return (bits & ~here) | (on ? dots : 0); };
                 auto &first = tile[top + i], &second = tile[top + i + 8];
                 first = std::uint16_t((ink.see_through ? part(first & 0xFF, true) : (first & 0xFF) | here) | part(first >> 8, ink.number & 1) << 8);

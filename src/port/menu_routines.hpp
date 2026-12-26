@@ -15,24 +15,26 @@
 #include <array>
 
 namespace ed::menu {
+using language::either;
 
 // ---- what the screens say. Strings of the game, all in the menus' bank; `list`s hold one after the other.
 namespace words {
-constexpr Text in(int at) { return {0x6A, std::uint16_t(at)}; }
+constexpr Text in(int at, int in_japanese = 0) { return {0x6A, std::uint16_t(at), std::uint16_t(in_japanese)}; }
 inline constexpr Text
-    main_menu = in(0x6342),                                          // window 10,2 19x5: Equip, Info, Party / Items, Status, System
-    equipment = in(0x642C), items = in(0x647B), information = in(0x644D), status = in(0x7D7C), party = in(0x7E02), system = in(0x7E47),     // the windows' titles; they stay behind the others
-    whose = in(0x6401), which_one = in(0x643D), which_thing = in(0x7D56), which_action = in(0x641A), what_kind = in(0x645D), what_to_do = in(0x63EF),       // questions, on line 7, 11 or 15
-    kinds = in(0x6371), kind_names = in(0x7D40),                     // Equipment, Items, Key Items
-    use_swap_drop = in(0x638F), on_whom = in(0x63DA), to_whom = in(0x63C5), drop_this = in(0x63AB),
-    party_choices = in(0x7E0F), party_names = in(0x7E2B), system_choices = in(0x7E54), system_names = in(0x7E7F),
-    text_speeds = in(0x7EA3), walk_speeds = in(0x7EB9), speech = in(0x7ECF),
-    nothing_there = in(0x6490), empty_name = in(0x7E3D), affordable = in(0x7F6D), too_dear = in(0x7F7D),
-    half_line = in(0x62F8), line_start = in(0x7D98), blank = in(0x7D9B), nobody = in(0x7F60),
-    name_by_place = in(0x6494), name_by_slot = in(0x6477),
-    panel_window = in(0x7EDE), panel = in(0x7EE6), no_level = in(0x7F3B), level = in(0x7EFB), high_level = in(0x7F00), stat_lines = in(0x7D9E);
-inline constexpr Text item_names{0x71, 0x65C8}, action_names{0x71, 0x6BCF}, odd_action_names{0x71, 0x6595}, people{0x71, 0x6AF6},
-    small_letters{0x69, 0x7BAE}, detail_colour{0x69, 0x7BAB}, detail_lines{0x69, 0x7E40}, ranges{0x69, 0x7E86}, users{0x69, 0x7E9F}, minus{0x69, 0x7E9B}, big_letters{0x69, 0x7E29}, old_colour{0x69, 0x7E2B};
+    main_menu = in(0x6342, 0x62C4),                                          // window 10,2 19x5: Equip, Info, Party / Items, Status, System
+    equipment = in(0x642C, 0x633E), items = in(0x647B, 0x6393), information = in(0x644D, 0x63E8), status = in(0x7D7C, 0x6461), party = in(0x7E02, 0x64ED), system = in(0x7E47, 0x6534),     // the windows' titles; they stay behind the others
+    whose = in(0x6401, 0x634B), which_one = in(0x643D, 0x635B), which_thing = in(0x7D56, 0x643E), which_action = in(0x641A, 0x6384), what_kind = in(0x645D, 0x641A), what_to_do = in(0x63EF, 0x636B),       // questions, on line 7, 11 or 15
+    kinds = in(0x6371, 0x63F5), kind_names = in(0x7D40, 0x642C),                     // Equipment, Items, Key Items
+    use_swap_drop = in(0x638F, 0x63A0), on_whom = in(0x63DA, 0x63BC), to_whom = in(0x63C5, 0x63BC), drop_this = in(0x63AB, 0x63CC),
+    party_choices = in(0x7E0F, 0x64FE), party_names = in(0x7E2B, 0x6517), system_choices = in(0x7E54, 0x6544), system_names = in(0x7E7F, 0x6569),
+    text_speeds = in(0x7EA3, 0x6585), walk_speeds = in(0x7EB9, 0x659B), speech = in(0x7ECF),
+    nothing_there = in(0x6490, 0x6E64), empty_name = in(0x7E3D, 0x652B), affordable = in(0x7F6D, 0x6638), too_dear = in(0x7F7D, 0x6647),
+    half_line = in(0x62F8, 0x637A), line_start = in(0x7D98, 0x6480), blank = in(0x7D9B, 0x6483), nobody = in(0x7F60, 0x6625),
+    name_by_place = in(0x6494, 0x6679), name_by_slot = in(0x6477, 0x667C),
+    panel_window = in(0x7EDE, 0x65B3), panel = in(0x7EE6, 0x65BB), no_level = in(0x7F3B, 0x6604), level = in(0x7EFB, 0x65CB), high_level = in(0x7F00, 0x65D0), stat_lines = in(0x7D9E, 0x6488);
+inline constexpr Text item_names{0x71, 0x65C8, 0x65BD}, action_names{0x71, 0x6BCF, 0x6D30}, odd_action_names{0x71, 0x6595, 0x6595}, people{0x71, 0x6AF6, 0x6C28},
+    small_letters{0x69, 0x7BAE, 0x7E29}, detail_colour{0x69, 0x7BAB, 0x7E2D}, detail_lines{0x69, 0x7E40, 0x7AD6}, ranges{0x69, 0x7E86, 0x7B13}, users{0x69, 0x7E9F, 0x7B25}, minus{0x69, 0x7E9B, 0x7B22}, big_letters{0x69, 0x7E29, 0x7E2B}, old_colour{0x69, 0x7E2B, 0x7E30},
+    room_in_bag{0x6A, 0x649A, 0x7B06}, status_names{0x6A, 0x7F04, 0x65D4}, short_status_names{0x6A, 0x7F3B, 0x6604};
 }
 
 // Memory of the menus. Those from $6000 up are variables inside the code.
@@ -72,8 +74,16 @@ inline void draw_panel(Screen& s, int place) {
     if (!active(s, slot)) { s.print(words::nobody); return; }
     s.number(0, std::uint32_t(s.look(0xE87F + slot) | s.look(0xE88C + slot) << 8), 3); s.number(1, std::uint32_t(s.look(0xEABB + slot) | s.look(0xEAC8 + slot) << 8), 3);
     s.print(words::panel, place);
-    s.pen(14, top);
-    if (s.bit(0x2083, 0) && s.look(0xE95C + slot)) { s.give_up(); return; }      // in battle: poisoned, asleep ...
+    s.pen(either(14, 13), top);
+    if (const int trouble = s.bit(0x2083, 0) ? s.look(0xE95C + slot) : 0) {      // in battle: poisoned, asleep ...
+        if (!language::is_japanese()) { s.give_up(); return; }
+        int told = 0;                                                // two of them at most; who is defeated has nothing else
+        for (int i = 0; i < 8 && told < 2; ++i) if (trouble & 0x80 >> i) {
+            if (told++) { s.pen(16, top); s.print(s.nth(words::short_status_names, i)); } else s.print(s.nth(words::status_names, i));
+            if (!i) return;
+        }
+        return;
+    }
     const int type = s.look(member_type + slot), level = s.look(0xE99D + slot);
     if (type != atrushan && type != tamrin) { s.print(words::no_level); return; }
     s.number(0, std::uint32_t(level), level >= 100 ? 3 : 2);
@@ -238,7 +248,7 @@ inline bool show_details(Screen& s) {                                // of the i
         if (n.mode == shop_note::in_shop) for (; n.count < int(n.goods.size()) && n.count < s.look(rows) && s.look(first) + n.count < s.look(list_length); ++n.count) n.goods[std::size_t(n.count)] = s.look(list + s.look(first) + n.count);
         shop_note::note = n;
     }
-    if (!of_actions(s)) explain::on(s.look(owner) & 0x80 && !of_goods(s) ? explain::story_item : explain::item, number);
+    if (!of_actions(s) && !language::is_japanese()) explain::on(s.look(owner) & 0x80 && !of_goods(s) ? explain::story_item : explain::item, number);
     return s.wait();
 }
 inline bool scroll(Screen& s, int way) {                             // right and left: a page
@@ -350,7 +360,7 @@ inline bool name(Screen& s) {
 // Attack, defense, intelligence, agility, action points, cost of an attack, range.
 inline bool number(Screen& s) {
     on_window(s, [&] {
-        s.set(0x7BAC, 0x80 | 3); s.print(words::small_letters); s.print(words::detail_colour);
+        s.set(either(0x7BAC, 0x7E2E), 0x80 | 3); s.print(words::small_letters); s.print(words::detail_colour);
         const int n = s.look(0x2778 + s.me()) - 1; s.pen_to_line(n * 2 + 5);
         const auto info = look_up(s, s.look(0x7C4B));
         const auto amount = [&](ItemEffect e) { s.number(0, info.effect == e ? std::uint16_t(info.amount) : 0u, 5); };
@@ -362,7 +372,7 @@ inline bool number(Screen& s) {
         case 3: s.number(0, size(info.agility), 3); break;
         case 4: s.number(0, size(info.action_points), 3); break;
         case 5: s.number(0, info.attack_cost, 3); break;
-        case 6: s.pen(13, n * 2 + 5); s.print(s.nth(words::ranges, !(info.kind & 1) ? 0 : info.range < 10 ? 1 : 2)); s.set(0xEDD5, 0x69); break;
+        case 6: s.pen(either(13, 15), n * 2 + 5); s.print(s.nth(words::ranges, !(info.kind & 1) ? 0 : info.range < 10 ? 1 : 2)); s.set(0xEDD5, 0x69); break;
         default: s.give_up(); return;
         }
         s.pen(1, s.get(memory::pen_y)); s.print(s.nth(words::detail_lines, n));
@@ -432,7 +442,9 @@ inline bool again(Screen& s) { erase_question(s, 11); return ask_which(s); }
 
 // ---- Items
 namespace items {
-inline constexpr int position = 0x74DD, position_of_all = 0x74F2, use_colour = 0x6395, drop_colour = 0x63A3, allowed = 0x81, forbidden = 0x84;
+inline int use_colour() { return either(0x6395, 0x63A6); }
+inline int drop_colour() { return either(0x63A3, 0x63B4); }
+inline constexpr int position = 0x74DD, position_of_all = 0x74F2, allowed = 0x81, forbidden = 0x84;
 inline bool ask_whose(Screen& s) { s.print(words::whose); return ask(s, choose_member, 0x747F); }
 inline bool open(Screen& s) { s.print(words::items); s.line_across(3); return ask_whose(s); }
 inline bool ask_which(Screen& s) { s.print(words::which_one); item_list::of_bag(s, s.look(place_here), 2, 0xFF); return s.wait(0x74B7); }
@@ -448,7 +460,7 @@ inline bool offer_actions(Screen& s) {
     s.print_name(words::item_names, number); s.print(words::what_to_do);
     const auto info = look_up(s, number); const int amount = info.amount & 0xFF;
     const bool usable = info.effect == ItemEffect(3) && amount && (amount < 0x80 || amount >= 0xFE);
-    s.set(use_colour, usable ? allowed : forbidden); s.set(drop_colour, info.price ? allowed : forbidden);
+    s.set(use_colour(), usable ? allowed : forbidden); s.set(drop_colour(), info.price ? allowed : forbidden);
     s.print(words::use_swap_drop);
     return ask_action(s, s.bank);
 }
@@ -457,7 +469,7 @@ inline bool which(Screen& s, int a) {
     s.set(position, a - 1); return offer_actions(s);
 }
 inline bool action(Screen& s, int a) {
-    if ((a == 1 && s.look(use_colour) != allowed) || (a == 3 && s.look(drop_colour) != allowed)) { ask_action(s, a); s.sound(6); return s.fine(); }
+    if ((a == 1 && s.look(use_colour()) != allowed) || (a == 3 && s.look(drop_colour()) != allowed)) { ask_action(s, a); s.sound(6); return s.fine(); }
     s.close_window();
     if (a & 0x80) { erase_question(s, 15); return ask_which(s); }
     return a <= 3 ? s.go(s.look16(0x7575 + (a - 1) * 2)) : s.give_up();
@@ -498,7 +510,7 @@ inline bool drop_it(Screen& s, int a) {
 // ---- Info
 namespace information {
 inline constexpr int kind = 0x76AA;
-inline bool ask_kind(Screen& s) { s.choose(s.look(kind), 3); return s.wait(0x76B3); }
+inline bool ask_kind(Screen& s) { s.choose(s.look(kind), either(3, 2)); return s.wait(0x76B3); }
 inline bool open(Screen& s) { s.print(words::information); s.line_across(3); s.set(kind, 0); erase_line(s, 7); s.print(words::what_kind); s.print(words::kinds); return ask_kind(s); }
 inline bool kind_chosen(Screen& s, int a) {
     s.close_window();
@@ -517,7 +529,7 @@ inline bool key_item(Screen& s, int a) { if (a & 0x80) return leave(s, 0xFF); s.
 // ---- Party: who walks where
 namespace party_order {
 enum : int { old_order = 0x7925, taken = 0x792A, cursor = 0x7983, done = 0x79A1 };
-inline bool ask_action(Screen& s) { s.print(words::which_action); s.print(words::party_choices); s.choose(s.bank, 4); return s.wait(0x794D); }
+inline bool ask_action(Screen& s) { s.print(words::which_action); s.print(words::party_choices); s.choose(s.bank, either(4, 2)); return s.wait(0x794D); }
 inline bool open(Screen& s) { s.print(words::party); s.line_across(3); return ask_action(s); }
 inline bool is_taken(const Screen& s, int i) { return s.look(taken) >> i & 1; }
 inline void take(Screen& s, int i) { s.set(taken, s.look(taken) | 1 << i); }
@@ -528,7 +540,7 @@ inline bool ask_next(Screen& s) {
         if (active(s, slot)) s.print_people(s.look(member_type + slot)); else s.print(words::empty_name);
         s.colour_back(); s.bit(0x2080, 1, true); if (!letters::new_line(s)) return s.give_up();
     }
-    s.choose(s.look(cursor), 3); return s.wait(0x798C);
+    s.choose(s.look(cursor), either(3, 2)); return s.wait(0x798C);
 }
 inline bool action(Screen& s, int a) {
     s.close_window();
@@ -537,7 +549,7 @@ inline bool action(Screen& s, int a) {
     if (a != 1) return s.go(0x7B3B);                                 // the formation in battle
     for (const int at : {taken, cursor, done}) s.set(at, 0);
     for (int i = 0; i < party_slots; ++i) s.set(old_order + i, slot_at(s, i));
-    s.open_window(21, 2, 9, 11); empty_panels(s);
+    s.open_window(21, 2, either(9, 7), 11); empty_panels(s);
     return ask_next(s);
 }
 inline bool formation_done(Screen& s, int a) { return a & 0x80 ? ask_action(s) : leave(s, 0xFF); }
@@ -571,7 +583,7 @@ inline void use_options(Screen& s) {
 }
 inline bool open(Screen& s) {
     s.print(words::system); s.line_across(3); s.set(0x7CEF, s.look(held) == 7 ? 0xFF : 0);
-    s.print(words::which_action); s.print(words::system_choices); s.choose(0, 3); return s.wait(0x7B9A);
+    s.print(words::which_action); s.print(words::system_choices); s.choose(0, either(3, 2)); return s.wait(0x7B9A);
 }
 inline bool chosen(Screen& s, int a) {
     s.close_window();
@@ -626,7 +638,7 @@ namespace status {
 inline constexpr int shown = 0x678F, state = 0x7797;                 // 1 = numbers, 2 = what they carry
 inline void name(Screen& s) { s.pen(1, 7); s.print(words::name_by_slot, s.look(chosen_place)); }
 inline void new_name(Screen& s) { s.in_window(s.windows_open() - 2, [&] { erase_line(s, 7); name(s); }); }
-inline void open_numbers(Screen& s) { s.open_window(18, 2, 12, 21); s.set(0x66A0, s.start_helper(0x66A4)); }
+inline void open_numbers(Screen& s) { s.open_window(18, 2, either(12, 14), 21); s.set(0x66A0, s.start_helper(0x66A4)); }
 inline void close_numbers(Screen& s) { s.close_window(); s.remove_task(s.look(0x66A0)); }
 inline bool show_numbers(Screen& s) {
     if (s.look(state) == 2) s.close_window();
@@ -661,7 +673,7 @@ inline bool leave_status(Screen& s) {
     light_panel(s, s.look(place_here), 0); s.bit(0x2080, 7, false); s.close_window(); return s.answers(0x80);
 }
 inline bool numbers_shown(Screen& s) {                               // up and down: another member; to the side or the button: the other page
-    explain::on(explain::magic, slot_at(s, s.look(place_here)));
+    if (!language::is_japanese()) explain::on(explain::magic, slot_at(s, s.look(place_here)));
     const int b = s.look(buttons); if (!b) return s.wait();
     const int way = b & confirm ? 0 : b & back ? -1 : s.look(0x420B + (b >> 4)); s.sound(5);
     if (way >= 0x80) return s.wait(0x77E8);

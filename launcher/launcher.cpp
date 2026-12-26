@@ -64,27 +64,39 @@ struct Buttons {
     static constexpr int keys[] = {SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RETURN, SDL_SCANCODE_UP, SDL_SCANCODE_RIGHT, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT},
         pad[] = {SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_BACK, SDL_GAMEPAD_BUTTON_START,
               SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_GAMEPAD_BUTTON_DPAD_LEFT};
-    static std::string kept_as(bool on_pad, int button) { return std::string("control_") + (on_pad ? "pad_" : "key_") + std::to_string(button); }
-    static int now(const Choices& c, bool on_pad, int button) { return int(c.get(kept_as(on_pad, button), on_pad ? pad[button] : keys[button])); }
+    // After those of the game: what DesktopHost::bind_hotkey calls chosen_hotkeys. On a gamepad
+    // most of them have a combination with Back; a button of their own comes on top of it.
+    static constexpr int of_the_game = 8, count = 15;
+    static constexpr const char* more[] = {"Save state", "Load state", "Fast-forward", "Go back in time", "Screenshot", "Map", "Atlas"};
+    static constexpr int more_keys[] = {SDL_SCANCODE_F5, SDL_SCANCODE_F9, SDL_SCANCODE_TAB, SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_F12, SDL_SCANCODE_M, SDL_SCANCODE_N},
+        more_pad[] = {-1, -1, -1, -1, -1, SDL_GAMEPAD_BUTTON_LEFT_STICK, SDL_GAMEPAD_BUTTON_RIGHT_STICK};
+    static constexpr const char* with_back[] = {"Back + RB", "Back + LB", "Back + RT", "Back + LT", "Back + Y / Triangle", "none", "none"};
+    static constexpr int left_trigger = 32, right_trigger = 33;
+    static const char* label(int button) { return button < of_the_game ? names[button] : more[button - of_the_game]; }
+    static std::string kept_as(bool on_pad, int button) { if (button >= of_the_game) return std::string("hotkey_") + (on_pad ? "pad_" : "key_") + std::to_string(button - of_the_game); return std::string("control_") + (on_pad ? "pad_" : "key_") + std::to_string(button); }
+    static int now(const Choices& c, bool on_pad, int button) { if (button >= of_the_game) return int(c.get(kept_as(on_pad, button), on_pad ? more_pad[button - of_the_game] : more_keys[button - of_the_game])); return int(c.get(kept_as(on_pad, button), on_pad ? pad[button] : keys[button])); }
+    static std::string shown(const Choices& c, bool on_pad, int button) { const int at = now(c, on_pad, button); return at < 0 ? on_pad && button >= of_the_game ? with_back[button - of_the_game] : "none" : name(on_pad, at); }
     static std::string name(bool on_pad, int control) {
         if (!on_pad) { const char* n = SDL_GetScancodeName(SDL_Scancode(control)); return n && *n ? n : "key " + std::to_string(control); }
         static constexpr const char* all[] = {"A / Cross", "B / Circle", "X / Square", "Y / Triangle", "Back", "Guide", "Start", "Left stick", "Right stick", "LB", "RB", "Up", "Down", "Left", "Right"};
+        if (control == left_trigger || control == right_trigger) return control == left_trigger ? "LT" : "RT";
         return control >= 0 && control < 15 ? all[control] : "button " + std::to_string(control);
     }
-    static bool reserved(int key) {                                  // for quick saves, the menu and so on
-        for (const int k : {SDL_SCANCODE_F1, SDL_SCANCODE_F5, SDL_SCANCODE_F8, SDL_SCANCODE_F9, SDL_SCANCODE_F11, SDL_SCANCODE_F12, SDL_SCANCODE_TAB, SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_SPACE, SDL_SCANCODE_ESCAPE}) if (k == key) return true;
-        return false;
-    }
+    // Those of the menu and the window; the others can be moved.
+    static bool reserved(int key) { for (const int k : {SDL_SCANCODE_F1, SDL_SCANCODE_F8, SDL_SCANCODE_F11, SDL_SCANCODE_SPACE, SDL_SCANCODE_ESCAPE}) if (k == key) return true; return false; }
     // A direction of the D-pad as the player has set it.
     static int direction(const Choices& c, int control) {
         if (control >= SDL_GAMEPAD_BUTTON_DPAD_UP && control <= SDL_GAMEPAD_BUTTON_DPAD_RIGHT) for (int i = 4; i < 8; ++i) if (now(c, true, i) == control) return pad[i];
         return control;
     }
-    // One that is in use already swaps places.
-    static void bind(Choices& c, bool on_pad, int button, int control) {
-        constexpr int count = 8; int all[8]{}; for (int i = 0; i < count; ++i) all[i] = now(c, on_pad, i);
-        for (int i = 0; i < count; ++i) if (i != button && all[i] == control) all[i] = all[button];
-        all[button] = control; for (int i = 0; i < count; ++i) c.set(kept_as(on_pad, i), all[i]);
+    // One that is in use already swaps places, within the game's own eight or within the others.
+    static bool bind(Choices& c, bool on_pad, int button, int control) {
+        const bool game = button < of_the_game; const int from = game ? 0 : of_the_game, to = game ? of_the_game : count; if (on_pad && (game ? control >= left_trigger : control == SDL_GAMEPAD_BUTTON_BACK)) return false;      // Back is held for the combinations
+        int all[count]; for (int i = 0; i < count; ++i) all[i] = now(c, on_pad, i);
+        for (int i = 0; i < count; ++i) if ((i < from || i >= to) && control >= 0 && all[i] == control) return false;
+        for (int i = from; i < to; ++i) if (i != button && control >= 0 && all[i] == control) all[i] = all[button];
+        all[button] = control; for (int i = from; i < to; ++i) c.set(kept_as(on_pad, i), all[i]);
+        return true;
     }
 };
 
@@ -272,11 +284,11 @@ private:
         action(" ", "Quit", "", "", [this] { quit_ = true; });
     }
     void control_lines() {
-        for (const bool pad : {false, true}) for (int b = 0; b < 8; ++b) {
+        for (const bool pad : {false, true}) for (int b = 0; b < Buttons::count; ++b) {
             const bool now = waiting_ && *waiting_ == std::pair(pad, b);
-            action(pad ? "Gamepad" : "Keyboard", Buttons::names[b], now ? "press it now" : Buttons::name(pad, Buttons::now(choices_, pad, b)), now ? "Esc: keep the old one" : pad ? "Enter: choose another button. The stick always walks" : "Enter: choose another key", [this, pad, b] { waiting_ = std::pair(pad, b); refresh(); });
+            action(pad ? "Gamepad" : "Keyboard", Buttons::label(b), now ? "press it now" : Buttons::shown(choices_, pad, b), now ? (b >= Buttons::of_the_game ? "Esc: keep the old one. Delete: none" : "Esc: keep the old one") : pad ? "Enter: choose another button. The stick always walks" : "Enter: choose another key", [this, pad, b] { waiting_ = std::pair(pad, b); refresh(); });
         }
-        action("Both", "Back to the original keys", "", "Z, X, Shift and Enter; A, B, Back and Start", [this] { for (auto i = choices_.kept.values.begin(); i != choices_.kept.values.end();) i = i->first.starts_with("control_") ? choices_.kept.values.erase(i) : std::next(i); choices_.set("controls_changed", 0); refresh(); });
+        action("Both", "Back to the original keys", "", "Z, X, Shift and Enter; A, B, Back and Start", [this] { for (auto i = choices_.kept.values.begin(); i != choices_.kept.values.end();) i = i->first.starts_with("control_") || i->first.starts_with("hotkey_") ? choices_.kept.values.erase(i) : std::next(i); choices_.set("controls_changed", 0); refresh(); });
     }
     void setting_lines() {
         struct Placed { window::Standing where; std::function<void()> put; }; std::vector<Placed> all;
@@ -323,8 +335,9 @@ private:
     void next(int by) { constexpr int tabs = window::mods + 1; show_tab((tab_ + by + tabs) % tabs); }
     void bind(bool pad, int control) {
         const auto [on_pad, button] = *waiting_; if (!pad && control == SDL_SCANCODE_ESCAPE) { waiting_.reset(); refresh(); return; }
-        if (pad != on_pad || (!pad && Buttons::reserved(control))) return;
-        waiting_.reset(); Buttons::bind(choices_, pad, button, control); refresh();
+        const bool none = !pad && control == SDL_SCANCODE_DELETE && button >= Buttons::of_the_game;
+        if (!none && (pad != on_pad || (!pad && Buttons::reserved(control)))) return;
+        if (Buttons::bind(choices_, on_pad, button, none ? -1 : control)) { waiting_.reset(); refresh(); }
     }
     void event(const SDL_Event& e) {
         switch (e.type) {
@@ -351,7 +364,9 @@ private:
             case SDL_GAMEPAD_BUTTON_START: if (screen_ == Screen::menu) start_game(); break;
             default: break;
             } break;
-        case SDL_EVENT_GAMEPAD_AXIS_MOTION: if (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTY && !waiting_) { const int now = e.gaxis.value < -18000 ? -1 : e.gaxis.value > 18000 ? 1 : std::abs(int(e.gaxis.value)) < 9000 ? 0 : stick_; if (now != stick_) { stick_ = now; if (now) { pad_used_ = true; move(now); } } } break;
+        case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+            if (waiting_ && e.gaxis.value > 16384 && (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER || e.gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)) { bind(true, e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ? Buttons::left_trigger : Buttons::right_trigger); break; }
+            if (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTY && !waiting_) { const int now = e.gaxis.value < -18000 ? -1 : e.gaxis.value > 18000 ? 1 : std::abs(int(e.gaxis.value)) < 9000 ? 0 : stick_; if (now != stick_) { stick_ = now; if (now) { pad_used_ = true; move(now); } } } break;
         case SDL_EVENT_MOUSE_WHEEL: if (!waiting_) move(e.wheel.y > 0 ? -1 : 1); break;
         case SDL_EVENT_MOUSE_MOTION: case SDL_EVENT_MOUSE_BUTTON_DOWN: {
             if (waiting_) break;

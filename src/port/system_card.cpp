@@ -225,6 +225,30 @@ void start_disc(pce::Bus& bus, pce::Cpu& cpu, pce::SectorProvider& disc) {
     cpu.pc = 0x2B26;
 }
 
+std::optional<std::array<std::uint16_t, 12>> twelve_dots(const pce::Bus& bus, int code, bool& unknown) {
+    const auto& memory = *bus.bytes; std::array<std::uint16_t, 12> out{}, plain{};
+    if (bus.card_data_only) {
+        plain = [&] { std::array<std::uint16_t, 12> r{}; const auto rows = kanji_rows(code); std::copy(rows.begin(), rows.end(), r.begin()); return r; }();
+        if (code != 0x8140 && std::ranges::all_of(plain, [](int row) { return row == 0; })) for (int i = 1; i < 11; ++i) plain[std::size_t(i)] = i == 1 || i == 10 ? 0x3FF : 0x201;
+    } else {
+        // The card has the letters one after the other, nine bytes for six rows, and a table of where each row of the standard starts.
+        constexpr std::uint32_t starts = 0x1297, letters = 0x30000; constexpr std::uint8_t in_front[] = {0x18, 0x79, 0x97, 0xF2};      // ADC the table
+        if (!std::equal(std::begin(in_front), std::end(in_front), memory.begin() + 0x1288)) { unknown = true; return std::nullopt; }
+        const int high = code >> 8, low = code & 0xFF, lead = high - (high < 0xA0 ? 0x81 : 0xC1);
+        if (lead < 0 || lead > 0x2E || (high >= 0xA0 && high < 0xE0) || low < 0x40 || low == 0x7F || low > 0xFC) return std::nullopt;
+        const int cell = low - (low < 0x7F ? 0x40 : 0x41), row = lead * 2 + (cell >= 94) + 1; int place = cell % 94;                    // from 0
+        if ((row > 7 && row < 16) || row > 47) return std::nullopt;
+        // Rows with holes are kept without them.
+        if (row == 3) place -= 15 + (place + 0x21 >= 0x41 ? 7 : 0) + (place + 0x21 >= 0x61 ? 6 : 0); else if (row == 6 && place + 0x21 >= 0x41) place -= 8; else if (row == 7 && place + 0x21 >= 0x51) place -= 15;
+        const auto entry = starts + std::uint32_t(row < 8 ? row - 1 : row - 9) * 2; const int number = place + memory[entry] + memory[entry + 1] * 256;
+        const auto at = letters + std::uint32_t(number) * 18; if (number < 0 || at + 18 > size) return std::nullopt;
+        for (std::uint32_t i = 0; i < 6; ++i) { const int a = memory[at + i * 3], b = memory[at + i * 3 + 1], c = memory[at + i * 3 + 2]; plain[i * 2] = std::uint16_t(a << 4 | b >> 4); plain[i * 2 + 1] = std::uint16_t((b & 15) << 8 | c); }
+    }
+    letter_finder.learn(std::uint16_t(code), plain);                 // for the outlines
+    for (std::size_t i = 0; i < 12; ++i) out[i] = std::uint16_t(plain[i] << 4);
+    return out;
+}
+
 bool run(pce::Bus& bus, pce::Cpu& cpu) {
     if (cpu.mpr[7] != 0 || cpu.pc < 0xE000) return false;
     if (music_port::run_music({bus, cpu}) || music_port::run_music_function({bus, cpu})) return true;

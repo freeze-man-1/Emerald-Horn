@@ -71,38 +71,6 @@ inline std::map<int, std::vector<std::string>> area_texts(const Bytes& d) {
     return out;
 }
 
-// The Japanese version writes kana in one byte, and 0E and 0F say whether they are
-// katakana or hiragana. Kanji are Shift-JIS.
-inline std::string japanese(std::string_view text) {
-    std::string out; bool katakana = false;
-    static constexpr const char32_t kana[] = U"。「」、・ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン゛゜";
-    static constexpr std::u32string_view voiced_from = U"カキクケコサシスセソタチツテトハヒフヘホウ", voiced_to = U"ガギグゲゴザジズゼゾダヂヅデドバビブベボヴ", half_from = U"ハヒフヘホ", half_to = U"パピプペポ";
-    std::u32string all;
-    for (std::size_t i = 0; i < text.size(); ++i) {
-        const auto c = std::uint8_t(text[i]);
-        if (c == 0x0E) { katakana = true; continue; }
-        if (c == 0x0F) { katakana = false; continue; }
-        if (c == 0x0D || c == 0x0C || c == 0x12) { if (!all.empty() && all.back() != U' ') all += U' '; continue; }
-        if (c < 0x20) { if (c == 0x13) all += U"〔名〕"; else if (c >= 0x1A && c <= 0x1E) all += U"〔…〕"; i += std::size_t(translation::bytes_after(c)); continue; }
-        // Kana with marks are the small letters of ASCII.
-        if (c >= 'a' && c <= 'z') { const char32_t k = U"ガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポヴ"[c - 'a']; all += katakana || c == 'z' ? k : k - 0x60; continue; }
-        if (c == 0x80 || c == 0xA0 || c == 0xE0) { all += U' '; continue; }        // gaps of several widths
-        if (c < 0x80) { all += char32_t(c); continue; }
-        if (c >= 0xA1 && c <= 0xDF) {
-            char32_t k = kana[c - 0xA1];
-            if ((k == U'゛' || k == U'゜') && !all.empty()) {
-                auto& was = all.back(); const bool hira = was >= 0x3041 && was <= 0x3096; const char32_t kata = hira ? was + 0x60 : was; const auto& from = k == U'゛' ? voiced_from : half_from; const auto& to = k == U'゛' ? voiced_to : half_to;
-                if (const auto at = from.find(kata); at != from.npos) { was = hira && to[at] != U'ヴ' ? to[at] - 0x60 : to[at]; continue; }
-            }
-            if (!katakana && k >= 0x30A1 && k <= 0x30F6) k -= 0x60;
-            all += k; continue;
-        }
-        if (i + 1 < text.size()) { const auto letter = unicode_of({LetterName::full, std::uint16_t(c << 8 | std::uint8_t(text[i + 1])), false}); all += letter ? letter : U'〓'; ++i; }
-    }
-    for (const auto c : all) out += translation::to_utf8(c);
-    return out;
-}
-
 // Texts of the menus and of battles lie one after the other in the program.
 struct Stretch { const char* what; std::uint32_t bank, from, to; };
 inline constexpr Stretch stretches[] = {
@@ -138,7 +106,7 @@ inline std::vector<translation::Entry> all_texts(const std::filesystem::path& en
         const auto texts = area_texts(english.bytes(at, area_size)); if (texts.empty()) continue;
         const auto originals = both ? area_texts(other.bytes(at, area_size)) : std::map<int, std::vector<std::string>>{}; char place[40];
         for (const auto& [group, lines] : texts) for (std::size_t i = 0; i < lines.size(); ++i) {
-            std::string note; if (const auto g = originals.find(group); g != originals.end() && g->second.size() == lines.size()) note = japanese(g->second[i]);
+            std::string note; if (const auto g = originals.find(group); g != originals.end() && g->second.size() == lines.size()) note = story::japanese(g->second[i]);
             std::snprintf(place, sizeof place, "area%02x/%d:%d", unsigned(at >> 18), group, int(i)); add("story", name_of(lines[i]), note, place);
         }
     }

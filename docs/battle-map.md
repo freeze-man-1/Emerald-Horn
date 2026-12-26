@@ -584,12 +584,15 @@ Most of the code is the same. What the translation changed:
 - subtitles, with a call in the frame interrupt (68:40xx) and in the sprite list;
 - button I hurries effects along in fights (6C:7F3F).
 
-How the C++ routines were sorted: the original played in Japanese (and in English, as
-the measure) with `--battle-rules verify`, `ED_CHECK=all` and `ED_TRY_ALL=1`, so that every
-routine was compared with the original code it stands for. Those that were wrong only in
-Japanese are in the table `only_english` of `src/port/language.hpp`; the original code
-does their work there. A few routines have a small branch of their own. `ED_ORIGINAL="name,other*"`
-leaves more of them to the original code, to find one that is wrong.
+Both languages run in C++. Where the two differ:
+- `language::either(english, japanese)` picks an address or a size; `menu::Text` holds both places of a string.
+- `src/port/japanese_routines.hpp` has rows for routines whose first bytes differ, mostly only in the
+  address of a text. Their names begin with "jp: ", which keeps them out of the English version.
+- Letters: `letters::in_japanese` (twelve dots wide, eight, and the menus' small ones). A byte from
+  $20 to $7f or $a0 to $df is a letter by itself, all others are Shift-JIS. The System Card's
+  letters come from `card::twelve_dots`.
+- Messages: `Storyteller::step_in_japanese`; the menus' strings: `Screen::print`.
+- `ED_ORIGINAL="name,other*"` leaves routines to the original code, to find one that is wrong.
 
 In-game saves have the same layout and the same meaning in both languages. Quick saves
 belong to one language.

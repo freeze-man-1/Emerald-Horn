@@ -1,5 +1,6 @@
 // Connects the script engine and the text decoder to the original's memory.
 #pragma once
+#include "../rules/letters.hpp"
 #include "../rules/script.hpp"
 #include "../rules/text.hpp"
 #include "../rules/translation.hpp"
@@ -129,12 +130,47 @@ private:
     std::uint32_t group_start(int group) const { return base + (byte(table + group * 2) | byte(table + group * 2 + 1) << 8); }
 };
 
+// The Japanese version writes kana in one byte, and 0E and 0F say whether they are
+// katakana or hiragana. Kanji are Shift-JIS.
+inline std::string japanese(std::string_view text) {
+    std::string out; bool katakana = false;
+    static constexpr const char32_t kana[] = U"。「」、・ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン゛゜";
+    static constexpr std::u32string_view voiced_from = U"カキクケコサシスセソタチツテトハヒフヘホウ", voiced_to = U"ガギグゲゴザジズゼゾダヂヅデドバビブベボヴ", half_from = U"ハヒフヘホ", half_to = U"パピプペポ";
+    std::u32string all;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const auto c = std::uint8_t(text[i]);
+        if (c == 0x0E) { katakana = true; continue; }
+        if (c == 0x0F) { katakana = false; continue; }
+        if (c == 0x0D || c == 0x0C || c == 0x12) { if (!all.empty() && all.back() != U' ') all += U' '; continue; }
+        if (c < 0x20) { if (c == 0x13) all += U"〔名〕"; else if (c >= 0x1A && c <= 0x1E) all += U"〔…〕"; i += std::size_t(translation::bytes_after(c)); continue; }
+        // Kana with marks are the small letters of ASCII.
+        if (c >= 'a' && c <= 'z') { const char32_t k = U"ガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポヴ"[c - 'a']; all += katakana || c == 'z' ? k : k - 0x60; continue; }
+        if (c == 0x80 || c == 0xA0 || c == 0xE0) { all += U' '; continue; }        // gaps of several widths
+        if (c < 0x80) { all += char32_t(c); continue; }
+        if (c >= 0xA1 && c <= 0xDF) {
+            char32_t k = kana[c - 0xA1];
+            if ((k == U'゛' || k == U'゜') && !all.empty()) {
+                auto& was = all.back(); const bool hira = was >= 0x3041 && was <= 0x3096; const char32_t kata = hira ? was + 0x60 : was; const auto& from = k == U'゛' ? voiced_from : half_from; const auto& to = k == U'゛' ? voiced_to : half_to;
+                if (const auto at = from.find(kata); at != from.npos) { was = hira && to[at] != U'ヴ' ? to[at] - 0x60 : to[at]; continue; }
+            }
+            if (!katakana && k >= 0x30A1 && k <= 0x30F6) k -= 0x60;
+            all += k; continue;
+        }
+        if (i + 1 < text.size()) { const auto letter = unicode_of({LetterName::full, std::uint16_t(c << 8 | std::uint8_t(text[i + 1])), false}); all += letter ? letter : U'〓'; ++i; }
+    }
+    for (const auto c : all) out += translation::to_utf8(c);
+    return out;
+}
+
 // The nth name of a list in bank $71, in letters: as the English game has it, or in the player's language (UTF-8).
 inline std::string listed_name(std::span<const std::uint8_t> game, std::uint32_t list, int number) {
-    const auto ram = language::with_names(game); if (ram.empty()) return {};
-    auto at = memory::in_code(0x71, list); std::string packed;
+    // The Japanese game has things, people and actions elsewhere; all else is asked in English.
+    const std::uint32_t theirs = !language::is_japanese() ? 0 : list == 0x65C8 ? 0x65BD : list == 0x6AF6 ? 0x6C28 : list == 0x6BCF ? 0x6D30 : 0;
+    const auto ram = theirs ? game : language::with_names(game); if (ram.empty()) return {};
+    auto at = memory::in_code(0x71, theirs ? theirs : list); std::string packed;
     for (int skip = number, guard = 0; skip > 0 && guard < 0x1000; ++guard) if (!ram[at++]) --skip;
     while (ram[at] && packed.size() < 40) packed += char(ram[at++]);
+    if (theirs) { auto text = japanese(packed); while (text.ends_with(' ')) text.pop_back(); return text; }
     if (const auto* other = other_words(ram, packed)) return translation::now->utf8(*other);
     auto text = AreaText(ram).plain(packed); std::erase_if(text, [](char c) { return c < ' ' || c > '~'; }); return text;
 }

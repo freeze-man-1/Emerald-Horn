@@ -36,6 +36,7 @@ using Tile = std::array<std::uint16_t, 16>;
 
 struct LetterShape {
     std::array<std::uint8_t, 12> rows{};                         // the highest bit is the leftmost dot
+    std::array<std::uint8_t, 12> right{};                        // Japanese letters are 12 dots wide: the rest of each row
     int width = 8, height = 12;                                  // up to where the next letter starts
 };
 

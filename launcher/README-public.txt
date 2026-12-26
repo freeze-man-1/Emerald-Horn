@@ -38,6 +38,9 @@ CONTROLS
   F11      fullscreen (Enter to keep)  Space pause     Esc  quit
   Gamepad: hold Back, then RB save, LB load, RT fast-forward, LT go back,
            Y screenshot, X mark.
+  Page Controls puts saving, loading, fast-forward, going back, screenshots and the
+  maps on any key or gamepad button you like, LT and RT too. The combinations with
+  Back keep working. A button that the game itself uses has to be freed first.
 
   Mouse (F1 > Mouse switches it off):
   Hold the left button to walk towards the pointer. Click somebody or something
@@ -71,8 +74,12 @@ IN-GAME MENU (F1)
   bent screen, a handheld, an arcade screen, soft, and more. Shader strength
   makes the lines and grids weaker or stronger. They need a graphics card that
   can do it; otherwise the plain picture is shown.
-  Smooth picture (2x to 4x) draws slanted lines instead of staircases. Off is
-  the original look.
+  Internal resolution (2x to 4x) draws the ground and every figure in more dots.
+  Pixel style says how: Sharp squares (exactly the original's dots), Clean lines
+  (finer steps, no new colours), Smooth edges (slanted lines), Rounded (corners
+  and dots become round too), Painted (dot patterns become mixed colours, with
+  soft shades). Original is the original look. Windows of 960 x 720 and more
+  show the difference best.
   Show enemy HP puts a bar, the number, or both under every enemy.
   Battle speed (2x to 4x) speeds up everyone's moves. The music, your own
   turn and the text stay as they are.
@@ -154,8 +161,9 @@ LANGUAGE
   go on. Accents, Greek and Cyrillic work; Chinese, Korean and right-to-left don't yet.
   Installed before build 19? For Japanese, copy the disc image (.bin) into this folder
   again and start once. It isn't needed after that.
-  In Japanese a few extras are missing: Compare in shops, changed texts from
-  mods\text.txt, and hurrying fights along with button I.
+  In Japanese a few extras are missing: the small comparison window in shops (the full
+  panel works), changed texts from mods\text.txt, and hurrying fights along with
+  button I. This port's own menus stay in English.
 
 SAVES
   In-game saves (Menu > System > Save) are in data\save.bram, written about a
