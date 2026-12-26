@@ -13,3 +13,5 @@ What others made, with their licenses in this folder:
                            exceptions)
   MinGW-w64.txt            the Windows runtime inside the programs
   MPLUS1p-OFL.txt          the letters, M PLUS 1p (SIL Open Font License)
+  (stb_truetype by Sean Barrett, which draws the letters, is public domain or MIT;
+  its notice is in src/third_party/stb_truetype.h)
