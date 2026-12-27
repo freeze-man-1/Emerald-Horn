@@ -277,9 +277,8 @@ private:
                 if (may_break(n) && !ends_sentence(ahead)) return sum;
             }
             give_up(); return 0; }() & 0xFF;
-        const int w = window().width, x = get(memory::pen_x) * 4 + get(memory::pen_rest);
-        if (w > 32 || x > 255) return give_up();
-        return !word_fits(x, dots, w, w == 30 && window().height == 9 && get(memory::line_start) == 2);
+        const int w = window().width;
+        return !word_fits(pen_dots(get(memory::pen_x), get(memory::pen_rest)), dots, w, w == 30 && window().height == 9 && get(memory::line_start) == 2);
     }
     void insert(Printing& p, int at) { p.outer.emplace_back(p.from, p.style); p.from = in_other_words(Source{0x6D, at, {}, 0}); }
     // What stands there in the player's language, if it isn't the game's own.
