@@ -68,8 +68,28 @@ inline bool leave(Screen& s, int answer) { return s.close_window() && s.answers(
 // Until the one we asked has answered.
 template <bool (*then)(Screen&, int)> bool answered(Screen& s) { const int a = s.answer(); return a ? then(s, a) : s.wait(); }
 
+// "Move your allies yourself": a small word on everybody's panel, between the name and the HP, says who
+// waits for the player and who decides alone. Five dots high; five bits for each row, "M" uses them all.
+inline void draw_tag(Screen& s, int place, bool somebody, bool alone) {
+    struct Letter { char name; std::uint8_t rows[5]; };
+    static constexpr Letter manual[] = {{'M', {17, 27, 21, 17, 17}}, {'A', {12, 18, 30, 18, 18}}, {'N', {18, 26, 22, 18, 18}}, {'U', {18, 18, 18, 18, 12}}, {'A', {12, 18, 30, 18, 18}}, {'L', {16, 16, 16, 16, 30}}},
+        automatic[] = {{'A', {12, 18, 30, 18, 18}}, {'U', {18, 18, 18, 18, 12}}, {'T', {31, 4, 4, 4, 4}}, {'O', {12, 18, 18, 18, 12}}};
+    static bool there = false; if (!memory::allies_are_yours && !there) return;
+    there = memory::allies_are_yours;                                // switched off meanwhile: the words go
+    const int right = s.window().left * 8 + 73, y = s.window().top * 8 + (place * 8 + 16) * 4 + 13;
+    const auto put = [&](const Letter& l, int x, int width) { LetterShape shape; shape.width = width; shape.height = 5; for (std::size_t i = 0; i < 5; ++i) shape.rows[i] = std::uint8_t(l.rows[i] << 3); if (!letters::paint(s, shape, x, y, {LetterName::tag, std::uint16_t(l.name)})) s.give_up(); };
+    s.colour(0x80 | (alone ? 5 : white));
+    for (int x = right - 32; x < right; x += 8) put({' ', {}}, x, 8);
+    if (there && somebody && !language::is_japanese()) {
+        const auto word = alone ? std::span<const Letter>(automatic) : std::span<const Letter>(manual); const auto wide = [](const Letter& l) { return l.name == 'M' || l.name == 'T' ? 6 : 5; };
+        int x = right; for (const auto& l : word) x -= wide(l);
+        for (const auto& l : word) { put(l, x, wide(l)); x += wide(l); }
+    }
+    s.colour_back();
+}
+
 // ---- the panels with name, HP and level at the left
-inline void draw_panel(Screen& s, int place) {
+inline void draw_panel_itself(Screen& s, int place) {
     const int top = place * 8 + 16, slot = slot_at(s, place);
     s.set(0x71DB, place); s.set(0x73CA, top); s.set(0x7207, slot); s.pen(1, top);
     if (!active(s, slot)) { s.print(words::nobody); return; }
@@ -89,6 +109,7 @@ inline void draw_panel(Screen& s, int place) {
     s.number(0, std::uint32_t(level), level >= 100 ? 3 : 2);
     s.print(level >= 100 ? words::high_level : words::level);
 }
+inline void draw_panel(Screen& s, int place) { draw_panel_itself(s, place); const int slot = slot_at(s, place); draw_tag(s, place, active(s, slot), memory::on_auto(s.look(member_type + slot))); }
 inline void draw_panels(Screen& s) { for (int place = 0; place < party_slots; ++place) draw_panel(s, place); s.set(0x70F9, party_slots); s.set(0x7143, party_slots); }
 
 // The picture above them: its size, then its tiles, wait in picture memory, colours half a page further.
@@ -590,7 +611,17 @@ inline bool key_item(Screen& s, int a) { if (a & 0x80) return leave(s, 0xFF); s.
 // ---- Party: who walks where
 namespace party_order {
 enum : int { old_order = 0x7925, taken = 0x792A, cursor = 0x7983, done = 0x79A1 };
-inline bool ask_action(Screen& s) { s.print(words::which_action); s.print(words::party_choices); s.choose(s.bank, either(4, 2)); return s.wait(0x794D); }
+// "Control", an extra: who waits for the player in fights, and who decides alone.
+inline constexpr int control = 3, asks_control = 0x40;               // the latter in `taken`, which has five bits otherwise
+inline bool has_control() { return memory::allies_are_yours && !language::is_japanese(); }
+inline bool ask_action(Screen& s) {
+    s.print(words::which_action);
+    if (!has_control()) s.print(words::party_choices);
+    else {
+        s.open_window(21, 2, 10, 7);
+        for (int i = 0; i < 3; ++i) { s.pen(1, 1 + i * 4); s.add_choice(); if (i < 2) s.print(s.nth(words::party_names, i)); else s.print(std::string_view("Control")); }
+    }
+    s.choose(s.bank, either(4, 2)); return s.wait(0x794D); }
 inline bool open(Screen& s) { s.print(words::party); s.line_across(3); return ask_action(s); }
 inline bool is_taken(const Screen& s, int i) { return s.look(taken) >> i & 1; }
 inline void take(Screen& s, int i) { s.set(taken, s.look(taken) | 1 << i); }
@@ -606,6 +637,7 @@ inline bool ask_next(Screen& s) {
 inline bool action(Screen& s, int a) {
     s.close_window();
     if (a & 0x80) return leave(s, 0xFF);
+    if (a == control) { erase_line(s, 7); s.pen(1, 7); s.print(std::string_view("Control")); s.set(taken, asks_control); return ask(s, choose_member, 0x7B44); }
     write_line(s, 7, s.nth(words::party_names, a - 1));
     if (a != 1) return s.go(0x7B3B);                                 // the formation in battle
     for (const int at : {taken, cursor, done}) s.set(at, 0);
@@ -613,7 +645,11 @@ inline bool action(Screen& s, int a) {
     s.open_window(21, 2, either(9, 7), 11); empty_panels(s);
     return ask_next(s);
 }
-inline bool formation_done(Screen& s, int a) { return a & 0x80 ? ask_action(s) : leave(s, 0xFF); }
+inline void change_control(Screen& s, int place) { const int slot = slot_at(s, place); memory::on_their_own ^= 1u << (s.look(member_type + slot) & 31); show_panel_of(s, slot); }
+inline bool formation_done(Screen& s, int a) {
+    if (s.look(taken) == asks_control) { if (a & 0x80) { s.set(taken, 0); erase_line(s, 7); return ask_action(s); } change_control(s, a - 1); return ask(s, choose_member, 0x7B44); }
+    return a & 0x80 ? ask_action(s) : leave(s, 0xFF);
+}
 inline bool chosen(Screen& s, int a) {
     if (a > party_slots && a < 0x80) return s.give_up();
     if (a & 0x80) {

@@ -21,6 +21,9 @@ public:
 
     // Once in a while: remembers who walks along.
     void watch(Ram ram) {
+        if (kept && tuning) {
+            if (!known_) { memory::on_their_own = number("allies_on_auto"); known_ = true; } else if (memory::on_their_own != number("allies_on_auto")) kept->set("allies_on_auto", long(memory::on_their_own));
+        }
         if (!kept || !playing(ram)) return;
         routines::invited = guests();
         const auto p = memory::read_party(ram); const auto here = companions::here(p); const auto before = std::exchange(last_, here);
@@ -70,6 +73,7 @@ public:
     }
 private:
     companions::People last_ = 0;
+    bool known_ = false;
     static bool shown(Ram ram) { return (ram[memory::work(0x20F3)] & 0xC0) == 0xC0 && !(ram[memory::work(0x2082)] & 0x10); }
     companions::People number(const char* name) const {
         if (!kept) return 0;

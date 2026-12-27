@@ -142,7 +142,7 @@ private:
         soak(bus, *pass);
         auto state = memory::read(ram(bus));
         if (pass->kind == Kind::start) memory::decides_alone = -1;
-        state.you_decide = tuning.turns.control_allies && memory::decides_alone != state.actor; memory::allies_are_yours = tuning.turns.control_allies; memory::changes = &tuning.data;
+        memory::allies_are_yours = tuning.turns.control_allies; state.you_decide = tuning.turns.control_allies && memory::decides_alone != state.actor && !memory::on_auto(state.actor_type); state.auto_battle |= memory::on_auto(atrushan); memory::changes = &tuning.data;
         const int ordered = std::exchange(memory::ordered, 0);
         if (pass->kind == Kind::party && state.you_decide && state.actor_type != atrushan) { state.ordered = std::uint8_t(ordered); state.ordered_target = std::uint8_t(memory::ordered_target); }
         if (pass->kind == Kind::item) state.item = cpu.a;

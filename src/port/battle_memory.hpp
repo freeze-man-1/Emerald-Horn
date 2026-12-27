@@ -1,6 +1,7 @@
 // Where the original game keeps everything the battle rules use.
 #pragma once
 #include "../rules/engine.hpp"
+#include "language.hpp"
 #include <cstdint>
 #include <span>
 
@@ -9,6 +10,10 @@ namespace ed::memory {
 inline int decides_alone = -1;                                // the ally who was told to decide this turn (Select), when you move them yourself
 inline const std::vector<DataChange>* changes = nullptr;      // of the player's rules file
 inline bool allies_are_yours = false;                         // whether you do
+// Who decides alone in every fight although you move your allies: one bit for each kind of person,
+// Atrushan too. "Control" on the Party menu and in fights changes it; it is kept with the player's choices.
+inline unsigned on_their_own = 0;
+inline bool on_auto(int type) { return allies_are_yours && !language::is_japanese() && type > 0 && type < 32 && on_their_own >> type & 1; }
 inline int ordered = 0, ordered_target = 0xFF;                // what the ally whose turn it is was told in the menu (ally_orders.hpp)
 inline constexpr std::uint32_t stats_bank = 0x87 << 13;      // mapped at $E000
 inline constexpr std::uint32_t work_ram = 0xF8 << 13;        // mapped at $2000

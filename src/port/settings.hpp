@@ -94,7 +94,7 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
         {"guide_map", &extra.guide_map, 0, 1, "Game", "Maps show", "The field guide, too, and what is in the chests", {{"What you saw", 0}, {"Everything", 1}}},
         {"debug_menu", &extra.debug_menu, 0, 1, "Game", "Developers' menu", "Hold Run, press Select while walking", off_on},
         {"battle_speed", &extra.battle_speed, 1, 4, "Battle", "Battle speed", "The music and your own decisions keep their pace", {{"Original", 1}, {"2x", 2}, {"3x", 3}, {"4x", 4}}},
-        {"control_allies", &tuning.turns.control_allies, 0, 1, "Battle", "Move your allies yourself", "Attacks and magic too. Select: they decide", off_on},
+        {"control_allies", &tuning.turns.control_allies, 0, 1, "Battle", "Move your allies yourself", "One by one: Control, on the Party menu or in battle", off_on},
         {"enemy_hp", &extra.enemy_hp, 0, 3, "Battle", "Show enemy HP", "Under every enemy", {{"Off", 0}, {"Bars", 1}, {"Numbers", 2}, {"Both", 3}}},
         {"party_damage_percent", &tuning.battle.party_damage_percent, 0, 10000, "Battle", "Your damage", "", damage},
         {"party_magic_damage_percent", &tuning.actions.party_magic_damage_percent, 0, 10000, "Battle", "Your magic", "Also techniques and items", damage},

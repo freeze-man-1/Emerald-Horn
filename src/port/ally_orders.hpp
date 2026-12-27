@@ -1,5 +1,6 @@
-// "Move your allies yourself", an extra: their own spells and attacks as a fifth word on
-// the fight's menu. A list opens, then the game's own questions follow (which enemy, which
+// "Move your allies yourself", an extra. "Control" on the fight's menu: the cursor goes over
+// the panels and says who waits for the player (Manual) and who decides alone (Auto).
+// Before it stands another word, an ally's own spells and attacks. A list opens, then the game's own questions follow (which enemy, which
 // member), and ../rules/ai.cpp does what was chosen (memory::ordered).
 //
 // The menu's task waits at places the original has anyway: where it waits for something of
@@ -15,7 +16,7 @@ namespace ed::links::orders {
 using menu::Screen;
 
 inline constexpr int word = 5, about = 0x6AB1, chosen = 0x6AFE, actor = 0x20AE, actor_kept = 0x6B1E, points = 0x35B1;       // about: the bag's owner otherwise, 1 to 5
-enum About { usual = 1, list_is_open = 0x40, asks_member = 0x41, asks_enemy = 0x42, asks_nothing = 0x43, pointer_there = 0x44 };
+enum About { usual = 1, list_is_open = 0x40, asks_member = 0x41, asks_enemy = 0x42, asks_nothing = 0x43, pointer_there = 0x44, asks_control = 0x45 };
 inline constexpr menu::Text spell_names{0x71, 0x7090};               // among the messages
 inline constexpr int first_spell = 0x6C;
 
@@ -23,7 +24,7 @@ template <class Look> std::vector<int> known(Look look, int slot) {
     if (!memory::allies_are_yours || language::is_japanese() || slot < 0 || slot >= party_slots) return {};
     Combatant c; c.type = std::uint8_t(look(0xE80A + slot)); c.weapon_range = std::uint8_t(look(0xEB09 + slot)); c.weapon = std::uint8_t(look(0xE9D1 + slot));
     for (int i = 0; i < 4; ++i) c.actions[std::size_t(i)] = std::uint8_t(look(0xE8C0 + 13 * i + slot));
-    return c.type == atrushan ? std::vector<int>{} : orders_for(c);
+    return c.type == atrushan || memory::on_auto(c.type) ? std::vector<int>{} : orders_for(c);
 }
 inline std::vector<int> known(const Screen& s) { return known([&](int at) { return s.look(at); }, s.look(actor)); }
 inline std::vector<int> known(Core& m) { return known([&](int at) { return int(m.get(at)); }, m.get(actor)); }
@@ -31,13 +32,29 @@ template <class Look> int cost_of(Look look, int slot, int action) { return acti
 
 inline bool offered(Core& m) { return !known(m).empty(); }
 
-// The word: below "Orders", where the menu has room.
-inline bool has_word(Core& m) { return m.get(0xEC54 + m.get(Screen::menu_start)) >= word; }
-inline bool add_word(Screen& s) {
-    const auto all = known(s); const auto column = s.choice(1), line = s.choice(3); const int colour = s.look(0x6C, 0x6241);
-    s.pen(column.x, line.y); s.add_choice(); s.colour(menu::white);
-    s.print(std::string_view(std::any_of(all.begin(), all.end(), [](int a) { return a > 1; }) ? "Magic" : "Attack")); s.colour(colour);
+// The words: below "Orders" and "Escape", where the menu has room.
+inline bool has_control() { return memory::allies_are_yours && !language::is_japanese(); }
+inline int control_word(Core& m) { return !has_control() ? 0 : offered(m) ? word + 1 : word; }
+inline bool has_words(Core& m) { return !has_control() || m.get(0xEC54 + m.get(Screen::menu_start)) >= word; }
+inline bool add_words(Screen& s) {
+    const auto all = known(s); const auto left = s.choice(1), right = s.choice(2), line = s.choice(3); const int colour = s.look(0x6C, 0x6241);
+    s.colour(menu::white);
+    if (!all.empty()) { s.pen(left.x, line.y); s.add_choice(); s.print(std::string_view(std::any_of(all.begin(), all.end(), [](int a) { return a > 1; }) ? "Magic" : "Attack")); }
+    s.pen(right.x, line.y); s.add_choice(); s.print(std::string_view("Control")); s.colour(colour);
     return s.go(0x6A1B);
+}
+// Whose? The one whose turn it is waits at the side meanwhile, as when something is used.
+inline bool control(Core& m) {
+    const int slot = m.get(actor); int place = 0; while (place < 4 && m.get(0x3226 + place) != slot) ++place;
+    m.put(actor_kept, slot); m.put(actor, 0x80); m.put(about, asks_control); m.cpu.a = std::uint8_t(place + 1); return other_bank(m, 0x6AB2, 0x6A);
+}
+inline bool control_changes(Screen& s) {
+    const int place = s.look(chosen) - 1; if (place >= party_slots) return s.give_up();
+    menu::in_menu_bank(s, [&] { menu::party_order::change_control(s, place); }); return s.go(0x6AB0);       // and whose now?
+}
+inline bool control_chosen(Core& m) {
+    const int answer = m.cpu.a; if (!(answer & 0x80)) { m.put(chosen, answer); return menu::on_screen<control_changes>(m); }
+    m.put(actor, m.get(actor_kept)); m.put(about, usual); return m.jump(0x6A15, 20);       // the menu's words may be others now
 }
 
 inline bool open(Screen& s) {

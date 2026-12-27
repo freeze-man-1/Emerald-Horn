@@ -312,6 +312,7 @@ const pce::VideoFrame& SharpLetters::of(const pce::DesktopFrameInput& input, con
                     case LetterName::normal: l.baseline = float(cell_y + 10); l.capital = 9; l.narrow = 0.80f; break;
                     case LetterName::narrow: l.baseline = float(cell_y + 10); l.capital = 9; l.narrow = 0.66f; break;
                     case LetterName::small: l.baseline = float(cell_y + 7); l.capital = 7; l.narrow = 0.95f; break;
+                    case LetterName::tag: l.baseline = float(cell_y + 5); l.capital = 5; l.narrow = 0.95f; break;
                     case LetterName::full: l.full_width = true; l.capital = float(p.height); l.baseline = float(cell_y) + float(p.height) * 0.88f; break;
                     }
                     l.r = l.g = l.b = 0; layer.letters.push_back(std::move(l));

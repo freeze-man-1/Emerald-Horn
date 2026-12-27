@@ -42,8 +42,9 @@ struct LetterShape {
 
 // Which letter it was, for a renderer that wants to draw it in its own way.
 struct LetterName {
+    // tag: five dots high, for "Manual" and "Auto" on the panels.
     // full: the System Card's Japanese letters, as large as the shape is high; the code is Shift-JIS.
-    enum Font : std::uint8_t { normal, narrow, small, full } font = normal;
+    enum Font : std::uint8_t { normal, narrow, small, full, tag } font = normal;
     std::uint16_t code = 0;                                      // as in ASCII, for nearly all of them
     bool bold = false;
     bool unicode = false;                                        // a letter of another language: the code is its Unicode

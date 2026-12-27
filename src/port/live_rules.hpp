@@ -117,6 +117,7 @@ public:
     // Once for every picture.
     void watch(const pce::Bus& bus) {
         if (mode == Mode::native && js.any_hooks()) { playing_ = &bus; js.watch({bus.bytes->data(), bus.bytes->size()}); }
+        memory::allies_are_yours = tuning.turns.control_allies;
         if (bus.vdc.video.sequence() % 64 == 0) companions.watch(view(bus));
         const auto game = view(bus); const auto work = [&](int at) { return int(game[memory::work(std::uint32_t(at))]); }; const auto of = [&](int column, int who) { return int(game[memory::stats(std::uint32_t(column + who))]); };
         Glance g; g.minutes = work(0x2635) | work(0x2636) << 8; g.playing = g.minutes != 0xFFFF; g.fighting = work(0x2083) & 1; g.outcome = g.fighting ? work(0x35B6) : 0;

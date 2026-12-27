@@ -124,8 +124,11 @@ IN-GAME MENU (F1)
   Battle speed (2x to 4x) speeds up everyone's moves. The music, your own
   turn and the text stay as they are.
   Move your allies yourself: everyone in the party waits for you, with the
-  same menu. Press Select to let an ally decide this turn alone; that is also
-  how they use magic.
+  same menu, magic included. Each one can be set to Manual (waits for you) or
+  Auto (decides alone), Atrushan too: "Party", then "Control" in the game's
+  menu, or "Control" on the menu in battle. A small word on everybody's panel
+  shows which it is. With everybody on Auto, hold the menu button in battle.
+  Select lets an ally decide just this turn.
   Allies get stronger too (under Rewards): in the original only Atrushan and
   Tamrin gain levels. With this on, the others keep growing once Atrushan has
   passed them.

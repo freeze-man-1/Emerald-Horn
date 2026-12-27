@@ -462,7 +462,7 @@ inline bool open_fight_menu(Core& m) { return call(m, 0x64B8, 0x6A03); }
 // @6f:64cb member's turn
 inline bool members_turn(Core& m) {
     if (!m.get(0x35B1)) return m.jump(0x4B6C, 40);
-    if (m.get(at::buttons) & 2) return call(m, 0x64DC, 0x6A03, 45);
+    if (m.get(at::buttons) & 2 || (orders::has_control() && m.get(0x2228) & 2)) return call(m, 0x64DC, 0x6A03, 45);      // held is enough: with everybody on Auto there is no other way in
     return m.jump(0x64E1, 45);
 }
 // The menu's four commands are listed behind the call at $6a43.
@@ -471,12 +471,13 @@ inline bool fight_menu(Core& m) { const int from = m.pop() | m.pop() << 8; m.wor
 // @6f:6a15 fight's menu: message  ~7
 inline bool fight_menu_message(Core& m) { m.cpu.a = m.get(0x35B1); m.come_back_to(0x6A1B); m.cpu.a = 3; return m.jump(0x6CD7, 40); }
 // @6f:6a1b fight's menu: choose  ~1
-inline bool fight_menu_choose(Core& m) { if (!orders::has_word(m) && orders::offered(m)) return menu::on_screen<orders::add_word>(m); m.cpu.a = m.get(0x6A1C); m.cpu.y = m.get(0x6A1E); return call(m, 0x6A1F, 0x4AAA); }
+inline bool fight_menu_choose(Core& m) { if (!orders::has_words(m)) return menu::on_screen<orders::add_words>(m); m.cpu.a = m.get(0x6A1C); m.cpu.y = m.get(0x6A1E); return call(m, 0x6A1F, 0x4AAA); }
 // @6f:6a22 fight's menu: wait
 inline bool fight_menu_wait(Core& m) { return rest(m, 0x6A22); }
 // @6f:6a2a fight's menu: chosen
 inline bool fight_menu_chosen(Core& m) {
     const int answer = m.cpu.a; m.put(0x6A1C, answer); if (answer & 0x80) return rest(m, 0x6A34);
+    if (answer == orders::control_word(m)) return orders::control(m);
     if (answer == orders::word) return menu::on_screen<orders::open>(m);
     m.cpu.x = std::uint8_t(answer * 2); m.cpu.a = m.cpu.x; return m.jump(m.word(0x6A44 + m.cpu.x), 25);
 }
@@ -524,7 +525,7 @@ inline bool item_whose(Core& m) {
     if (menu::one_bag()) { int place = 0; while (place < 4 && m.get(0x3226 + place) != actor) ++place; m.cpu.a = std::uint8_t(place + 1); return m.jump(0x6AC0, 20); }
     return ask_whose(m, 0x6AB2, m.get(0x6AB1)); }
 // @6f:6ab0 item: whose, again  ~1
-inline bool item_whose_again(Core& m) { return ask_whose(m, 0x6AB2, m.get(0x6AB1)); }
+inline bool item_whose_again(Core& m) { return ask_whose(m, 0x6AB2, m.get(orders::about) == orders::asks_control ? m.get(orders::chosen) : m.get(0x6AB1)); }
 // @6f:6ab8 item: whose, wait
 inline bool item_whose_wait(Core& m) { return rest(m, 0x6AB8); }
 inline bool item_over(Core& m) { m.cpu.a = m.get(0x6B1E); m.put(0x20AE, m.cpu.a); return m.jump(0x6A1B, 10); }
@@ -533,6 +534,7 @@ inline bool item_this(Core& m) { const int answer = answer_here(m); if (!answer)
 // @6f:6ac0 item: this one it is
 inline bool item_this_it_is(Core& m) {
     if (m.get(orders::about) == orders::asks_member) return orders::member(m);
+    if (m.get(orders::about) == orders::asks_control) return orders::control_chosen(m);
     const int answer = m.cpu.a; m.put(0x6AB1, answer); if (answer & 0x80) return item_over(m);
     const int place = answer - 1, slot = m.get(0x3226 + place); m.put(0x3223, place); m.put(0x6AA5, slot); m.cpu.x = std::uint8_t(slot); m.cpu.y = std::uint8_t(place); m.spend(45);
     if (m.get(0xE95C + slot) & 0x80) return sound(m, 0x6AD9, 6);
