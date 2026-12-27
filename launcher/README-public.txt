@@ -6,10 +6,11 @@ the free English translation patch.
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
    Setup needs about 1 GB free.
-2. Take the .xdelta file out of the zip of the English translation (version 1.0 by
-   Stargood Translations, for Rev 1 of the disc). No other program is needed.
-3. Run EmeraldDragon.exe and choose both: your Emerald Dragon (Japan)(Rev 1).bin (the
-   whole file) and that .xdelta file. You can also drop them on the window, or copy
+2. Download the English translation (version 1.0 by Stargood Translations, for Rev 1
+   of the disc) from https://stargood.org/trans/emdr.php and take the .xdelta file out
+   of its zip. No other program is needed. The launcher has a line that opens the page.
+3. Run EmeraldDragon.exe and choose both: your Emerald Dragon (Japan) (Rev 1), as one
+   large .bin or as the .cue with a .bin for each track beside it, and that .xdelta file. You can also drop them on the window, or copy
    them into this folder first. Then press Set up the game.
 Windows may warn about an unknown app, because the program is not signed.
 Updating from an older build: copy your data folder over, and from the mods folder
@@ -321,3 +322,9 @@ CREDITS
   Recompiler and runtime: PC Engine Recomp by rages4calm (MIT). SDL3 (zlib).
   The game is not included. Parts of the game that have not
   been rewritten in C++ yet are read from your disc and interpreted.
+
+RECOMPLAUNCHER
+  The game can also be set up and started by RecompLauncher (recomplauncher.com). It then
+  keeps the game's data, saves and screenshots in the folder recompdata instead of data.
+  For other launchers: EmeraldDragon.exe --play starts the game without our window, and
+  EmeraldDragon.exe --prepare --game=FILE --patch=FILE does the setup without one.

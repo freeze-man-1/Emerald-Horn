@@ -28,6 +28,7 @@
 #include "music_routines.hpp"
 #include "direction_routines.hpp"
 #include "film_routines.hpp"
+#include "data_folder.hpp"
 #include "film_theater.hpp"
 #include "after_ending.hpp"
 #include "letter_routines.hpp"
@@ -77,7 +78,7 @@ public:
     void load_js() {
         std::vector<modding::JsMods::Folder> on; for (const auto& mod : mods.mods) if (mod.on) on.push_back({mod.name, mods.folder(mod.name)});
         const auto now = [this] { return playing_ ? view(*playing_) : std::span<const std::uint8_t>(); };
-        js.log = folder_.parent_path() / "data" / "mods-log.txt"; js.shared_bag = [this] { return extra_.shared_bag != 0; };
+        js.log = data_folder(folder_.parent_path()) / "mods-log.txt"; js.shared_bag = [this] { return extra_.shared_bag != 0; };
         js.item_name = [now](int n) { return now().empty() ? "" : story::listed_name(now(), 0x65C8, n); }; js.place_name = [now](int n) { return now().empty() ? "" : place_name(now(), n); };
         js.person_name = [now](int n, bool enemy) { return now().empty() ? "" : enemy ? name_of_enemy(now(), n) : story::listed_name(now(), 0x6AF6, n < 0x10 ? n : 0); };
         js.load(on);
@@ -237,7 +238,7 @@ public:
                     stop_requested_ = true;
                 }
                 if (wish != OriginalCode::Wish::allow && fresh) {
-                    const auto path = folder_.empty() ? std::filesystem::path("data/original-code.txt") : folder_.parent_path() / "data" / "original-code.txt";
+                    const auto path = folder_.empty() ? std::filesystem::path("data/original-code.txt") : data_folder(folder_.parent_path()) / "original-code.txt";
                     const auto line = OriginalCode::line(*fresh) + (aside_ ? std::string("  C++ stepped aside: ") + aside_ : std::string());      // or there is none for this place
                     if (!told_read_) { told_read_ = true; std::ifstream in(path);
                         for (std::string old; std::getline(in, old);) if (old.starts_with("build ")) { told_.clear(); headed_ = old.starts_with(OriginalCode::build); } else told_.insert(old.substr(0, 31));

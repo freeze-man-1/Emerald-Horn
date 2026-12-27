@@ -2,6 +2,7 @@
 // setup, offers every setting the in-game menu (F1) has, and starts the game, which
 // is a program of its own. What is chosen here goes into the same file as there.
 #define SDL_MAIN_HANDLED
+#include "../src/port/data_folder.hpp"
 #include "../src/port/language.hpp"
 #include "../src/port/settings.hpp"
 #include "../src/rules/undo.hpp"
@@ -11,6 +12,9 @@
 #include "setup.hpp"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#ifdef _WIN32
+#include <shellapi.h>
+#endif
 #include "pce/controller_drivers.hpp"
 #include <algorithm>
 #include <functional>
@@ -121,14 +125,15 @@ struct Buttons {
 
 class Launcher {
 public:
-    Launcher(fs::path root, std::vector<fs::path> more) : root_(std::move(root)), data_(root_ / "data"), more_(std::move(more)), choices_(root_), letters_(ed_font_begin), menu_(letters_) {
+    // `at_once`: straight into the game, if it is set up.
+    Launcher(fs::path root, bool at_once, std::vector<fs::path> more) : at_once_(at_once), root_(std::move(root)), data_(ed::data_folder(root_)), screenshots_(data_ == root_ / "data" ? root_ / "screenshots" : data_ / "screenshots"), log_(data_ / (ed::looked_after() ? "last-run.log" : "last-run.txt")), more_(std::move(more)), choices_(root_), letters_(ed_font_begin), menu_(letters_) {
         if (!setup::done(data_)) files_ = setup::look_for_files(root_);
     }
     ~Launcher() { if (work_.joinable()) work_.join(); if (texture_) SDL_DestroyTexture(texture_); if (renderer_) SDL_DestroyRenderer(renderer_); if (window_) SDL_DestroyWindow(window_); for (auto* p : pads_) SDL_CloseGamepad(p); SDL_Quit(); }
 
     int run() {
-        const bool ready = setup::done(data_), at_once = ready && choices_.get("launcher_skip") && !shift_held();
-        if (at_once && fs::exists(data_ / "japanese.dif")) { start_game(); if (!shown_) return result_; }
+        const bool ready = setup::done(data_), at_once = ready && choices_.get("launcher_skip") && !shift_held() && fs::exists(data_ / "japanese.dif");
+        if (at_once || (ready && at_once_)) { start_game(); if (!shown_) return result_; }
         open(); find_what_is_missing(); speak(); refresh();
         while (!quit_) {
             SDL_Event e; bool any = SDL_WaitEventTimeout(&e, working_ ? 30 : 250); while (any) { event(e); any = SDL_PollEvent(&e); }
@@ -142,7 +147,7 @@ private:
     struct Entry { Line line; std::string help; std::function<void(int)> change; };         // -1: left, 1: right, 0: Enter
     enum class Screen { menu, setup, working, problem, told, originals, recommended };
 
-    fs::path root_, data_; std::vector<fs::path> more_; Choices choices_; window::Letters letters_; window::MenuWindow menu_; std::optional<window::SavedParty> saved_;
+    bool at_once_; fs::path root_, data_, screenshots_, log_; std::vector<fs::path> more_; Choices choices_; window::Letters letters_; window::MenuWindow menu_; std::optional<window::SavedParty> saved_;
     SDL_Window* window_ = nullptr; SDL_Renderer* renderer_ = nullptr; SDL_Texture* texture_ = nullptr; std::vector<SDL_Gamepad*> pads_;
     Screen screen_ = Screen::menu; int tab_ = window::play, selected_ = 0; std::vector<Entry> entries_; std::string problem_, note_; languages::Lines told_; int told_line_ = 0;
     bool new_game_ = false, quit_ = false, dirty_ = true, shown_ = false, pad_used_ = false; int result_ = 0; std::optional<std::pair<bool, int>> waiting_;      // for a key or button: on the pad?, which
@@ -204,7 +209,7 @@ private:
         std::vector<fs::path> a{"--system-card-reset", "super", card ? data_ / "syscard.pce" : fs::path("free"), "9000000000000000", "9000000000000000000", "hybrid",
             "--disc", data_ / "ed_en.cue", "--bram", data_ / "save.bram", "--bram-live", data_ / "save.bram", "--joypad", "2", "--joypad-region", "usa",
             "--video-output", "continuous", "--audio-output", "on", "--cd-unknown-status", "gear-good",
-            "--input-profile", root_ / "input.json", "--quick-state-dir", data_ / "quicksave", "--screenshot-dir", root_ / "screenshots",
+            "--input-profile", root_ / "input.json", "--quick-state-dir", data_ / "quicksave", "--screenshot-dir", screenshots_,
             "--marks-dir", data_ / "marks", "--language-data", data_ / "japanese.dif", "--from-launcher", "on"};
         if (new_game_) { a.push_back("--new-game"); a.push_back("on"); }
 #ifndef PUBLIC_EDITION
@@ -214,6 +219,7 @@ private:
         if (fs::exists(root_ / "mods" / "battle-rules.txt")) { a.push_back("--battle-rules-file"); a.push_back(root_ / "mods" / "battle-rules.txt"); }
         std::ifstream options(root_ / "options.txt"); std::string word;
         while (options >> word) { if (word[0] == '#') { std::getline(options, word); continue; } a.push_back(word); }
+        if (const char* mode = std::getenv("RECOMPLAUNCHER_MODE"); mode && std::string_view(mode) == "bigpicture" && !choices_.kept.values.contains("fullscreen")) { a.push_back("--fullscreen"); a.push_back("on"); }
         a.insert(a.end(), more_.begin(), more_.end()); return a;
     }
     int play(const std::vector<fs::path>& with) {
@@ -222,12 +228,12 @@ private:
 #else
         const auto game = root_ / "EmeraldDragonGame";
 #endif
-        process::Running running(game, with, data_ / "last-run.txt");
+        process::Running running(game, with, log_);
         for (;;) { if (const auto code = running.ended(shown_ ? 50 : 1000)) return *code; if (shown_) { SDL_Event e; while (SDL_PollEvent(&e)) {} } }
     }
     void start_game(bool anew = false) {
         new_game_ = anew;
-        for (const auto& folder : {data_ / "quicksave", data_ / "marks", root_ / "screenshots"}) fs::create_directories(folder);
+        for (const auto& folder : {data_ / "quicksave", data_ / "marks", screenshots_}) fs::create_directories(folder);
 #ifndef PUBLIC_EDITION
         fs::create_directories(root_ / "playlogs");
 #endif
@@ -237,17 +243,17 @@ private:
             do code = play(arguments()); while (code == ed::language::start_again_code && !(new_game_ = false));
             // Some graphics drivers can't do the shaders. The plain picture always works.
             if (code && code != ed::language::to_launcher_code) {
-                std::ifstream log(data_ / "last-run.txt"); const std::string why((std::istreambuf_iterator<char>(log)), {});
+                std::ifstream log(log_); const std::string why((std::istreambuf_iterator<char>(log)), {});
                 if (why.find("shader") != std::string::npos) { auto a = arguments(); if (const auto shader = std::find(a.begin(), a.end(), fs::path("--display-shader")); shader != a.end()) a.erase(shader, shader + 2); a.push_back("--menu-shader"); a.push_back("off"); code = play(a); }
             }
             if (code && code != ed::language::to_launcher_code) {
-                std::ifstream log(data_ / "last-run.txt"); const std::string why((std::istreambuf_iterator<char>(log)), {}), stopped = "Original code is set to Stop. ";
+                std::ifstream log(log_); const std::string why((std::istreambuf_iterator<char>(log)), {}), stopped = "Original code is set to Stop. ";
                 if (const auto at = why.find(stopped); at != std::string::npos) wrong = "The game reached original code at " + why.substr(at + stopped.size(), 7) + ", which has no C++ yet. To play on, set Original code (page Extras) to Report.";
             }
         } catch (const std::exception& e) { wrong = e.what(); }
         if (!code) { quit_ = true; return; }
         open(); SDL_ShowWindow(window_); SDL_RaiseWindow(window_); choices_.undo = {}; choices_.read(); speak(); open_pads(); tab_ = window::play; selected_ = 0; screen_ = Screen::menu;
-        if (code != ed::language::to_launcher_code) { result_ = code; show_problem(!wrong.empty() ? wrong : "The game stopped with an error (code " + std::to_string(code) + "). Details are in data/last-run.txt."); } else refresh();
+        if (code != ed::language::to_launcher_code) { result_ = code; show_problem(!wrong.empty() ? wrong : "The game stopped with an error (code " + std::to_string(code) + "). Details are in " + utf8(log_.filename()) + ", in the folder " + utf8(data_.filename()) + "."); } else refresh();
     }
 
     // --- what stands on the pages
@@ -289,9 +295,10 @@ private:
     }
     void setup_lines() {
         const bool english = !files_.patch.empty();
-        action("First, once", "Disc image", files_.image.empty() ? "Choose..." : utf8(files_.image.filename()), files_.image.empty() ? "Your Emerald Dragon (Japan) (Rev 1), the whole .bin file. You can also drop it on this window." : "Enter: choose another one", [this] { choose_image(); });
-        const char* where = "The .xdelta file of version 1.0 by Stargood Translations, out of its zip. Enter: choose it. You can also drop it on this window";
+        action("First, once", "Disc image", files_.image.empty() ? "Choose..." : utf8(files_.image.filename()), files_.image.empty() ? "Your Emerald Dragon (Japan) (Rev 1), the whole .bin file, or the .cue file with one .bin for each track. You can also drop it on this window." : "Enter: choose another one", [this] { choose_image(); });
+        const char* where = "The .xdelta file of version 1.0 by Stargood Translations, out of its zip. The line below leads to its page. You can also drop it on this window";
         action("First, once", "English translation", english ? "Found" : "Choose...", english ? "By Stargood Translations. It is put in during setup" : where, [this] { choose_patch(); });
+        if (!english) action("First, once", "Download the translation", "stargood.org", "Free. Opens the page of Stargood Translations in your browser. Take the .xdelta file out of the zip, then choose it above", [] { SDL_OpenURL(setup::PATCH_PAGE); });
         Line begin_line; begin_line.heading = "Then"; begin_line.label = "Set up the game"; begin_line.off = files_.image.empty() || !english;
         add(begin_line, "Takes a minute and about 1 GB. Your disc image isn't changed, and isn't needed afterwards.", [this, english](int by) { if (!by && !files_.image.empty() && english) begin([this](const setup::Report& report) { setup::run(files_, data_, report); }); });
         action("Then", "Quit", "", "", [this] { quit_ = true; });
@@ -311,7 +318,7 @@ private:
         action("Start", "Undo the last change", choices_.undo.last() ? choices_.undo.last()->what : "nothing", "Takes back what you changed last, step by step", [this] { take_back(false); });
         action("Start", "Recommended extras", "", "Asks first and shows the list. Nothing that makes fights easier", [this] { screen_ = Screen::recommended; told_line_ = selected_; selected_ = 0; refresh(); });
         action("Start", "Set everything to original", "", "Asks first. Looks, sound and rules as on the console", [this] { screen_ = Screen::originals; told_line_ = selected_; selected_ = 0; refresh(); });
-        action("Folders", "Screenshots", "", "Opens the folder with your pictures", [this] { open_folder(root_ / "screenshots"); });
+        action("Folders", "Screenshots", "", "Opens the folder with your pictures", [this] { open_folder(screenshots_); });
         action("Folders", "Mods", "", "Opens the folder with the mods. README.txt in it says how to make one", [this] { open_folder(root_ / "mods"); });
         action("Folders", "Save editor", "", "Opens a page in your browser that changes save files", [this] { open_folder(root_ / "save-editor.html"); });
         action("Folders", "Read me", "", "Keys, features and how things work", [this] { open_folder(root_ / "README.txt"); });
@@ -351,7 +358,7 @@ private:
     // --- choosing the disc image
 
     static void SDLCALL chosen(void* self, const char* const* files, int) { if (!files || !*files) return; auto* l = static_cast<Launcher*>(self); const std::lock_guard hold(l->lock_); l->picked_ = *files; }
-    void choose_image() { static constexpr SDL_DialogFileFilter kinds[] = {{"Disc image", "bin;img"}, {"All files", "*"}}; SDL_ShowOpenFileDialog(&chosen, this, window_, kinds, 2, utf8(root_).c_str(), false); }
+    void choose_image() { static constexpr SDL_DialogFileFilter kinds[] = {{"Disc image", "cue;bin;img"}, {"All files", "*"}}; SDL_ShowOpenFileDialog(&chosen, this, window_, kinds, 2, utf8(root_).c_str(), false); }
     void choose_patch() { static constexpr SDL_DialogFileFilter kinds[] = {{"Patch", "xdelta"}, {"All files", "*"}}; SDL_ShowOpenFileDialog(&chosen, this, window_, kinds, 2, utf8(root_).c_str(), false); }
     void take(const fs::path& file) {
         std::error_code none; const auto size = fs::file_size(file, none);
@@ -360,7 +367,8 @@ private:
             if (setup::file_sha(file) != setup::PATCH_SHA) { show_problem("\"" + utf8(file.filename()) + "\" is another patch. This port needs version 1.0 of the English translation, the one for Rev 1 of the disc."); return; }
             files_.patch = file; screen_ = Screen::setup; selected_ = files_.image.empty() ? 0 : 2; refresh(); return;
         }
-        if (none || size != setup::image_size) { show_problem("\"" + utf8(file.filename()) + "\" isn't the whole disc image. It needs to be the .bin file of Emerald Dragon (Japan) (Rev 1), about 740 MB."); return; }
+        if (const setup::Image image(file); !image.missing().empty()) { show_problem("\"" + image.missing() + "\" isn't there. The .bin files have to stand beside the .cue file."); return; }
+        else if (none || image.size() != setup::image_size) { show_problem("\"" + utf8(file.filename()) + "\" isn't the whole disc image. It needs to be the .bin file of Emerald Dragon (Japan) (Rev 1), about 740 MB, or its .cue file."); return; }
         files_.image = file; screen_ = Screen::setup; selected_ = 2; refresh();
     }
 
@@ -453,6 +461,15 @@ private:
     }
 };
 
+std::vector<fs::path> words(int argc, char** argv) {
+#ifdef _WIN32
+    (void)argc; (void)argv; int count = 0; std::vector<fs::path> all;                    // main's own have lost letters that Windows' old alphabet hasn't
+    if (auto** list = CommandLineToArgvW(GetCommandLineW(), &count)) { for (int i = 1; i < count; ++i) all.emplace_back(list[i]); LocalFree(list); } return all;
+#else
+    return {argv + std::min(argc, 1), argv + argc};
+#endif
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -463,8 +480,16 @@ int main(int argc, char** argv) {
 #else
         const auto root = fs::canonical(argv[0]).parent_path();
 #endif
-        std::vector<fs::path> more; for (int i = 1; i < argc; ++i) more.emplace_back(argv[i]);
-        return Launcher(root, std::move(more)).run();
+        // --play: no window of ours first. --prepare --game=FILE --patch=FILE: the setup, without a window at all.
+        // Anything else goes to the game.
+        bool at_once = ed::looked_after(), prepare = false; setup::Files files; std::vector<fs::path> more;
+        for (const auto& word : words(argc, argv)) {
+            const auto said = utf8(word); const auto file = [&](const char* name, fs::path& to) { const std::string start = std::string("--") + name + "="; if (!said.starts_with(start)) return false; to = from_utf8(said.substr(start.size())); return true; };
+            if (said == "--play") at_once = true; else if (said == "--prepare") prepare = true;
+            else if (!file("game", files.image) && !file("patch", files.patch)) more.push_back(word);
+        }
+        if (prepare) return setup::prepare(files, ed::data_folder(root));
+        return Launcher(root, at_once, std::move(more)).run();
     } catch (const std::exception& e) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, e.what(), nullptr); std::cerr << e.what() << '\n'; return 1;
     }

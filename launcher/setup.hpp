@@ -38,6 +38,7 @@ inline const char* const BIOS_SHA="cadac2725711b3c442bcf237b02f5a5210c96f17625c3
 inline const char* const JP_SHA="c5e918e328918359488be6998d0f5fc6624373fe59fe85a101a3331214ad8b84";
 inline const char* const EN_SHA="7f4df25631a43a5cef68d30bdb0169897f0941f5cea2489c4a7282bfb9d6170a";
 inline const char* const PATCH_SHA="7ecb1f398a0f7115748ed2e4660b6094b32a65ce96070f457a7deda11e4e13c7";   // "Emerald Dragon EN [v1.0-iso-rev1].xdelta"
+inline const char* const PATCH_PAGE="https://stargood.org/trans/emdr.php";
 inline const char* const CUE=R"CUE(FILE "ed_en_01.bin" BINARY
   TRACK 01 AUDIO
     INDEX 01 00:00:00
@@ -108,8 +109,43 @@ FILE "ed_en_audio.bin" BINARY
 )CUE";
 constexpr u64 SECT=2352, DATA0=3365, DATA1=3596, AUDIO=52900, SECTORS=329297;
 
+// The whole disc image: one file, or what a .cue sheet lists. Many copies have one .bin for each
+// track; one after the other they are the same image.
+class Image {
+public:
+    explicit Image(const fs::path& path) {
+        auto kind = path.extension().string(); for (auto& c : kind) c = char(c | 32);
+        if (kind != ".cue") { add(path); return; }
+        std::ifstream sheet(path); std::string line; std::vector<std::string> names;
+        while (std::getline(sheet, line)) if (const auto word = line.find_first_not_of(" \t\xEF\xBB\xBF"); word != line.npos && line.compare(word, 5, "FILE ") == 0) {
+            const auto a = line.find('"'), b = line.rfind('"'); names.push_back(a < b ? line.substr(a + 1, b - a - 1) : line.substr(word + 5, line.find(' ', word + 5) - word - 5)); }
+        std::error_code none;
+        for (const auto& name : names) {
+            auto file = path.parent_path() / fs::path(std::u8string(name.begin(), name.end()));
+            if (auto same = path; names.size() == 1 && !fs::exists(file, none) && fs::exists(same.replace_extension(".bin"), none)) file = same;      // the .bin was given another name
+            add(file);
+        }
+    }
+    u64 size() const { return size_; }
+    const std::string& missing() const { return missing_; }          // a file of the sheet that isn't there
+    bool read(u64 at, char* to, u64 count) {
+        for (auto& p : parts_) {
+            if (at >= p.size) { at -= p.size; continue; }
+            if (!p.file.is_open()) p.file.open(p.path, std::ios::binary);
+            const auto now = std::min(count, p.size - at); p.file.clear(); p.file.seekg(std::streamoff(at)); if (!p.file.read(to, std::streamsize(now))) return false;
+            to += now; count -= now; at = 0; if (!count) return true;
+        }
+        return !count;
+    }
+private:
+    struct Part { fs::path path; u64 size; std::ifstream file; };
+    std::vector<Part> parts_; u64 size_ = 0; std::string missing_;
+    void add(const fs::path& path) { std::error_code none; const auto size = fs::file_size(path, none); if (none) { const auto name = path.filename().u8string(); missing_.assign(name.begin(), name.end()); return; } parts_.push_back({path, size, {}}); size_ += size; }
+};
+
 // Called while something takes time: what is being done, and how much of everything is done (0 to 1).
 using Report = std::function<void(const std::string&, double)>;
+struct WrongDisc : std::runtime_error { using std::runtime_error::runtime_error; };
 [[noreturn]] inline void fail(const std::string& message) { throw std::runtime_error(message); }
 
 inline std::string file_sha(const fs::path& path, const std::function<void(double)>& part = {}) {
@@ -121,7 +157,7 @@ inline void each_file(const fs::path& root, const std::function<void(const fs::p
     std::error_code e;
     for (fs::recursive_directory_iterator i(root, fs::directory_options::skip_permission_denied, e), end; i != end; i.increment(e)) {
         if (e) break;
-        if (i->is_directory(e) && (i->path().filename() == "data" || i.depth() > 3)) { i.disable_recursion_pending(); continue; }
+        if (i->is_directory(e) && (i->path().filename() == "data" || i->path().filename() == "recompdata" || i.depth() > 3)) { i.disable_recursion_pending(); continue; }
         if (i->is_regular_file(e)) visit(i->path(), i->file_size(e));
     }
 }
@@ -145,18 +181,18 @@ inline Files look_for_files(const fs::path& root) {
     return found;
 }
 
-inline void copy_range(std::ifstream& in, u64 from, u64 to, const fs::path& out, const std::function<void(double)>& part = {}) {
-    in.clear(); in.seekg(std::streamoff(from)); std::ofstream o(out, std::ios::binary | std::ios::trunc); std::vector<char> b(1 << 20); const double all = double(to - from);
+inline void copy_range(Image& in, u64 from, u64 to, const fs::path& out, const std::function<void(double)>& part = {}) {
+    std::ofstream o(out, std::ios::binary | std::ios::trunc); std::vector<char> b(1 << 20); const double all = double(to - from);
     for (u64 left = to - from; left;) {
-        const auto now = std::min<u64>(left, b.size()); if (!in.read(b.data(), std::streamsize(now))) fail("Your disc image could not be read to the end.");
+        const auto now = std::min<u64>(left, b.size()); if (!in.read(to - left, b.data(), now)) fail("Your disc image could not be read to the end.");
         o.write(b.data(), std::streamsize(now)); left -= now; if (part) part(1 - double(left) / all);
     }
     o.flush(); if (!o) fail("Could not write " + out.filename().string() + ". Is the drive full? Setup needs about 1 GB.");
 }
 // The game's data out of the whole disc image: 2048 bytes of each of its sectors.
-inline void take_data(std::ifstream& in, const fs::path& out, const std::function<void(double)>& part = {}) {
-    in.clear(); in.seekg(std::streamoff(DATA1 * SECT)); std::ofstream o(out, std::ios::binary | std::ios::trunc); std::vector<char> s(SECT);
-    for (u64 i = DATA1; i < AUDIO; ++i) { if (!in.read(s.data(), SECT)) fail("The disc image ends too early."); o.write(s.data() + 16, 2048); if (part && i % 512 == 0) part(double(i - DATA1) / double(AUDIO - DATA1)); }
+inline void take_data(Image& in, const fs::path& out, const std::function<void(double)>& part = {}) {
+    std::ofstream o(out, std::ios::binary | std::ios::trunc); std::vector<char> s(SECT);
+    for (u64 i = DATA1; i < AUDIO; ++i) { if (!in.read(i * SECT, s.data(), SECT)) fail("The disc image ends too early."); o.write(s.data() + 16, 2048); if (part && i % 512 == 0) part(double(i - DATA1) / double(AUDIO - DATA1)); }
     o.flush(); if (!o) fail("Could not write the game's data. Is the drive full? Setup needs about 1 GB.");
 }
 // What the Japanese original has that the English data has not, for the language choice.
@@ -168,7 +204,7 @@ inline void keep_japanese(const fs::path& english, const fs::path& japanese, con
 }
 // Installed before there was a choice of languages: the disc image is needed once more.
 inline bool add_japanese(const fs::path& image, const fs::path& data, const Report& report) {
-    std::ifstream in(image, std::ios::binary); const auto jp = data / "japanese.tmp"; const std::string what = "Taking the Japanese game from your disc image";
+    Image in(image); const auto jp = data / "japanese.tmp"; const std::string what = "Taking the Japanese game from your disc image";
     take_data(in, jp, [&](double p) { report(what, p * 0.6); });
     if (file_sha(jp, [&](double p) { report(what, 0.6 + p * 0.3); }) == JP_SHA) keep_japanese(data / "ed_en_02.iso", jp, data / "japanese.dif");
     std::error_code e; fs::remove(jp, e); report(what, 1); return fs::exists(data / "japanese.dif", e);
@@ -179,12 +215,12 @@ inline void run(const Files& files, const fs::path& data, const Report& report) 
     if (files.image.empty()) fail("Choose your disc image first.");
     if (files.patch.empty()) fail("The English translation was not found.");
     fs::create_directories(data);
-    std::ifstream in(files.image, std::ios::binary); const auto jp = data / "japanese.tmp", en = data / "english.tmp"; std::error_code e;
+    Image in(files.image); const auto jp = data / "japanese.tmp", en = data / "english.tmp"; std::error_code e;
     struct Leftovers { fs::path a, b; ~Leftovers() { std::error_code none; fs::remove(a, none); fs::remove(b, none); } } leftovers{jp, en};      // if something goes wrong
     take_data(in, jp, [&](double p) { report("Reading the game from your disc image", p * 0.12); });
-    if (file_sha(jp, [&](double p) { report("Checking it", 0.12 + p * 0.06); }) != JP_SHA) fail("This isn't Emerald Dragon (Japan) (Rev 1), which this port needs.");
+    if (file_sha(jp, [&](double p) { report("Checking it", 0.12 + p * 0.06); }) != JP_SHA) throw WrongDisc("This isn't Emerald Dragon (Japan) (Rev 1), which this port needs.");
     report("Putting in the English translation", 0.18);
-    fs::remove(en, e); in.clear();
+    fs::remove(en, e);
     patch::apply(files.patch, jp, en, [&](double p) { report("Putting in the English translation", 0.18 + p * 0.17); });
     if (!fs::exists(en) || file_sha(en, [&](double p) { report("Checking the translation", 0.35 + p * 0.06); }) != EN_SHA) fail("The translation was put in, but the result isn't right. Please copy its .xdelta file again.");
     copy_range(in, 0, DATA0 * SECT, data / "ed_en_01.bin");
@@ -200,6 +236,26 @@ inline void run(const Files& files, const fs::path& data, const Report& report) 
     if (!fs::exists(data / "save.bram")) { const std::array<char, 8> head{'H', 'U', 'B', 'M', 0, char(0x88), 0x10, char(0x80)}; std::vector<char> b(2048); std::copy(head.begin(), head.end(), b.begin()); std::ofstream(data / "save.bram", std::ios::binary).write(b.data(), 2048); }
     std::ofstream(data / "ed_en.cue", std::ios::binary) << CUE;      // written last: it says that setup is complete
     report("Done", 1);
+}
+
+// The same without a window, for a launcher that has asked for the files itself. What it reads:
+// "progress 0.4 What is being done", and "wrong-input which why" for a file that isn't the right one.
+inline int prepare(const Files& files, const fs::path& data) {
+    const auto say = [](double part, const std::string& what) { std::printf("progress %.2f %s\n", part, what.c_str()); std::fflush(stdout); };
+    const auto wrong = [](const char* which, const std::string& why) { std::printf("wrong-input %s %s\n", which, why.c_str()); std::fflush(stdout); return 2; };
+    if (done(data)) { say(1, "Already built"); return 0; }
+    try {
+        if (files.image.empty()) fail("The disc image is needed for this: --game=FILE");
+        if (files.patch.empty()) fail("The English translation is needed for this: --patch=FILE");
+        Image image(files.image);
+        if (!image.missing().empty()) return wrong("game", image.missing() + " isn't there. The .bin files have to stand beside the .cue file.");
+        if (image.size() != image_size) return wrong("game", "This isn't the whole disc of Emerald Dragon (Japan) (Rev 1). Choose its .cue file with all of its .bin files beside it, or the one large .bin.");
+        std::error_code none; if (!fs::exists(files.patch, none) || file_sha(files.patch) != PATCH_SHA) return wrong("patch", "This is another file. It has to be the .xdelta of version 1.0 by Stargood Translations, the one for Rev 1, out of its zip. Download it at " + std::string(PATCH_PAGE));
+        std::string last; double shown = -1;
+        run(files, data, [&](const std::string& what, double part) { if (what != last || part >= shown + 0.01) say(shown = part, last = what); });
+        return 0;
+    } catch (const WrongDisc& e) { return wrong("game", e.what()); }
+    catch (const std::exception& e) { std::printf("%s\n", e.what()); std::fflush(stdout); return 1; }
 }
 
 } // namespace setup
