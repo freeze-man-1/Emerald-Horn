@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, build 40: taking things out of the storehouse and using things for everybody no longer run original code, the description box no longer flashes yellow; since 39: one bag for everybody with counted items, mods in JavaScript)
+EMERALD DRAGON - PC PORT (static recompilation, build 41: no more slowdown with the live map and the goal's trail, full rooms, very long texts, a second beam and mods' rarer commands no longer run original code, mods can talk without an open window; since 39: one bag for everybody with counted items, mods in JavaScript)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
