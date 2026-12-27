@@ -120,7 +120,7 @@ have a number: `b22` is byte 22, `w35` word 35.
 
 There are about 110 commands. All have the same names in the files of `game-scripts`, which are the best
 place to see how they are used; the full list is `src/modding/script_words.hpp`. What nobody has
-worked out is `s.command(0x67, 1, 2)`. `far(...)`, `s.short()`, `byte(...)`, `word(...)` and `popped`
+worked out is `s.command(0x67, 1, 2)`. Commands 1e, 2d, 4c, 54, 55 and 59 are leftovers that nothing can run; the game says so if a mod uses one. `far(...)`, `s.short()`, `byte(...)`, `word(...)` and `popped`
 only say how the original wrote something down. You never need them.
 
 ### Texts

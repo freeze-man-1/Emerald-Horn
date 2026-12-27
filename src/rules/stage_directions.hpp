@@ -189,7 +189,7 @@ public:
     std::array<std::uint8_t, 48> cast{};                                 // the script's people -> their tasks
     std::array<std::uint8_t, 5> party{};                                 // the leader first
     std::uint8_t newest_set = 0;
-    std::array<std::uint8_t, 25> crowd{}; std::uint8_t crowd_size = 0;   // everybody others can bump into
+    std::array<std::uint8_t, most_tasks + 2> crowd{}; std::uint8_t crowd_size = 0;   // everybody others can bump into
     Newcomer newcomer{};
     int leader_x = 0, leader_y = 0; std::uint8_t facing = 0;
     std::uint8_t now = 0;                                                // whose turn it is

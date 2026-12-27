@@ -324,6 +324,88 @@ inline bool put_into_bag(Core& m) { m.push(m.cpu.a); m.cpu.a = m.cpu.y; return c
 // @6a:68f6 put into a bag: there
 inline bool put_there(Core& m) { m.cpu.a = m.pop(); if (!(m.cpu.p & pce::C)) m.put(0xEA05 + m.cpu.y, m.cpu.a); m.cpu.nz(m.cpu.a); return m.done(20); }
 
+// ---------------------------------------------------------------- commands that the game's own scripts never use (6E)
+
+// Mods can: s.command(number, ...). Those that make no sense any more are left out, see modding/builder.js.inc.
+// @6e:6a9c command over, face was loaded
+inline bool unused_over_4(Core& m) { return next_command(m, 4); }
+// @6e:7894 command over, on the way out
+// @6e:77ee command over, usual actions
+inline bool unused_over_1(Core& m) { return next_command(m, 1); }
+// @6e:6dbf command over, its price
+// @6e:74ab command over, ink
+inline bool unused_over_2(Core& m) { return next_command(m, 2); }
+// @6e:6afd command over, song from two halves
+inline bool unused_over_3(Core& m) { return next_command(m, 3); }
+
+// @6e:6a88 command: load a face
+inline bool load_face(Core& m) { m.put(0xEDEB, operand(m, 1)); m.put(0xEDED, operand(m, 2)); m.cpu.y = 3; m.cpu.a = std::uint8_t(operand(m, 3)); m.spend(45); return other_bank(m, 0x6A96, 0x69); }
+// The last result says where to go.
+// @6e:7886 command: leave for a known place
+inline bool leave_for_place(Core& m) { m.cpu.a = m.get(0x2099); return other_bank(m, 0x7888, 0x69); }
+// @6e:788e command: and off
+inline bool leave_for_it(Core& m) { return other_bank(m, 0x788E, 0x69); }
+// @6e:6d9d command: price of an item
+inline bool price_of_item(Core& m) { m.cpu.a = m.get(0x2099); return other_bank(m, 0x6D9F, 0x6B); }
+// @6e:6da5 command: price is known
+inline bool price_known(Core& m) {
+    for (int i = 0; i < 3; ++i) m.put(0x3471 + i, m.get(0x3244 + i));
+    m.cpu.y = 1; m.cpu.a = std::uint8_t(operand(m, 1)); m.spend(50); return m.cpu.a ? short_call(m, 0x6DBD, 0x6DC2) : next_command(m, 2);
+}
+// An enemy that joined or guards: what it does in a fight.
+// @6e:77e0 command: usual actions
+inline bool usual_actions(Core& m) { m.cpu.a = m.get(0x3280); m.push(m.cpu.y); return call(m, 0x77E4, 0x7620, 15); }
+// @6e:77e7 command: usual actions, whose
+inline bool usual_actions_of(Core& m) { m.cpu.y = m.pop(); return other_bank(m, 0x77E8, 0x70); }
+// @6e:77bc command: four actions
+inline bool four_actions(Core& m) { m.push(m.cpu.y); m.cpu.a = m.get(0x3280); return call(m, 0x77C0, 0x7620, 15); }
+// @6e:77c3 command: four actions, whose
+inline bool four_actions_of(Core& m) { m.cpu.y = m.pop(); if (!(m.cpu.p & pce::C)) for (int i = 0; i < 4; ++i) m.put(0xE8C0 + 13 * i + m.cpu.x, operand(m, 1 + i)); m.spend(80); return next_command(m, 5); }
+// Places with names of their own, as many as the script likes; and which of them is here.
+// @6e:70f1 command: remember this place
+inline bool remember_place(Core& m) {
+    const int at = m.get(0x2098); m.put(0x2098, at + 1); m.put(0x7B2C + at, m.get(0x20A4));
+    for (int i = 0; i < 4; ++i) m.put(0x7AAC + 0x20 * i + at, m.get(0x3231 + i));
+    m.cpu.y = std::uint8_t(at); m.spend(110); return next_command(m, 1);
+}
+// @6e:70f9 command: which place is this?
+inline bool which_place(Core& m) {
+    m.put(0x7B8C, m.get(0x2068)); m.put(0x7B93, m.get(0x206A)); int at = std::uint8_t(m.get(0x2098) - 1); const auto is = [&](int column, int from) { return m.get(column + at) == m.get(from); };
+    while (at < 0x80 && !(is(0x7AAC, 0x2068) && is(0x7AEC, 0x206A) && is(0x7ACC, 0x2069) && is(0x7B0C, 0x206B))) { at = std::uint8_t(at - 1); m.spend(35); }
+    const bool found = at < 0x80; m.cpu.y = std::uint8_t(at); m.cpu.a = std::uint8_t(found ? m.get(0x7B2C + at) : 0); m.flag(pce::C, found); m.come_back_to(0x7102); return m.jump(0x6471, 60);
+}
+// @6e:7102 command over, which place
+inline bool which_place_over(Core& m) { return next_command(m, 1); }
+// @6e:6af4 command: song from two halves
+inline bool song_from_halves(Core& m) { m.cpu.y = 2; m.cpu.a = std::uint8_t(operand(m, 1)); m.cpu.x = std::uint8_t(operand(m, 2)); return short_call(m, 0x6AFB, 0x6B36, 32); }
+// @6e:718a command: speak, whatever is on
+inline bool speak_anyway(Core& m) { return m.jump(0x7EF7, 4); }
+// @6e:72cd command: wait for the voice, more follows
+inline bool wait_for_voice_more_follows(Core& m) { m.put(0x72DF, 1); m.cpu.a = 1; return call(m, 0x72D4, 0x66DC, 15); }
+// @6e:74a3 command: ink
+inline bool command_ink(Core& m) { m.cpu.a = std::uint8_t(operand(m, 1)); return other_bank(m, 0x74A5, 0x6C); }
+// Kept in the instructions that paint; one of them is skipped if its bit is off.
+// @6c:6240 ink
+inline bool ink(Core& m) {
+    int colour = m.cpu.a; m.put(0x623F, 1); m.put(0x6241, colour);
+    for (const int at : {0x6210, 0x621D, 0x622A}) { m.cpu.x = colour & 1 ? 0 : 3; m.put(at, m.cpu.x); colour >>= 1; }
+    m.spend(110); return m.done(10);
+}
+// @6e:7537 command: show the money
+inline bool show_money(Core& m) { for (int i = 0; i < 3; ++i) m.put(0xEDBA + 9 * i, m.get(0xE7AE + i)); m.put(0xEDD5, 7); return call(m, 0x754E, 0x500A, 50); }
+// @6e:7551 command: money is shown
+inline bool money_shown(Core& m) { return next_command(m, 1); }
+// What the later members have drunk is put away, or is theirs again.
+inline bool boosts_back(Core& m, int who) { m.put(0xEB3D + who, m.get(0xEB64 + who)); m.cpu.x = std::uint8_t(who); m.spend(20); return other_bank(m, 0x78BE, 0x6C); }
+// @6e:78a2 command: boosts
+inline bool boosts(Core& m) {
+    if (operand(m, 1) & 0x80) return boosts_back(m, 2);
+    for (int i = 2; i < 5; ++i) m.put(0xEB64 + i, m.get(0xEB3D + i));
+    m.cpu.x = 5; m.spend(70); return next_command(m, 2);
+}
+// @6e:78c4 command: boosts, the next one
+inline bool boosts_next(Core& m) { const int who = m.cpu.x + 1; if (who < 5) return boosts_back(m, who); m.cpu.x = std::uint8_t(who); m.spend(10); return next_command(m, 2); }
+
 // table made by tools/make_entries.py
 inline constexpr LiveRoutine rest_live_table[] = {
     {"command over, everything around is drawn", 0x6E, 0x7441, {0x4C,0x63,0x64,0xB1,0x93,0x4A,0xAA,0xC8}, kernel::live<rare_over_1>},
@@ -411,6 +493,33 @@ inline constexpr LiveRoutine rest_live_table[] = {
     {"makers' things: was there room?", 0x69, 0x75B2, {0x90,0xD7,0xC8,0xC0,0x05,0x90,0xEA,0x4C}, kernel::live<makers_thing_given>},
     {"put into a bag", 0x6A, 0x68F1, {0x48,0x98,0x20,0xDF,0x69,0x68,0xB0,0x03}, kernel::live<put_into_bag>},
     {"put into a bag: there", 0x6A, 0x68F6, {0x68,0xB0,0x03,0x99,0x05,0xEA,0x60,0x8D}, kernel::live<put_there>},
+    {"command over, face was loaded", 0x6E, 0x6A9C, {0x4C,0x51,0x64,0x20,0x6F,0x48,0x2C,0x01}, kernel::live<unused_over_4>},
+    {"command over, on the way out", 0x6E, 0x7894, {0x4C,0x63,0x64,0xB1,0x93,0xAA,0xA5,0x99}, kernel::live<unused_over_1>},
+    {"command over, usual actions", 0x6E, 0x77EE, {0x4C,0x63,0x64,0x5A,0xAD,0x80,0x32,0x20}, kernel::live<unused_over_1>},
+    {"command over, its price", 0x6E, 0x6DBF, {0x4C,0x5D,0x64,0x64,0x00,0x64,0x01,0x64}, kernel::live<unused_over_2>},
+    {"command over, ink", 0x6E, 0x74AB, {0x4C,0x5D,0x64,0x20,0xBD,0x7B,0x4C,0x63}, kernel::live<unused_over_2>},
+    {"command over, song from two halves", 0x6E, 0x6AFD, {0x4C,0x57,0x64,0xB1,0x93,0xC9,0xFF,0xF0}, kernel::live<unused_over_3>},
+    {"command: load a face", 0x6E, 0x6A88, {0xB1,0x93,0x8D,0xEB,0xED,0xC8,0xB1,0x93}, kernel::live<load_face>},
+    {"command: leave for a known place", 0x6E, 0x7886, {0xA5,0x99,0x20,0x57,0x48,0x2C,0xB3,0x79}, kernel::live<leave_for_place>},
+    {"command: and off", 0x6E, 0x788E, {0x20,0x57,0x48,0x2C,0x7F,0x66,0x4C,0x63}, kernel::live<leave_for_it>},
+    {"command: price of an item", 0x6E, 0x6D9D, {0xA5,0x99,0x20,0x63,0x48,0x2C,0xD0,0x68}, kernel::live<price_of_item>},
+    {"command: price is known", 0x6E, 0x6DA5, {0xAD,0x44,0x32,0x8D,0x71,0x34,0xAD,0x45}, kernel::live<price_known>},
+    {"command: usual actions", 0x6E, 0x77E0, {0xAD,0x80,0x32,0x5A,0x20,0x20,0x76,0x7A}, kernel::live<usual_actions>},
+    {"command: usual actions, whose", 0x6E, 0x77E7, {0x7A,0x20,0x81,0x48,0x2C,0x51,0x64,0x4C}, kernel::live<usual_actions_of>},
+    {"command: four actions", 0x6E, 0x77BC, {0x5A,0xAD,0x80,0x32,0x20,0x20,0x76,0x7A}, kernel::live<four_actions>},
+    {"command: four actions, whose", 0x6E, 0x77C3, {0x7A,0xB0,0x17,0xB1,0x93,0x9D,0xC0,0xE8}, kernel::live<four_actions_of>},
+    {"command: remember this place", 0x6E, 0x70F1, {0xA5,0xA4,0x20,0x4C,0x7B,0x4C,0x63,0x64}, kernel::live<remember_place>},
+    {"command: which place is this?", 0x6E, 0x70F9, {0x20,0x7A,0x7B,0xB0,0x01,0x62,0x20,0x71}, kernel::live<which_place>},
+    {"command over, which place", 0x6E, 0x7102, {0x4C,0x63,0x64,0xA5,0x9A,0xA6,0x99,0x20}, kernel::live<which_place_over>},
+    {"command: song from two halves", 0x6E, 0x6AF4, {0xB1,0x93,0xAA,0xC8,0xB1,0x93,0x22,0x44}, kernel::live<song_from_halves>},
+    {"command: speak, whatever is on", 0x6E, 0x718A, {0x4C,0xF7,0x7E,0x93,0x10,0x34,0xC8,0xB1}, kernel::live<speak_anyway>},
+    {"command: wait for the voice, more follows", 0x6E, 0x72CD, {0xA9,0x01,0x89,0x62,0x8D,0xDF,0x72,0x20}, kernel::live<wait_for_voice_more_follows>},
+    {"command: ink", 0x6E, 0x74A3, {0xB1,0x93,0x20,0x69,0x48,0x2C,0x40,0x62}, kernel::live<command_ink>},
+    {"ink", 0x6C, 0x6240, {0xA2,0x01,0x8E,0x3F,0x62,0x8D,0x41,0x62}, kernel::live<ink>},
+    {"command: show the money", 0x6E, 0x7537, {0xAD,0xAE,0xE7,0x8D,0xBA,0xED,0xAD,0xAF}, kernel::live<show_money>},
+    {"command: money is shown", 0x6E, 0x7551, {0x2C,0x94,0x7A,0x4C,0x63,0x64,0x9C,0x5E}, kernel::live<money_shown>},
+    {"command: boosts", 0x6E, 0x78A2, {0xB1,0x93,0x30,0x10,0xA2,0x02,0xBD,0x3D}, kernel::live<boosts>},
+    {"command: boosts, the next one", 0x6E, 0x78C4, {0xE8,0xE0,0x05,0x90,0xEF,0x4C,0x5D,0x64}, kernel::live<boosts_next>},
 };
 
 } // namespace ed::links

@@ -170,7 +170,7 @@ bool ScriptMachine::flag(std::uint8_t command) {
 }
 
 bool ScriptMachine::arithmetic(std::uint8_t command) {
-    if (command > 0xF1 || (command == 0xE4 && !top())) return false;
+    if (command > 0xF1) return false;
     const int b = pop();
     if (command == 0xE0) { advance(1); return true; }            // forget it
     if (command == 0xE1) { push(!b); advance(1); return true; }
@@ -178,7 +178,7 @@ bool ScriptMachine::arithmetic(std::uint8_t command) {
     const int a = pop(); int value = 0;
     switch (command) {
     case 0xE3: value = int(unsigned(a) * unsigned(b)); break;
-    case 0xE4: value = a / b; break;
+    case 0xE4: value = b ? a / b : 0; break;                     // the System Card's answer for nothing, too
     case 0xE5: value = a + b; break;
     case 0xE6: value = a - b; break;
     case 0xE7: value = a && b; break;
@@ -244,8 +244,7 @@ bool ScriptMachine::game_command(std::uint8_t command) {
     case 0x40: m.write(std::uint16_t(0x2882 + character(operand(1))), operand(2)); advance(3); return true;
 
     case 0x27: {                                                 // a number for the next message
-        const int slot = m.read(0xEDB9);
-        if (slot > 8) return false;
+        const int slot = m.read(0xEDB9);                         // the original doesn't look whether there is room for a tenth
         m.write(0xEDB9, std::uint8_t(slot + 1));
         for (int i = 0; i < 3; ++i) m.write(std::uint16_t(0xEDBA + 9 * i + slot), m.read(std::uint16_t(0x3471 + i)));
         m.write(std::uint16_t(0xEDD5 + slot), operand());

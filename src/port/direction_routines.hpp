@@ -29,6 +29,10 @@ inline constexpr std::uint32_t
     colours_changed = work(0x221F), open_windows = work(0x3121), new_habit = work(0x3238), errand_speed = in_code(0x6E, 0x6FD6),
     manner = in_code(0x6D, 0x7199), portraits = stats(0xEDFD), portrait = stats(0xEDEA), money = stats(0xE7AE), amount = work(0x3471), bags = stats(0xEA05), chest = stats(0xE7BD);
 
+// The original has room for this many people to bump into. In a fuller room its list runs on into the party's trail, which comes next,
+// and the party's steps write over the last names there. So it is here.
+inline constexpr std::uint32_t crowd_room = 24;
+
 // Calls visit(address, byte) for everything the stage keeps, to read or to write.
 template <class S, class Visit> void each_byte(S& s, Visit visit) {
     const auto halves = [&](std::uint32_t low, int apart, auto& v) { visit(low, v.low); visit(low + apart, v.high); };
@@ -59,7 +63,7 @@ template <class S, class Visit> void each_byte(S& s, Visit visit) {
     for (std::uint32_t i = 0; i < s.sheets.size(); ++i) { visit(work(0x30B7 + i), s.sheets[i].at); visit(work(0x30C7 + i), s.sheets[i].used); }
     for (std::uint32_t i = 0; i < s.cast.size(); ++i) visit(stats(0xED54 + i), s.cast[i]);
     for (std::uint32_t i = 0; i < s.party.size(); ++i) visit(work(0x2FEF + i), s.party[i]);
-    for (std::uint32_t i = 0; i + 1 < s.crowd.size(); ++i) visit(stats(0xE300 + i), s.crowd[i]);
+    for (std::uint32_t i = 0; i < crowd_room; ++i) visit(stats(0xE300 + i), s.crowd[i]);
     visit(work(0x2FE8), s.crowd_size); visit(work(0x2FEB), s.facing);
     visit(work(0x2025), s.camera.fine_x); visit(work(0x2026), s.camera.fine_y); visit(work(0x2210), s.camera.scroll_y);
     const auto word = [&](std::uint32_t at, auto& v) { Halves h; h = v; halves(at, 1, h); v = h; };
@@ -115,7 +119,8 @@ public:
     explicit Loaded(Ram ram) : ram(ram), paper(ram) {
         each_byte(*this, [&](std::uint32_t at, auto& v) { v = std::remove_reference_t<decltype(v)>(ram[at]); });
         for (int i = 0; i < most_tasks; ++i) tasks[i].next.address = std::uint16_t(memory::word(ram, resume(i)));
-        crowd.back() = ram[stats(0xE318)];
+        for (std::uint32_t i = crowd_room; i < crowd.size(); ++i) crowd[i] = ram[stats(0xE300 + i)];
+        crowd_before = crowd;
         tile_shelf.read(ram, tiles); tiles.last = 0x80; tiles.in_use = ram[work(0x2E64)];
         palette_shelf.read(ram, figure_palettes); figure_palettes.last = 0x10; scenery_shelf.read(ram, scenery_palettes); scenery_palettes.last = 0x10;
         now = ram[stage_memory::now]; book = &paper;
@@ -132,6 +137,8 @@ public:
         const auto changed = [&](std::uint32_t at, auto v) { if (ram[at] != std::uint8_t(v)) put(at, std::uint8_t(v)); };
         each_byte(*this, changed);
         for (int i = 0; i < most_tasks; ++i) { changed(resume(i), tasks[i].next.address); changed(resume(i) + 1, tasks[i].next.address >> 8); }
+        // The trail may have been written since: only what the list itself has changed there.
+        for (std::uint32_t i = crowd_room; i < crowd.size(); ++i) if (crowd[i] != crowd_before[i]) changed(stats(0xE300 + i), crowd[i]);
         tile_shelf.write(ram, tiles, changed); changed(work(0x2E64), tiles.in_use);
         palette_shelf.write(ram, figure_palettes, changed); scenery_shelf.write(ram, scenery_palettes, changed);
         changed(map_marks, (ram[map_marks] & 0xFB) | (camera.crossed ? 4 : 0));
@@ -141,7 +148,7 @@ public:
     void also(std::uint32_t at, int value) { others.push_back({at, std::uint8_t(value)}); }       // whatever else changes with it
     const Ram ram;
 private:
-    Book paper; std::vector<Effects::Write> others;
+    Book paper; std::vector<Effects::Write> others; decltype(Scene::crowd) crowd_before{};
 };
 
 // The map around the camera as a walker who isn't the leader sees it.
@@ -1564,7 +1571,7 @@ inline bool menu_answer(Machine m) {
 inline bool come_on(Machine m) {
     if (!my_turn(m)) return false;
     auto ram = game(m); Loaded stage(ram); auto& t = stage.me();
-    if (!walker_valid(stage) || stage.crowd_size > 23) return false;
+    if (!walker_valid(stage) || stage.crowd_size + 1u >= stage.crowd.size()) return false;
     const Surroundings ground(ram); Random random{ram[memory::random_low], ram[memory::random_high], ram[memory::random_entropy]};
     std::uint8_t manner = 0; Passerby(stage, t, ground, random, manner).arrive();
     stage.crowd[stage.crowd_size++] = stage.now;
@@ -1658,11 +1665,25 @@ inline bool party_member_waits(Machine m) { if (!my_turn(m)) return false; Loade
 inline bool member_comes_on(Machine m) {
     if (!my_turn(m)) return false;
     auto ram = game(m); Loaded stage(ram); auto& t = stage.me();
-    if (!walker_valid(stage) || stage.crowd_size > 23) return false;
+    if (!walker_valid(stage) || stage.crowd_size + 1u >= stage.crowd.size()) return false;
     stage.crowd[stage.crowd_size++] = stage.now; t.rest = 0; t.stride_so_far = 0; t.pixels_left = 0;
     Picture picture(m); if (!stage.cover(t, 8, picture)) return false;
     if (stage.now == stage.party[0]) { note_place(ram, t); return leader_waits(m, stage, 3000); }
     t.way = waiting; t.speed = 0x20; return wait(m, stage, 0x641E, 3000);
+}
+
+// Somebody is put elsewhere at once, at the place that was named for the next newcomer. Only mods use this command (36).
+inline bool put_somebody(Machine m) {
+    if (!my_turn(m) || !Script(game(m)).valid()) return false;       // it may be somebody else's turn: a script's first commands run at once
+    auto ram = game(m); const Script script(ram); Loaded stage(ram); const auto task = stage.person(script.operand(), ram[acting_as]);
+    if (task) {                                                  // nobody there: the original wrote into other things
+        auto& t = stage.tasks[*task]; if (t.figure >= most_figures) return false;
+        stage.place(t); if (*task == stage.party[0]) { stage.leader_x = t.x; stage.leader_y = t.y; note_place(ram, t); }
+        stage.put_on_screen(t); Picture picture(m); if (!stage.cover(t, 8, picture)) return false;
+    }
+    keep(m, stage); Effects out; Script::next(out, ram, 2); for (const auto& w : out.writes) ram[w.address] = w.value;
+    m.go_back(); m.spend(2500);
+    return true;
 }
 
 // The command that puts the party where the leader is.
@@ -1770,6 +1791,7 @@ inline constexpr LiveRoutine direction_live_table[] = {
     {"text goes on",     0x68, 0x5084, {0x20,0x17,0x51,0xAD,0x57,0x2B,0x29,0x7F}, directions::text_goes_on},
     {"text stops",       0x68, 0x5099, {0xB0,0x50,0x20,0x0C,0x51,0xAD,0x5C,0x2B}, directions::text_stops},
     {"button awaited",   0x68, 0x50B7, {0x20,0x87,0x48,0x2C,0xC9,0x62,0xEE,0x5D}, directions::button_awaited},
+    {"put somebody",     0x6E, 0x7034, {0xB1,0x93,0x20,0x97,0x66,0x20,0x6F,0x48}, directions::put_somebody},
     {"say",              0x6E, 0x6566, {0xB1,0x93,0x44,0x0A,0x4C,0x5D,0x64,0xA5}, directions::say},
     {"line said",        0x6E, 0x65B4, {0xA6,0x2C,0xBD,0xFE,0x29,0xAA,0xDE,0x08}, directions::line_said},
     {"say and wait",     0x6E, 0x6545, {0xB1,0x93,0x44,0x03,0x4C,0x5D,0x64,0x48}, directions::say_and_wait},

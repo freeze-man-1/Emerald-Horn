@@ -52,6 +52,10 @@ for (const c of commands) if (c.gives) values[c.name] = (...given) => new Value(
 
 // ---------------------------------------------------------------- a script: a list of pieces, put together at the end
 
+// Leftovers that the game never uses: they jump to an address of the console's code (2d, 4c), let a script behave as if it were
+// somebody walking about (59), or need data that isn't on the disc (1e, 54, 55).
+const machineCode = new Set([0x1e, 0x2d, 0x4c, 0x54, 0x55, 0x59]);
+
 class Script {
     #pieces = []; #labels = 0; #open = true;
     #add(piece) { if (!this.#open) wrong("this script is finished: use s only inside its own function"); this.#pieces.push(piece); }
@@ -118,6 +122,7 @@ class Script {
 
     joins(n) { this.partyChange(whole(n, 0, 127, "somebody")); } leaves(n) { this.partyChange(whole(n, 0, 127, "somebody") | 0x80); }
     command(code, ...bytes) {
+        if (machineCode.has(code)) wrong(`command 0x${code.toString(16)} is a leftover that only the console's own code could run`);
         const length = unnamed[code] ?? commands.find((c) => c.code === code)?.length ?? wrong(`the game has no command 0x${Number(code).toString(16)} below 0xa0`);
         if (bytes.length !== length - 1) wrong(`command 0x${code.toString(16)} has ${length - 1} bytes, not ${bytes.length}`);
         this.#code(code, ...bytes.map((b) => whole(b, 0, 255, "a byte")));
