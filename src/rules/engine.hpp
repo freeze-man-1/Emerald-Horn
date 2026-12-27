@@ -65,6 +65,8 @@ public:
     // Uses s.item from s.item_user's bag. True if it did something.
     bool use_item();
     bool try_escape();
+    // An extra: Atrushan as a dragon (dragon.hpp). False if he can't.
+    bool dragon_attack(int which);
 
     // --- pieces of the above, also useful to mods ---
     struct Found { bool yes; int who; };

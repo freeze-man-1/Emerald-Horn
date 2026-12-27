@@ -2,6 +2,7 @@
 // touched; the music and the voices on it are the same in both.
 #pragma once
 #include "../rules/disc_difference.hpp"
+#include "dragon_show.hpp"
 #include "language.hpp"
 #include "pce/sector.hpp"
 #include <filesystem>
@@ -55,6 +56,7 @@ inline std::shared_ptr<pce::SectorProvider> disc_in(std::shared_ptr<pce::SectorP
         if (auto difference = file ? DiscDifference::read(file) : std::nullopt) disc = std::make_shared<OverlaidDisc>(std::move(disc), std::move(*difference));
     }
     now = language_of(*disc);
+    dragon::keep_picture([&](std::uint32_t sector) { return disc->read(OverlaidDisc::data_track(*disc) + sector); });
     return disc;
 }
 } // namespace language

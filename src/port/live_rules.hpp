@@ -38,6 +38,7 @@
 #include "fight_flow.hpp"
 #include "area_loading.hpp"
 #include "field_guide.hpp"
+#include "dragon_show.hpp"
 #include "party_change.hpp"
 #include "glue_routines.hpp"
 #include "live_check.hpp"
@@ -117,7 +118,7 @@ public:
     // Once for every picture.
     void watch(const pce::Bus& bus) {
         if (mode == Mode::native && js.any_hooks()) { playing_ = &bus; js.watch({bus.bytes->data(), bus.bytes->size()}); }
-        memory::allies_are_yours = tuning.turns.control_allies;
+        memory::allies_are_yours = tuning.turns.control_allies; memory::dragon_attacks = tuning.turns.dragon_attacks; if (tuning.turns.dragon_attacks) dragon::show.new_battle({bus.bytes->data(), bus.bytes->size()}); dragon::show.next_picture({bus.bytes->data(), bus.bytes->size()});
         if (bus.vdc.video.sequence() % 64 == 0) companions.watch(view(bus));
         const auto game = view(bus); const auto work = [&](int at) { return int(game[memory::work(std::uint32_t(at))]); }; const auto of = [&](int column, int who) { return int(game[memory::stats(std::uint32_t(column + who))]); };
         Glance g; g.minutes = work(0x2635) | work(0x2636) << 8; g.playing = g.minutes != 0xFFFF; g.fighting = work(0x2083) & 1; g.outcome = g.fighting ? work(0x35B6) : 0;
@@ -285,7 +286,7 @@ public:
     // the game's memory. Saving waits for it to finish.
     bool busy() const { return turns_.playing(); }
     // After loading a saved state.
-    void reset() { theater.forget(); js.forget(); shop_compare::shown = -1; turns_.reset(); work_time_.clear(); pending_.clear(); watcher.forget(); guide.reset(); mouse.reset(); talk.next(); music_port::chip_song = -1; }
+    void reset() { dragon::show = {}; theater.forget(); js.forget(); shop_compare::shown = -1; turns_.reset(); work_time_.clear(); pending_.clear(); watcher.forget(); guide.reset(); mouse.reset(); talk.next(); music_port::chip_song = -1; }
 
     static std::string name_of_enemy(std::span<const std::uint8_t> game, int slot) {
         if (language::is_japanese()) return {};

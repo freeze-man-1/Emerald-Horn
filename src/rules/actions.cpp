@@ -1,4 +1,5 @@
 // Attacks, magic, techniques and items.
+#include "dragon.hpp"
 #include "engine.hpp"
 #include "mod_hooks.hpp"
 #include <algorithm>
@@ -861,6 +862,34 @@ bool BattleEngine::sleep_item() {
     }
     message(0x5E, 0);
     return false;
+}
+
+// Atrushan's dragon. Everything is known before it is shown, so the cues come in one piece.
+bool BattleEngine::dragon_attack(int which) {
+    if (which < 0 || which >= dragon::kinds || !dragon::keepsakes[which].cost || me().slowed & dragon::used || !dragon::healthy(me())) return false;
+    std::vector<int> enemies; each_enemy([&] { enemies.push_back(s.target); });
+    if (enemies.empty()) return false;
+    for (std::size_t i = enemies.size(); i > 1; --i) std::swap(enemies[i - 1], enemies[s.random.below(std::uint8_t(i))]);       // in no order
+    const auto part = [](int amount, unsigned percent) { return int(std::min<std::uint64_t>(std::uint64_t(amount) * percent / 100, 0xFFFF)); };
+    const auto hit = [&](Cue c, int who, int amount) { cue(c, amount, who); at(who).hp = subtract_hp(at(who).hp, std::uint16_t(amount)); };
+    me().slowed |= dragon::used;
+    cue(Cue::dragon_comes, which, s.actor);
+    for (const int who : enemies) hit(Cue::dragon_strikes, who, part(95 + s.random.below(11), tuning.battle.party_damage_percent));
+    // The silver one's fire goes round him; only who is near is burned, and all alike.
+    const auto apart = [](int a, int wide, int b, int broad) { return std::max({b - (a + wide), a - (b + broad), 0}); };
+    const Box mine = box_of(me()); const int blast = which == dragon::silver ? 95 + s.random.below(11) : dragon::keepsakes[which].damage;
+    for (const int who : enemies) {
+        const Box theirs = box_of(at(who)); const int x = apart(mine.x, mine.width, theirs.x, theirs.width), y = apart(mine.y, mine.height, theirs.y, theirs.height);
+        if (which != dragon::silver || x * x + y * y <= dragon::silver_reach * dragon::silver_reach) hit(Cue::dragon_breathes, who, part(blast, tuning.actions.party_magic_damage_percent));
+    }
+    cue(Cue::dragon_rests, which, s.actor);
+    cue(Cue::finish_effects);
+    me().hp = dragon::hp_afterwards(me(), which);
+    spend(std::max(action_points_for(s.field, s.actor, tuning.turns) * dragon::keepsakes[which].points / 256, 1));
+    refresh_panel(s.actor);
+    for (const int who : enemies) if (!at(who).hp) { s.target = std::uint8_t(who); defeat_target(); }
+    cue(Cue::dragon_goes, which, s.actor);
+    return true;
 }
 
 bool BattleEngine::use_item() {

@@ -1,4 +1,5 @@
 // How everyone who isn't under the player's control decides what to do.
+#include "dragon.hpp"
 #include "engine.hpp"
 #include <algorithm>
 #include <cstdlib>
@@ -153,6 +154,11 @@ Next BattleEngine::party_pass() {
     if (me().has(status::confused)) {
         s.action_cost = 5;
         return walk_or_pass(path_wandering(s.field, s.actor, 5, true, s.random, s.best_cell));
+    }
+    if (s.actor_type == atrushan && s.ordered >= dragon::first_order) {
+        const int which = s.ordered - dragon::first_order; s.ordered = 0;
+        if (!dragon_attack(which)) message(0x5C, 0);
+        return Next::again;
     }
     if (s.actor_type == atrushan ? !s.auto_battle : s.you_decide) return s.ordered ? follow_order() : Next::manual;
 

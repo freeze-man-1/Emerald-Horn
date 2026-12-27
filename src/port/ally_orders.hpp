@@ -1,6 +1,6 @@
 // "Move your allies yourself", an extra. "Control" on the fight's menu: the cursor goes over
 // the panels and says who waits for the player (Manual) and who decides alone (Auto).
-// Before it stands another word, an ally's own spells and attacks. A list opens, then the game's own questions follow (which enemy, which
+// Before it stands another word, an ally's own spells and attacks, or Atrushan's dragons (another extra). A list opens, then the game's own questions follow (which enemy, which
 // member), and ../rules/ai.cpp does what was chosen (memory::ordered).
 //
 // The menu's task waits at places the original has anyway: where it waits for something of
@@ -9,6 +9,7 @@
 #pragma once
 #include "connecting_routines.hpp"
 #include "explain.hpp"
+#include "../rules/dragon.hpp"
 #include "menu_routines.hpp"
 #include "settings.hpp"
 
@@ -20,7 +21,17 @@ enum About { usual = 1, list_is_open = 0x40, asks_member = 0x41, asks_enemy = 0x
 inline constexpr menu::Text spell_names{0x71, 0x7090};               // among the messages
 inline constexpr int first_spell = 0x6C;
 
+// Which dragons Atrushan can call. They are orders, too, from dragon::first_order on.
+template <class Look> std::vector<int> dragons(Look look) {
+    std::vector<int> all; if (memory::dragon_attacks == dragon::off) return all;
+    for (int i = 0; i < dragon::kinds; ++i) {
+        const auto& k = dragon::keepsakes[i]; const bool owned = look(0xECF4 + (k.story_flag >> 3)) >> (k.story_flag & 7) & 1;
+        if (k.cost && (owned || memory::dragon_attacks == dragon::all_of_them)) all.push_back(dragon::first_order + i);
+    }
+    return all;
+}
 template <class Look> std::vector<int> known(Look look, int slot) {
+    if (!language::is_japanese() && slot >= 0 && slot < party_slots && look(0xE80A + slot) == atrushan) return dragons(look);
     if (!memory::allies_are_yours || language::is_japanese() || slot < 0 || slot >= party_slots) return {};
     Combatant c; c.type = std::uint8_t(look(0xE80A + slot)); c.weapon_range = std::uint8_t(look(0xEB09 + slot)); c.weapon = std::uint8_t(look(0xE9D1 + slot));
     for (int i = 0; i < 4; ++i) c.actions[std::size_t(i)] = std::uint8_t(look(0xE8C0 + 13 * i + slot));
@@ -35,13 +46,14 @@ inline bool offered(Core& m) { return !known(m).empty(); }
 // The words: below "Orders" and "Escape", where the menu has room.
 inline bool has_control() { return memory::allies_are_yours && !language::is_japanese(); }
 inline int control_word(Core& m) { return !has_control() ? 0 : offered(m) ? word + 1 : word; }
-inline bool has_words(Core& m) { return !has_control() || m.get(0xEC54 + m.get(Screen::menu_start)) >= word; }
+inline bool has_words(Core& m) { return (!has_control() && !offered(m)) || m.get(0xEC54 + m.get(Screen::menu_start)) >= word; }
 inline bool add_words(Screen& s) {
     const auto all = known(s); const auto left = s.choice(1), right = s.choice(2), line = s.choice(3); const int colour = s.look(0x6C, 0x6241);
     menu::in_menu_bank(s, [&] { menu::draw_tags(s); });              // a saved state, or the option just switched on: the panels may say something else
     s.colour(menu::white);
-    if (!all.empty()) { s.pen(left.x, line.y); s.add_choice(); s.print(std::string_view(std::any_of(all.begin(), all.end(), [](int a) { return a > 1; }) ? "Magic" : "Attack")); }
-    s.pen(right.x, line.y); s.add_choice(); s.print(std::string_view("Control")); s.colour(colour);
+    if (!all.empty()) { s.pen(left.x, line.y); s.add_choice(); s.print(std::string_view(all[0] >= dragon::first_order ? "Dragon" : std::any_of(all.begin(), all.end(), [](int a) { return a > 1; }) ? "Magic" : "Attack")); }
+    if (has_control()) { s.pen(right.x, line.y); s.add_choice(); s.print(std::string_view("Control")); }
+    s.colour(colour);
     return s.go(0x6A1B);
 }
 // Whose? The one whose turn it is waits at the side meanwhile, as when something is used.
@@ -58,7 +70,23 @@ inline bool control_chosen(Core& m) {
     m.put(actor, m.get(actor_kept)); m.put(about, usual); return m.jump(0x6A15, 20);       // the menu's words may be others now
 }
 
+// Why there is no dragon now, or "".
+template <class Look> std::string_view no_dragon(Look look, int slot) {
+    if (look(0xE976 + slot) & dragon::used) return "Once in a battle";
+    Combatant c; c.hp = std::uint16_t(look(0xE87F + slot) | look(0xE88C + slot) << 8); c.max_hp = std::uint16_t(look(0xEABB + slot) | look(0xEAC8 + slot) << 8);
+    return dragon::healthy(c) ? "" : "Needs 90% of his HP";
+}
+inline bool open_dragons(Screen& s) {
+    const auto all = known(s); const auto trouble = no_dragon([&](int at) { return s.look(at); }, s.look(actor));
+    s.set(0x6A1C, word); s.set(about, list_is_open); s.open_window(17, 2, 15, int(all.size()) * 2 + (trouble.empty() ? 1 : 3));
+    for (std::size_t i = 0; i < all.size(); ++i) { s.pen(1, 1 + int(i) * 4); s.add_choice(); s.colour(trouble.empty() ? menu::white : menu::grey); s.print_name(menu::words::item_names, dragon::keepsakes[all[i] - dragon::first_order].item); }
+    if (!trouble.empty()) { s.colour(menu::grey); s.pen(1, 1 + int(all.size()) * 4); s.print(trouble); }
+    s.colour(menu::white); s.choose(1, 2);
+    return s.wait(0x6AE9);
+}
+
 inline bool open(Screen& s) {
+    if (const auto all = known(s); !all.empty() && all[0] >= dragon::first_order) return open_dragons(s);
     const auto all = known(s); const int slot = s.look(actor); const bool sealed = s.look(0xE95C + slot) & status::sealed;
     s.set(0x6A1C, word); s.set(about, list_is_open);
     s.open_window(17, 2, 15, int(all.size()) * 2 + 1);
@@ -82,11 +110,15 @@ inline bool carry_out(Core& m, int target) {
 inline bool listed(Core& m) {
     m.cpu.x = std::uint8_t(now(m)); const int answer = m.get(at::task_answer + m.cpu.x), slot = m.get(actor); const auto all = known(m);
     if (!answer) {
-        const int under = m.get(0x2752 + m.get(0x2091)); if (under < int(all.size())) explain::on(explain::spell, all[std::size_t(under)]);
+        const int under = m.get(0x2752 + m.get(0x2091)); if (under < int(all.size())) { if (all[std::size_t(under)] < dragon::first_order) explain::on(explain::spell, all[std::size_t(under)]); }
         return rest(m, 0x6AE6);
     }
     if (answer & 0x80 || answer > int(all.size())) return menu::on_screen<close>(m);
     const int action = all[std::size_t(answer - 1)]; m.put(chosen, action);
+    if (action >= dragon::first_order) {
+        if (!no_dragon([&](int at) { return int(m.get(at)); }, slot).empty()) return menu::on_screen<refuse<0x5C>>(m);
+        m.put(about, asks_nothing); return menu::on_screen<close_to_ask>(m);
+    }
     if (m.get(0xE95C + slot) & status::sealed && action > 1) return menu::on_screen<refuse<0x5C>>(m);
     if (cost_of([&](int at) { return int(m.get(at)); }, slot, action) > m.get(points)) return menu::on_screen<refuse<7>>(m);
     m.put(about, aim_of(action) == Aim::member ? asks_member : aim_of(action) == Aim::enemy ? asks_enemy : asks_nothing);

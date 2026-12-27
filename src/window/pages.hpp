@@ -32,7 +32,7 @@ inline Standing standing(std::string_view id, std::string_view section) {
         {"live_map", game, "Maps"}, {"goal_help", game, "Maps"}, {"map_look", game, "Maps"}, {"map_chests", game, "Maps"}, {"map_notes", game, "Maps"}, {"guide_map", game, "Maps"}, {"map_corner", game, "Maps"}, {"map_size", game, "Maps"},
         {"resume", game, "Going back and on"}, {"rewind", game, "Going back and on"}, {"debug_menu", game, "Going back and on"},
         {"original_code", extras, "Unfinished parts"},
-        {"battle_speed", battle, "Battles"}, {"control_allies", battle, "Battles"}, {"enemy_hp", battle, "Battles"}, {"party_initiative_bonus", battle, "Battles"}, {"hit_bonus", battle, "Battles"}, {"escape_bonus", battle, "Battles"},
+        {"battle_speed", battle, "Battles"}, {"control_allies", battle, "Battles"}, {"dragon_attacks", battle, "Battles"}, {"enemy_hp", battle, "Battles"}, {"party_initiative_bonus", battle, "Battles"}, {"hit_bonus", battle, "Battles"}, {"escape_bonus", battle, "Battles"},
         {"party_damage_percent", battle, "Your side"}, {"party_magic_damage_percent", battle, "Your side"}, {"party_action_points_percent", battle, "Your side"},
         {"enemy_damage_percent", battle, "Enemies"}, {"enemy_magic_damage_percent", battle, "Enemies"}, {"enemy_action_points_percent", battle, "Enemies"}, {"enemy_hp_percent", battle, "Enemies"}, {"enemy_attack_percent", battle, "Enemies"},
         {"enemy_defense_percent", battle, "Enemies"}, {"most_enemies", battle, "Enemies"},

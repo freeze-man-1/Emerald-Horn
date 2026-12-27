@@ -25,6 +25,12 @@ enum class Cue : std::uint8_t {
     step,               // `who` takes one step; value = direction
     remove,             // a defeated combatant leaves the field
     create,             // a summoned, copied or revived enemy arrives in slot `who`
+    // Atrushan's dragon (dragon.hpp). The original has none of these.
+    dragon_comes,       // value = which one; its blows follow, up to dragon_rests
+    dragon_strikes,     // `who` is hit; value = damage
+    dragon_breathes,    // `who` is hit by the dragon's own attack
+    dragon_rests,
+    dragon_goes,        // he is himself again
 };
 
 namespace reaction {

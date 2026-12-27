@@ -10,6 +10,7 @@
 // and then has the C++ rules replay it with the same random numbers.
 #pragma once
 #include "../rules/mod_hooks.hpp"
+#include "dragon_show.hpp"
 #include "original_cues.hpp"
 #include "pce/runtime.hpp"
 #include <algorithm>
@@ -144,6 +145,7 @@ private:
         if (pass->kind == Kind::start) memory::decides_alone = -1;
         memory::allies_are_yours = tuning.turns.control_allies; state.you_decide = tuning.turns.control_allies && memory::decides_alone != state.actor && !memory::on_auto(state.actor_type); state.auto_battle |= memory::on_auto(atrushan); memory::changes = &tuning.data;
         const int ordered = std::exchange(memory::ordered, 0);
+        if (pass->kind == Kind::party && state.actor_type == atrushan && ordered >= dragon::first_order) state.ordered = std::uint8_t(ordered);
         if (pass->kind == Kind::party && state.you_decide && state.actor_type != atrushan) { state.ordered = std::uint8_t(ordered); state.ordered_target = std::uint8_t(memory::ordered_target); }
         if (pass->kind == Kind::item) state.item = cpu.a;
         if (!playable(state, pass->kind)) return false;
@@ -212,6 +214,18 @@ private:
                 return call(0x7F62);
             case Cue::shake: code(0x7F42) = std::uint8_t(value >> 4); code(0x7F47) = std::uint8_t(value & 15); return call(0x7F3D);
             case Cue::tremble: return call(0x7C23);
+            case Cue::dragon_comes: case Cue::dragon_goes: {   // our own pictures (dragon_show.hpp); the game waits meanwhile, one picture at a time
+                auto& show = dragon::show;
+                if (!show.running()) {
+                    if (cue == Cue::dragon_goes) show.end();
+                    else { show.begin(value, who); for (auto i = next_; i < script_.size() && script_[i].event.cue != Cue::dragon_rests; ++i) show.add(script_[i].event); }
+                }
+                const auto now = show.next(); if (now.what == dragon::Show::over) continue;
+                --next_; if (now.what == dragon::Show::sound) { cpu.a = std::uint8_t(now.value); return call(0x4ACD); }
+                if (now.what == dragon::Show::hurts) { cpu.a = reaction::hurt; cpu.y = memory[memory::target] = std::uint8_t(now.value); return call(0x7F62); }
+                cpu.a = 1; return call(0x7E66);
+            }
+            case Cue::dragon_strikes: case Cue::dragon_breathes: case Cue::dragon_rests: continue;
             case Cue::remove: return call(0x7DB1);
             case Cue::step: {                                  // a whole walk at once; the last step comes first
                 const auto first = next_ - 1;

@@ -18,6 +18,7 @@ struct TurnTuning {
     unsigned enemy_action_points_percent = 100;
     unsigned party_initiative_bonus = 0;
     unsigned control_allies = 0;         // 1 = you move everyone in the party
+    unsigned dragon_attacks = 0;         // see dragon.hpp
 };
 
 struct ActionTuning {
