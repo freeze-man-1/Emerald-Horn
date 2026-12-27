@@ -284,7 +284,9 @@ template <bool down> bool effect_flies(Machine m) {
 inline bool effect_starts(Machine m) {
     if (!my_turn(m) || m.cpu.mpr[3] != 0x70 || m.cpu.a >= most_figures) return false;
     const auto ram = game(m); const Effect e(ram); 
-    if (ram[work(0x2D81) + m.cpu.a] > 15 || e.flies > 1 || e.to > 12 || e.from > 12 || e.to_figure > 31) return false;
+    // Whoever it is meant for may be gone: a second beam still has the target that the first one defeated. They
+    // keep their place on the field; their figure's number then means nothing, and beams don't ask for it.
+    if (ram[work(0x2D81) + m.cpu.a] > 15 || e.flies > 1) return false;
     const auto* entry = &ram[in_code(0x70, 0x7D53)]; int number = 0;
     while (number < 22 && entry[number * 5] != ram[action]) ++number;
     if (number == 22) return false;                              // nothing to show: the original has never needed that
