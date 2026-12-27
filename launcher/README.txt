@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, build 44: Dragon attacks as on the SNES; Manual or Auto for each character; no more slowdown with the live map and the goal's trail, full rooms, very long texts, a second beam and mods' rarer commands no longer run original code, mods can talk without an open window; since 39: one bag for everybody with counted items, mods in JavaScript)
+EMERALD DRAGON - PC PORT (static recompilation, build 45: after the ending on to new game or load; Teleposta in C++; dragon attacks as on the SNES; Manual or Auto for each character; no more slowdown with the live map and the goal's trail, full rooms, very long texts, a second beam and mods' rarer commands no longer run original code, mods can talk without an open window; since 39: one bag for everybody with counted items, mods in JavaScript)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
@@ -16,7 +16,8 @@ ORIGINAL CODE
   Nearly the whole game is C++ now, with a few rare places left. F1 > Extras > Original code:
     Report  (as delivered) shows "Original code at ..." for three seconds now and
             then, and lists every place once in data\original-code.txt. The game
-            goes on as always. That file is what helps to finish the port.
+            goes on as always. That file is what helps to finish the port. Each build
+            starts a new part in it, under its own name.
     Stop    the game ends at the first such place, as if that code were gone.
             Choose it in F1 after loading a save; the opening film ends it at once.
     Allow   says nothing.
@@ -36,6 +37,9 @@ CONTROLS
   Gamepads work too: A = I, B = II, Start = Run, Back = Select.
   New game: in the launcher, below Play. Your saves stay until you save over one.
   (In the original: hold X while the game starts, for a list of saves with New game.)
+  After the ending the original stays on its last picture for good. F1 > Extras >
+  Game > After the ending: New game or load - button I, or a minute's wait, then
+  leads to that list.
   If the D-pad walks the wrong way: Controls page, Gamepad, Up, Right, Down
   and Left; press the direction you want for each.
 

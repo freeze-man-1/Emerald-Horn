@@ -438,7 +438,7 @@ The C++ in `src/rules/` has been compared with the original turn by turn. Where 
 
 ## 9. Films
 - Programs 20, 23-25, 27, 28, 2a, 2e, 31, 34, 37, 3a, 3f-41, 44, 47, 49-4e, on the disc at n * $40000 + $1000, loaded from bank 68. Pictures are in the programs between. Event script command $4F n starts program n.
-- A film's end names the next program: 0 title, 1 back to the game. Opening: 25, 27, 23. 44 leads to 47.
+- A film's end names the next program: 1 back to the game. Opening: 27 (makers, title), 23, 25, and round again. 0 is no program. 44 leads to 47.
 - Addresses are for most films; 23, 28, 2a, 3a, 44 and 47 differ (`film_layouts`).
 - Each frame 68:4190 runs up to 32 tasks by priority: next $2632, priority $2654, routine $2676/$2695, rest $26d6, own bytes from $2716.
 - Script loop 68:5684, table 68:56cc (even numbers 00-40, FF ends), position $8a. Animation loop 68:5168, table 68:51c1, position $51.

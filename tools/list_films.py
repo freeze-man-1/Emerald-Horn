@@ -143,7 +143,7 @@ class Film:
                     break
                 if table is FILM and op == 0xFF:
                     next_one = self.byte(at + 1)
-                    lines[at] = 'end, ' + ({0: 'back to the title', 1: 'back to the game'}.get(next_one) or f'go on with program {next_one:02x}')
+                    lines[at] = 'end, ' + ({1: 'back to the game'}.get(next_one) or f'go on with program {next_one:02x}')
                     break
                 if op & 1 or op // 2 >= len(table):
                     lines[at] = f'(unknown command {op:02x})'

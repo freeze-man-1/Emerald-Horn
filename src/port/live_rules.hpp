@@ -29,6 +29,7 @@
 #include "direction_routines.hpp"
 #include "film_routines.hpp"
 #include "film_theater.hpp"
+#include "after_ending.hpp"
 #include "letter_routines.hpp"
 #include "kernel_routines.hpp"
 #include "menu_routines.hpp"
@@ -238,10 +239,13 @@ public:
                 if (wish != OriginalCode::Wish::allow && fresh) {
                     const auto path = folder_.empty() ? std::filesystem::path("data/original-code.txt") : folder_.parent_path() / "data" / "original-code.txt";
                     const auto line = OriginalCode::line(*fresh) + (aside_ ? std::string("  C++ stepped aside: ") + aside_ : std::string());      // or there is none for this place
-                    if (!told_read_) { told_read_ = true; std::ifstream in(path); for (std::string old; std::getline(in, old);) told_.insert(old.substr(0, 31)); }
-                    if (told_.insert(line.substr(0, 31)).second) {                       // each place once, however often one plays
+                    if (!told_read_) { told_read_ = true; std::ifstream in(path);
+                        for (std::string old; std::getline(in, old);) if (old.starts_with("build ")) { told_.clear(); headed_ = old.starts_with(OriginalCode::build); } else told_.insert(old.substr(0, 31));
+                        if (!headed_) told_.clear();                             // what older builds met may be C++ by now
+                    }
+                    if (told_.insert(line.substr(0, 31)).second) {                       // each place once per build, however often one plays
                         std::error_code error; if (!path.parent_path().empty()) std::filesystem::create_directories(path.parent_path(), error);
-                        std::ofstream out(path, std::ios::app); if (out) out << line << '\n';
+                        std::ofstream out(path, std::ios::app); if (out) { if (!headed_) out << OriginalCode::build << '\n'; headed_ = true; out << line << '\n'; }
                     }
                     if (const auto picture = bus.vdc.video.sequence(); !note_at_ || picture > note_at_ + 900) { note_at_ = picture; notice_ = line; }     // not one after another during films
                 }
@@ -261,6 +265,7 @@ public:
     // True if C++ has done something in the place of the original.
     bool one_piece(pce::Bus& bus, pce::Cpu& cpu) {
         if (mode == Mode::original) return theater.look(bus, cpu);
+        after_ending_.look(bus, extra_.after_ending && !theater.on());
         if (work_time_.pay(bus, cpu)) return true;
         const bool waited = theater.phase == FilmTheater::Phase::waiting; if (theater.look(bus, cpu)) return true;
         if (waited && theater.shows()) work_time_.clear();             // the game has been left where it was
@@ -496,7 +501,8 @@ private:
 
     std::filesystem::path folder_; const pce::Bus* playing_ = nullptr;
     char last_command_[80] = "";
-    bool stop_requested_ = false, told_read_ = false; std::set<std::string> told_; std::uint64_t note_at_ = 0;
+    AfterEnding after_ending_;
+    bool stop_requested_ = false, told_read_ = false, headed_ = false; std::set<std::string> told_; std::uint64_t note_at_ = 0;
     std::string notice_;
     std::optional<OriginalCode::Stretch> stopped_at_;
     TurnPlayer turns_;

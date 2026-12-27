@@ -16,12 +16,14 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ed {
 
 class OriginalCode {
 public:
+    static constexpr std::string_view build = "build 45";                        // heads what this build adds to the report
     enum Wish : unsigned { allow = 0, tell = 1, stop = 2 };
     // A stretch of original code: from where C++ left off until it took over again.
     struct Stretch {

@@ -382,6 +382,7 @@ inline bool bring_back(Desk& desk) {
 template <bool (*work)(Desk&)> bool at_the_desk(Machine m) {
     if (!m.bus.vdc.enabled || m.cpu.mpr[1] != 0xF8 || m.cpu.mpr[7] != 0x87) return false;
     m.bus.sync_now(m.cpu);
+    if (m.bus.vdc.vram_dma_pending) { m.spend(300); return true; }              // a block is being copied: once more afterwards
     if (!picture_memory_ready(m)) return false;
     Desk desk(m.bus);
     if (!work(desk) || !desk.finish_work(m.bus)) return false;

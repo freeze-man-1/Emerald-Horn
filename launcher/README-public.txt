@@ -31,6 +31,9 @@ CONTROLS
   Gamepads work too: A = I, B = II, Start = Run, Back = Select.
   New game: in the launcher, below Play. Your saves stay until you save over one.
   (In the original: hold X while the game starts, for a list of saves with New game.)
+  After the ending the original stays on its last picture for good. F1 > Extras >
+  Game > After the ending: New game or load - button I, or a minute's wait, then
+  leads to that list.
   If the D-pad walks the wrong way: Controls page, Gamepad, Up, Right, Down
   and Left; press the direction you want for each.
 

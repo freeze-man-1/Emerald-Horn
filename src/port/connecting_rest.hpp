@@ -235,6 +235,8 @@ inline bool every_place(Core& m) {
     for (int at = 0; at < (makers_too ? 0xC9 : 0x21); at += 3) m.put(0xEBD4 + count++, m.get(0x7A04 + at));
     m.put(0x7949, makers_too ? 0xC9 : 0x21); m.put(0x3250, count); m.spend(1500); return where_to_list(m);
 }
+// @69:790e where to: the towns
+inline bool every_town(Core& m) { m.bits(0x2084, 2, false); return every_place(m); }
 // @69:7346 where to: wait
 inline bool makers_travel_waits(Core& m) { return makers::wait(m, 0x7346); }
 // @69:7349 where to: chosen
@@ -246,6 +248,21 @@ inline bool go_to_place(Core& m) {
     m.put(0x79FC, m.get(0x263B)); m.put(0x263A, m.get(0x7A05 + at)); m.put(0x263C, m.get(0x7A06 + at)); m.put(0x263B, 0);
     m.cpu.a = 6; m.cpu.x = 0x39; m.spend(900); return other_bank(m, 0x79F5, 0x6E);
 }
+// @6a:622c Teleposta: where to
+inline bool teleposta(Core& m) { return other_bank(m, 0x622C, 0x69); }
+// @6a:6232 Teleposta: wait
+inline bool teleposta_waits(Core& m) { return rest(m, 0x6232); }
+// @6a:6235 Teleposta: chosen
+inline bool teleposta_chosen(Core& m) {
+    const int answer = answer_here(m); m.cpu.a = std::uint8_t(answer);
+    return !answer ? rest(m, 0x6232) : answer & 0x80 ? m.jump(0x6142, 14) : other_bank(m, 0x623C, 0x69);
+}
+// @6a:6242 Teleposta: wait for the scripts
+inline bool teleposta_leaving_waits(Core& m) { return rest(m, 0x6242); }
+// @6a:6245 Teleposta: leave
+inline bool teleposta_leaving(Core& m) { if (!answer_here(m)) return rest(m, 0x6242); m.put(0x3252, 0); m.cpu.a = 0; return other_bank(m, 0x624D, 0x69); }
+// @6a:6253 Teleposta: over
+inline bool teleposta_over(Core& m) { return m.jump(0x6142, 4); }
 // @69:79fb go to this place: scripts of the room  ~1
 inline bool go_to_place_scripts(Core& m) { m.cpu.a = m.get(0x79FC); return other_bank(m, 0x79FD, 0x6E); }
 // @69:7a03 go to this place: done
@@ -465,6 +482,13 @@ inline constexpr LiveRoutine rest_live_table[] = {
     {"makers' menu is over, going there", 0x69, 0x73AC, {0x4C,0x38,0x73,0x00,0xA9,0x08,0x80,0x06}, kernel::live<makers_over>, false, 3},
     {"makers' menu is over, layers", 0x69, 0x73D0, {0x4C,0x38,0x73,0xA9,0x20,0x80,0x0E,0xA9}, kernel::live<makers_over>},
     {"makers' menu: where to", 0x69, 0x733E, {0x97,0x84,0x20,0x57,0x48,0x2C,0x10,0x79}, kernel::live<makers_travel>},
+    {"where to: the towns", 0x69, 0x790E, {0x17,0x84,0x20,0x20,0x79,0xA2,0xA6,0xA0}, kernel::live<every_town>},
+    {"Teleposta: where to", 0x6A, 0x622C, {0x20,0x57,0x48,0x2C,0x0E,0x79,0x20,0xC4}, kernel::live<teleposta>},
+    {"Teleposta: wait", 0x6A, 0x6232, {0x20,0xC4,0x54,0xBD,0x24,0x2A,0xF0,0xF8}, kernel::live<teleposta_waits>},
+    {"Teleposta: chosen", 0x6A, 0x6235, {0xBD,0x24,0x2A,0xF0,0xF8,0x30,0x17,0x20}, kernel::live<teleposta_chosen>},
+    {"Teleposta: wait for the scripts", 0x6A, 0x6242, {0x20,0xC4,0x54,0xBD,0x24,0x2A,0xF0,0xF8}, kernel::live<teleposta_leaving_waits>},
+    {"Teleposta: leave", 0x6A, 0x6245, {0xBD,0x24,0x2A,0xF0,0xF8,0x9C,0x52,0x32}, kernel::live<teleposta_leaving>},
+    {"Teleposta: over", 0x6A, 0x6253, {0x4C,0x42,0x61,0xC7,0x80,0x20,0xFB,0x70}, kernel::live<teleposta_over>},
     {"where to: every place", 0x69, 0x7910, {0x20,0x20,0x79,0xA2,0xA6,0xA0,0x35,0xF7}, kernel::live<every_place>},
     {"where to: wait", 0x69, 0x7346, {0x20,0xC4,0x54,0xBD,0x24,0x2A,0xF0,0xF8}, kernel::live<makers_travel_waits>},
     {"where to: chosen", 0x69, 0x7349, {0xBD,0x24,0x2A,0xF0,0xF8,0x30,0x9C,0x20}, kernel::live<makers_travel_chosen>},
