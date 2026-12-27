@@ -38,6 +38,7 @@ inline int control_word(Core& m) { return !has_control() ? 0 : offered(m) ? word
 inline bool has_words(Core& m) { return !has_control() || m.get(0xEC54 + m.get(Screen::menu_start)) >= word; }
 inline bool add_words(Screen& s) {
     const auto all = known(s); const auto left = s.choice(1), right = s.choice(2), line = s.choice(3); const int colour = s.look(0x6C, 0x6241);
+    menu::in_menu_bank(s, [&] { menu::draw_tags(s); });              // a saved state, or the option just switched on: the panels may say something else
     s.colour(menu::white);
     if (!all.empty()) { s.pen(left.x, line.y); s.add_choice(); s.print(std::string_view(std::any_of(all.begin(), all.end(), [](int a) { return a > 1; }) ? "Magic" : "Attack")); }
     s.pen(right.x, line.y); s.add_choice(); s.print(std::string_view("Control")); s.colour(colour);

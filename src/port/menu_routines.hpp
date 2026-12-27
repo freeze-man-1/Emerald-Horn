@@ -109,7 +109,9 @@ inline void draw_panel_itself(Screen& s, int place) {
     s.number(0, std::uint32_t(level), level >= 100 ? 3 : 2);
     s.print(level >= 100 ? words::high_level : words::level);
 }
-inline void draw_panel(Screen& s, int place) { draw_panel_itself(s, place); const int slot = slot_at(s, place); draw_tag(s, place, active(s, slot), memory::on_auto(s.look(member_type + slot))); }
+inline void draw_tag(Screen& s, int place) { const int slot = slot_at(s, place); draw_tag(s, place, active(s, slot), memory::on_auto(s.look(member_type + slot))); }
+inline void draw_tags(Screen& s) { s.in_window(s.look(0x711A), [&] { for (int place = 0; place < party_slots; ++place) draw_tag(s, place); }); }
+inline void draw_panel(Screen& s, int place) { draw_panel_itself(s, place); draw_tag(s, place); }
 inline void draw_panels(Screen& s) { for (int place = 0; place < party_slots; ++place) draw_panel(s, place); s.set(0x70F9, party_slots); s.set(0x7143, party_slots); }
 
 // The picture above them: its size, then its tiles, wait in picture memory, colours half a page further.
