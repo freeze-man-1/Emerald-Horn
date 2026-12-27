@@ -161,14 +161,14 @@ inline Ink ink(const Desk& desk) {
 // The pen can stand anywhere then: in a short list, right and up move the cursor to a line that isn't there.
 inline bool window_is_sensible(const Desk& desk) { const auto w = desk.window(); return w.width >= 3 && w.width <= 64 && w.height >= 3 && w.height <= 32; }
 inline bool sensible(const Desk& desk) {
-    const auto w = desk.window(); const auto paint = [&](int at) { const int skip = desk.get(memory::in_code(0x6C, at)); return skip == 0 || skip == 3; };
-    return w.width >= 3 && w.width <= 64 && w.height >= 3 && w.height <= 32 && desk.get(memory::pen_y) < 0x80 && paint(0x6210) && paint(0x621D) && paint(0x622A);
+    const auto paint = [&](int at) { const int skip = desk.get(memory::in_code(0x6C, at)); return skip == 0 || skip == 3; };
+    return paint(0x6210) && paint(0x621D) && paint(0x622A);
 }
 
 // Makes room below by moving the text up a line, if the pen is too low.
 inline bool make_room(Desk& desk, int needed) {
-    if (desk.get(memory::pen_y) + needed <= desk.window().height * 2 - 1) return true;
-    if (!scroll_up(desk, desk.pool, desk.window(), desk.frame())) return false;
+    if (std::uint8_t(desk.get(memory::pen_y) + needed) <= std::uint8_t(desk.window().height * 2 - 1)) return true;
+    if (!window_is_sensible(desk) || !scroll_up(desk, desk.pool, desk.window(), desk.frame())) return false;
     desk.put(memory::pen_y, desk.get(memory::pen_y) - 4); desk.port = 2;
     return true;
 }
@@ -284,8 +284,8 @@ inline bool type_letter(Desk& desk) {
     const std::uint8_t code = desk.get(memory::letter); const bool narrow = desk.get(memory::narrow_font), thick = desk.get(memory::text_modes) & bold;
     if (!has_font([&](std::uint32_t at) { return desk.get(at); }, narrow)) return false;
     const auto shape = text_letter(desk, code, narrow, thick);
-    const int x = desk.get(memory::pen_x) * 4 + desk.get(memory::pen_rest), next = x + shape.width;
-    if (code < 0x20 || (code >= 0x80 && language::is_japanese()) || shape.width > 9 || desk.get(memory::pen_rest) > 3 || next > 255) return false;
+    const int next = pen_after(desk.get(memory::pen_x), desk.get(memory::pen_rest), shape.width);      // nothing stops at the window's side: only spaces and hyphens start a new line
+    if (code < 0x20 || (code >= 0x80 && language::is_japanese()) || desk.get(memory::pen_rest) > 3) return false;
     if (!desk.get(memory::only_measuring)) {
         put_on_screen(desk);
         if (!paint(desk, shape, desk.get(memory::screen_x) * 4 + desk.get(memory::pen_rest), desk.get(memory::screen_y) * 4 + 2, name_of(code, narrow, thick))) return false;
@@ -404,8 +404,7 @@ inline std::optional<Effects> letter_width(std::span<const std::uint8_t> ram, Re
 
 // At a space or a hyphen: does the next word, A dots wide, still fit?
 inline std::optional<Effects> next_word(std::span<const std::uint8_t> ram, Registers in, const Tuning&) {
-    const int width = ram[memory::window_width], x = ram[memory::pen_x] * 4 + ram[memory::pen_rest];
-    if (width < 3 || width > 32 || x > 255) return std::nullopt;
+    const int width = ram[memory::window_width], x = pen_dots(ram[memory::pen_x], ram[memory::pen_rest]);
     const bool wide_margin = width == 30 && ram[memory::window_height] == 9 && ram[memory::line_start] == 2;
     Effects out; out.go_on = word_fits(x, in.a, width, wide_margin) ? 0x6411 : 0x6403;
     return out;
@@ -414,11 +413,10 @@ inline std::optional<Effects> next_word(std::span<const std::uint8_t> ram, Regis
 // Captions are typed twice: first only to measure them, which leaves the pen at
 // the end of the line. Then their window is made.
 inline std::optional<Effects> caption_window(std::span<const std::uint8_t> ram, Registers, const Tuning&) {
-    const int dots = ram[memory::pen_x] * 4 + ram[memory::pen_rest];
-    if (dots < 4 || dots > 244) return std::nullopt;
-    const auto caption = caption_for(dots);
+    const auto caption = caption_for(pen_dots(ram[memory::pen_x], ram[memory::pen_rest]));
     Effects out;
-    out.writes = {{memory::window_width, std::uint8_t(caption.width)}, {memory::window_left, std::uint8_t(caption.left)}, {memory::centred, std::uint8_t(caption.indent)}};
+    out.writes = {{memory::window_width, std::uint8_t(caption.width)}, {memory::window_left, std::uint8_t(caption.left)}};
+    if (caption.indent >= 0) out.writes.push_back({memory::centred, std::uint8_t(caption.indent)});
     return out;
 }
 
