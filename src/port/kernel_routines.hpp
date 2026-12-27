@@ -500,7 +500,7 @@ inline bool append_text(Core& m) { return copy_text(m, m.word(0x207E)); }
 inline bool copy_text_here(Core& m) { const int from = word_on_stack(m); m.word(at::call_place, from); m.word(0x207C, m.word(from + 2)); m.cpu.x = m.cpu.sp; m.cpu.y = 3; m.go_back(); m.come_back_to(m.cpu.pc); return copy_text(m, text_buffer); }
 // The number at $00 with y digits, at $7e, and a zero.
 inline bool write_digits(Core& m) {
-    if (m.cpu.y > 10) return false;
+    if (m.cpu.y > 121) return false;
     const int to = m.word(0x207E); m.put(to + m.cpu.y, 0);
     for (int i = m.cpu.y; i-- > 0;) { m.cpu.a = std::uint8_t(take_digit(m) | '0'); m.put(to + i, m.cpu.a); }
     m.cpu.y = 0xFF; m.cpu.nz(0xFF); return m.done(1000);

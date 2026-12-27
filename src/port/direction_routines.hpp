@@ -1297,7 +1297,10 @@ inline bool line_said(Machine m) {
     return task_over(m, stage, 100);
 }
 inline bool say_and_wait(Machine m) {                            // unpacks line n and prints it
-    if (!script_ready(m)) return false;
+    if (!my_turn(m) || !Script(game(m)).valid()) return false;
+    // None of the game's scripts has this command. It writes where the last letter on the screen was, window or
+    // not, and if the text takes its time, everything that runs meanwhile goes wrong. In a mod it is a line like any other.
+    if (mod_scripts::here(Script(game(m)).bank)) return say(m);
     Loaded stage(game(m)); const Script script(stage.ram); m.cpu.a = script.operand();
     stage.also(work(0x207E), 0x23); stage.also(work(0x207F), 0x31); stage.also(work(0x20AB), stage.ram[work(0x327A)]);
     return hand_over(m, stage, 0x655B, 60, 0x6549);

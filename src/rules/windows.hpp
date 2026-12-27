@@ -44,10 +44,12 @@ void bring_back_background(TextScreen&, const PictureMemory&, const Window&, int
 
 // A window just wide enough for one line of `dots`, in the middle of the screen.
 // `indent` is how many dots further right the line has to start to be centred.
+// The console counts in bytes: a line that is too long for the screen begins again
+// at 0 and gets a narrow window, or, right before that, the narrowest one and no indent (-1).
 struct Caption { int left, width, indent; };
 constexpr Caption caption_for(int dots) {
-    const int width = (dots + 4) / 8 + 1;
-    return {(32 - width) / 2, width, ((width - 1) * 8 - (dots - 4)) / 2};
+    const int width = ((dots + 3 + (dots >= 4)) & 0xFF) / 8 + 1, left_over = (width - 1) * 8 - ((dots - 4) & 0xFF);
+    return {(32 - width) / 2, width, left_over < 0 ? -1 : left_over / 2};
 }
 
 } // namespace ed

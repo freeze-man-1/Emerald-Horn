@@ -139,7 +139,7 @@ Told Storyteller::code(std::uint8_t c) {
     const auto number = [&](int which, char font) {
         const auto n = w.number(which);
         const int digits = n.digits ? n.digits : 6;
-        if (digits > 9) return Told::unable;
+        if (digits > 120) return Told::unable;                   // the place for it ends there, and the party begins
         return inside(font + digits_of(n.value, digits, n.digits ? w.japanese() ? ' ' : '~' : '\x1F'));
     };
     const char number_font = w.japanese() ? 6 : 4;

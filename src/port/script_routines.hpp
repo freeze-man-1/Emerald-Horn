@@ -62,6 +62,10 @@ inline bool command(Machine m) {
         if (!(m.get(quiet) & 4) && !(m.get(people_modes) & 1)) { if (m.get(0x3121)) m.cpu.pc = 0x60E9; else m.put(0x49AD, 0); }     // closes the windows
         return true;
     }
+    // The first commands of a script run in the turn of whoever started it. One that takes its time would
+    // put that one's place aside, and the console goes astray. The game's own scripts never begin with
+    // one; for those of mods it waits for the script's own first turn.
+    if (mod_scripts::here(m.get(bank + x)) && x != m.get(0x202C)) { remember_place(m, x); m.spend(60); give_way(m, 0x609B); return true; }
     int entry, back;
     if (code < 0xA0) { entry = (code & 0x80 ? 0x7A3A : 0x6894) + (code & 0x7F) * 2; back = 0x60C3; }
     else if (code < 0xB0) { entry = 0x6173 + (code & 15) * 2; back = 0x614C; }

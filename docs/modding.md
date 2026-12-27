@@ -107,6 +107,7 @@ have a number: `b22` is byte 22, `w35` word 35.
 | `s.say(text)` | the text alone, exactly as written |
 | `s.say(12, text)` | line 12 of this room. As long as the text is the game's, translations still work; changed, it is yours. `s.say(12)` says it as it is |
 | `s.clear()` | empties the window between two texts; `talk` does it by itself |
+| `s.sayAndWait(text)` | the same as `say`. The game knows this command but never uses it. A text needs no open window: one opens by itself, whichever way the script was started |
 | `s.ask(0)` | lets the player choose among the `{choice}`s of the text before it; `result()` is then the number |
 | `s.give(item)` `s.take(item)` `s.has(item)` | things by number. `s.if(s.has(9), ...)` works |
 | `s.giveMoney(n)` `s.takeMoney(n)` `s.hasMoney(n)` | |

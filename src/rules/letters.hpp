@@ -149,7 +149,12 @@ private:
 };
 inline LetterFinder letter_finder;
 
+// The pen counts dots in one byte: behind 255 it begins again at the window's left side.
+constexpr int pen_dots(int fours, int rest) { return (fours * 4 & 0xFF) + rest; }
+// Where the pen stands after a letter. A letter that ends exactly behind 255 loses a dot more there.
+constexpr int pen_after(int fours, int rest, int width) { const int to = (fours * 4 & 0xFF) + width; return (to + (to >> 8) + rest) & 0xFF; }
 // Whether a word still fits on the line; `x` and `width` in dots, the window in tiles.
-constexpr bool word_fits(int x, int width, int window_width, bool wide_margin) { return x + width <= 4 * (2 * window_width - 1 - wide_margin); }
+// In a window wider than the picture everything does.
+constexpr bool word_fits(int x, int width, int window_width, bool wide_margin) { const int half_tiles = (2 * window_width - 1 - wide_margin) & 0xFF; return half_tiles & 0x40 || x + width <= (half_tiles * 4 & 0xFF); }
 
 } // namespace ed
