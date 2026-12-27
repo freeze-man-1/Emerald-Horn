@@ -478,7 +478,7 @@ int main(int argc, char** argv) {
 #ifdef _WIN32
         std::wstring name(32768, 0); name.resize(GetModuleFileNameW(nullptr, name.data(), DWORD(name.size()))); const auto root = fs::path(name).parent_path();
 #else
-        const auto root = fs::canonical(argv[0]).parent_path();
+        const auto root = fs::canonical("/proc/self/exe").parent_path();
 #endif
         // --play: no window of ours first. --prepare --game=FILE --patch=FILE: the setup, without a window at all.
         // Anything else goes to the game.

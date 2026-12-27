@@ -47,12 +47,12 @@ def problems(path, release):
         return ['what people said while somebody played. This file stays with the player']
     if WRITTEN_OUT in path.parts or (suffix == '.js' and path.read_bytes().count(b'\nreplace("') > 30):
         return ["the game's own scripts. They stay with the player"]
-    if suffix in PROGRAMS and not release:
-        return ['programs do not belong in the repository']
     data = path.read_bytes()
-    if suffix in PROGRAMS:
-        # The version without game code is about 2 MB, the recompiled one more than 20.
-        return ['this program is so large that it must hold recompiled game code'] if len(data) > 10_000_000 else []
+    if suffix in PROGRAMS or data.startswith(b'\x7fELF'):          # Linux programs have no ending
+        if not release:
+            return ['programs do not belong in the repository']
+        # The version without game code is about 10 MB, the recompiled one more than 20.
+        return ['this program is so large that it must hold recompiled game code'] if len(data) > 12_000_000 else []
     found = [what for what, sign in SIGNS.items() if sign in data and path.name != 'check_no_game_data.py']
     text = data.decode('utf-8', 'replace')
     words = re.findall(r"[A-Z][A-Za-z']+(?: [A-Z][A-Za-z']+){0,3}", text)

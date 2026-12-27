@@ -84,7 +84,8 @@ begins and only reads the game's memory; what a line is and how the file looks i
 
 ## Building
 
-`scripts/build-windows.sh` builds the public Windows package on Linux. It contains no game
+`scripts/build-windows.sh` builds the public Windows package on Linux, `scripts/build-linux.sh` the Linux one
+(an AppImage). They contain no game
 code: what has not been rewritten yet runs from the player's own disc. Run
 `git config core.hooksPath .githooks` once, and git refuses commits with game data in them.
 

@@ -13,6 +13,9 @@ SETUP (once)
 3. Run EmeraldDragon.exe and choose both: your Emerald Dragon (Japan) (Rev 1), as one
    large .bin or as the .cue with a .bin for each track beside it, and that .xdelta file. You can also drop them on the window, or copy
    them into this folder first. Then press Set up the game.
+On Linux: put the AppImage in a folder of its own and start it. It makes a folder
+EmeraldHorn beside itself. Where this text says "this folder", that one is meant.
+An update replaces our own files there; one that you had changed is kept as .old.
 Windows may warn about an unknown app, because the program is not signed.
 Updating from an older build: copy your data folder over, and from the mods folder
 your own files, as far as you have them: menu-choices.txt, field-guide.txt,

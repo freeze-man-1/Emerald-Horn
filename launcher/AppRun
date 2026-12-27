@@ -1,0 +1,19 @@
+#!/bin/sh
+# Starts the Linux version. Unpacked (RecompLauncher does that) it runs right where it is.
+# As an AppImage it can't write beside itself, so it keeps a folder with everything in it:
+# EmeraldHorn beside the AppImage, or in ~/.local/share when nothing can be written there.
+here=$(dirname "$(readlink -f "$0")")
+if [ -n "$APPIMAGE" ]; then
+    beside=$(dirname "$APPIMAGE")
+    if [ -w "$beside" ]; then folder=$beside/EmeraldHorn; else folder=${XDG_DATA_HOME:-$HOME/.local/share}/EmeraldHorn; fi
+    if ! cmp -s "$here/files.txt" "$folder/files.txt"; then         # the first start, or another version
+        mkdir -p "$folder" || exit 1
+        (cd "$here" && while read -r _ file; do
+            # Somebody has changed this file of ours? Then theirs is kept as .old.
+            if [ -f "$folder/$file" ] && ! cmp -s "$file" "$folder/$file" && ! (cd "$folder" && grep -Fx "$(sha256sum "$file")" files.txt >/dev/null 2>&1); then cp -p "$folder/$file" "$folder/$file.old"; fi
+            mkdir -p "$(dirname "$folder/$file")" && cp --remove-destination "$file" "$folder/$file" || exit 1
+        done < files.txt) && cp "$here/files.txt" "$folder/files.txt" || exit 1
+    fi
+    here=$folder
+fi
+exec "$here/EmeraldDragon" "$@"

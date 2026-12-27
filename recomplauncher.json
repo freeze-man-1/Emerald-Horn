@@ -19,14 +19,14 @@
     }
   ],
   "prepare": {
-    "program": ["EmeraldDragon.exe"],
+    "program": ["EmeraldDragon.exe", "EmeraldHorn-x86_64.AppImage"],
     "args": ["--prepare", "--game={input:game}", "--patch={input:patch}"],
     "label": "The game from your disc, with the translation",
     "done": ["{data}/ed_en.cue"],
     "keeps_copy": true
   },
   "start": {
-    "program": ["EmeraldDragon.exe"],
+    "program": ["EmeraldDragon.exe", "EmeraldHorn-x86_64.AppImage"],
     "args": ["--play"],
     "opens": "game"
   },

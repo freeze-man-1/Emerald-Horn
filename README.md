@@ -10,7 +10,7 @@ shows what the original value is. **No part of the game is in here: you need you
 
 ## How to play
 
-You need Windows (64 bit), about 1 GB of free space, and two files:
+You need Windows or Linux (64 bit), about 1 GB of free space, and two files:
 
 1. **Your own disc image of Emerald Dragon (Japan) (Rev 1)**: one large `.bin`, or the `.cue` with a
    `.bin` for each track beside it.
@@ -20,8 +20,11 @@ You need Windows (64 bit), about 1 GB of free space, and two files:
 
 Then:
 
-1. Download the zip from [Releases](../../releases/latest) and extract it to a folder you can write to.
-2. Start `EmeraldDragon.exe` and choose the two files.
+1. Get the download from [Releases](../../releases/latest).
+   - **Windows:** extract the zip to a folder you can write to and start `EmeraldDragon.exe`.
+   - **Linux:** put the `.AppImage` in a folder of its own, make it executable and start it. It makes a folder
+     `EmeraldHorn` beside itself for your saves and mods.
+2. Choose the two files.
 3. Press **Set up the game**, then **Play**.
 
 Windows may warn about an unknown app, because the program isn't signed. You don't need a System Card
@@ -61,8 +64,8 @@ A few are on at first, such as the map, rewind and the mouse. **Set everything t
 **Where are my saves?** In the folder `data`, or `recompdata` with RecompLauncher. To update, keep that folder
 and your own files in `mods` (listed in `README.txt`).
 
-**Does it run on Linux or the Steam Deck?** There is only a Windows version. It also runs
-with Wine. Proton and the Steam Deck aren't tested yet.
+**Does it run on Linux or the Steam Deck?** Yes, there is a Linux version for PCs from 2022 on
+(glibc 2.35). The Steam Deck isn't tested yet.
 
 **Something is wrong?** Open an [issue](../../issues) and say where you were and what you did. A screenshot (F12)
 helps. Please don't attach the game itself: no disc image, no quick saves.
@@ -70,7 +73,7 @@ helps. Please don't attach the game itself: no disc image, no quick saves.
 ## For developers
 
 [How it works](docs/how-it-works.md) explains the code, the game's rules, and how to build.
-`scripts/build-windows.sh` makes the Windows version on Linux.
+`scripts/build-windows.sh` and `scripts/build-linux.sh` make the two versions, both on Linux.
 
 ## Thanks and license
 
