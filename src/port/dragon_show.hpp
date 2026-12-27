@@ -2,7 +2,8 @@
 // it, so the port draws it over the battlefield, after the SNES game's: the party runs off, lights
 // circle Atrushan, a glow bursts, and he is a dragon. One blow for every enemy; then fire comes
 // from all sides and leaves again as whirling balls (red), or goes round him (silver), or crystals close around one enemy after
-// the other (violet), or his likeness flies out and bites them (golden). The dragon himself is the one of the
+// the other (violet), or his likeness flies out and bites them (golden).
+// The black one's is not after the SNES game: claws tear the air open, and what is behind swallows them. The dragon himself is the one of the
 // opening scene, read from the player's disc, in other colours.
 //
 // The rules have decided everything before; turn_player.hpp asks next() what to do and lets the
@@ -40,7 +41,7 @@ public:
     struct Hit { int who, damage; };
     // When everything happens, in pictures (60 a second).
     static constexpr int gone = 45, lights = 45, glow = 110, burst = 200, changed = 240, all_red = 290, clear_again = 380, first_blow = 400, blow = 56,
-        fire_comes = 40, flash = 12, balls = 90, sparks = 210, whirl = 110, back_to_him = 34, party_returns = 60, all_back = 100;
+        fire_comes = 40, flash = 12, balls = 90, sparks = 210, whirl = 110, tears = 50, opens = 110, swallows = 96, closes = 44, back_to_him = 34, party_returns = 60, all_back = 100;
 
     void begin(int which, int who) { *this = {}; was_fighting_ = 1; which_ = which; actor_ = who; on_ = running_ = true; }
     template <class E> void add(const E& e) {
@@ -57,10 +58,11 @@ public:
     int fire() const { return first_blow + int(strikes.size()) * blow; }
     int storm() const { return fire() + fire_comes; }                 // the flash, then the red air
     int balls_go() const { return storm() + flash * 2; }
-    int breath() const { return which_ == violet ? 130 : which_ == golden ? 150 : 60; }        // for each enemy
+    int breath() const { return which_ == violet ? 130 : which_ == golden ? 150 : which_ == black ? 40 : 60; }        // for each enemy
     int lands() const { return which_ == violet ? 72 : which_ == golden ? 90 : 0; }           // when it is hit, after that began
-    int first_breath() const { return which_ == violet ? fire() + sparks : which_ == silver ? fire() + whirl : which_ == golden ? fire() + 30 : balls_go() + balls; }
-    int last() const { return leaving ? all_back : first_breath() + int(breaths.size()) * breath() + 20; }
+    int first_breath() const { return which_ == violet ? fire() + sparks : which_ == silver ? fire() + whirl : which_ == golden ? fire() + 30 : which_ == black ? fire() + opens : balls_go() + balls; }
+    int last() const { return leaving ? all_back : first_breath() + int(breaths.size()) * breath() + (which_ == black ? swallows + closes : 20); }
+    bool swallowed(const Hit& h) const { return which_ == black && h.damage; }
     bool is_dragon() const { return on_ && (leaving ? clock < back_to_him : clock >= changed); }
 
     // What the game has to do now. Sounds and shaking enemies are its own.
@@ -78,6 +80,7 @@ public:
         if (running_) clock = std::min(clock + (ram[memory::work(0x2228)] & 1 ? 3 : 1), last());
         const int away = leaving ? (all_back - 6 - clock) * 5 : clock * 4;
         place(ram, std::clamp(away, 0, 180), leaving ? clock < back_to_him + 8 : clock >= changed);
+        if (leaving || clock >= last() - closes - 4) for (const auto& h : breaths) if (swallowed(h)) { ram[of_figure(ram, 0x2D41, h.who)] = 300 & 0xFF; ram[of_figure(ram, 0x2D61, h.who)] = 300 >> 8; }
     }
 
     // Every battle he may do it again. Seen from the fight's beginning only: a state loaded within a fight knows better.
@@ -109,11 +112,17 @@ private:
         at(lights, sound, 0x1A); at(burst, sound, 0x1C);
         for (std::size_t i = 0; i < strikes.size(); ++i) { at(first_blow + int(i) * blow, sound, 0x13); at(first_blow + int(i) * blow, hurts, strikes[i].who); }
         at(fire(), sound, 0x1B); if (which_ == red) { at(storm(), sound, 0x1C); at(balls_go(), sound, 0x1B); }
+        if (which_ == black) {
+            for (int i = 1; i < 4; ++i) at(fire() + i * 9, sound, 0x17);
+            at(fire() + tears, sound, 0x1C);
+        }
         for (std::size_t i = 0; i < breaths.size(); ++i) {
             const int begins = first_breath() + int(i) * breath(); if (which_ == violet) { at(begins, sound, 0x15); at(begins + 36, sound, 0x1C); }
             if (which_ == golden) { at(begins, sound, 0x16); at(begins + 24, sound, 0x17); at(begins + 54, sound, 0x17); }
+            if (which_ == black) { at(begins, sound, breaths[i].damage ? 0x1B : 0x15); continue; }
             at(begins + lands(), sound, 0x13); at(begins + lands(), hurts, breaths[i].who);
         }
+        if (which_ == black) at(last() - closes, sound, 0x1C);
         at(last() + 1, over, 0);
     }
     int which_ = 0, actor_ = 0; bool on_ = false, running_ = false, placed_ = false; int was_fighting_ = -1;

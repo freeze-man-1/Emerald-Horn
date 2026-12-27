@@ -866,7 +866,7 @@ bool BattleEngine::sleep_item() {
 
 // Atrushan's dragon. Everything is known before it is shown, so the cues come in one piece.
 bool BattleEngine::dragon_attack(int which) {
-    if (which < 0 || which >= dragon::kinds || !dragon::keepsakes[which].cost || me().slowed & dragon::used || !dragon::healthy(me())) return false;
+    if (which < 0 || which >= dragon::kinds || me().slowed & dragon::used || !dragon::healthy(me())) return false;
     std::vector<int> enemies; each_enemy([&] { enemies.push_back(s.target); });
     if (enemies.empty()) return false;
     for (std::size_t i = enemies.size(); i > 1; --i) std::swap(enemies[i - 1], enemies[s.random.below(std::uint8_t(i))]);       // in no order
@@ -879,6 +879,7 @@ bool BattleEngine::dragon_attack(int which) {
     const auto apart = [](int a, int wide, int b, int broad) { return std::max({b - (a + wide), a - (b + broad), 0}); };
     const Box mine = box_of(me()); const int blast = which == dragon::silver ? 95 + s.random.below(11) : dragon::keepsakes[which].damage;
     for (const int who : enemies) {
+        if (which == dragon::black) { hit(Cue::dragon_breathes, who, dragon::resists(at(who).type) ? 0 : at(who).hp); continue; }      // 0 = resists
         const Box theirs = box_of(at(who)); const int x = apart(mine.x, mine.width, theirs.x, theirs.width), y = apart(mine.y, mine.height, theirs.y, theirs.height);
         if (which != dragon::silver || x * x + y * y <= dragon::silver_reach * dragon::silver_reach) hit(Cue::dragon_breathes, who, part(blast, tuning.actions.party_magic_damage_percent));
     }
@@ -887,7 +888,12 @@ bool BattleEngine::dragon_attack(int which) {
     me().hp = dragon::hp_afterwards(me(), which);
     spend(std::max(action_points_for(s.field, s.actor, tuning.turns) * dragon::keepsakes[which].points / 256, 1));
     refresh_panel(s.actor);
-    for (const int who : enemies) if (!at(who).hp) { s.target = std::uint8_t(who); defeat_target(); }
+    for (const int who : enemies) {
+        s.target = std::uint8_t(who); const bool stays = which == dragon::black && dragon::resists(target().type);
+        if (stays && target().hp) message_on_target(0x49);
+        else if (which == dragon::black && !stays) { target().status = status::defeated; message_on_target(0x18); cue(Cue::finish_effects); remove_target(); }      // it is gone already
+        else if (!target().hp) defeat_target();
+    }
     cue(Cue::dragon_goes, which, s.actor);
     return true;
 }

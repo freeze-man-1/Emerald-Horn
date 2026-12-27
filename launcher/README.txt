@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, build 43: Dragon attacks as on the SNES; Manual or Auto for each character; no more slowdown with the live map and the goal's trail, full rooms, very long texts, a second beam and mods' rarer commands no longer run original code, mods can talk without an open window; since 39: one bag for everybody with counted items, mods in JavaScript)
+EMERALD DRAGON - PC PORT (static recompilation, build 44: Dragon attacks as on the SNES; Manual or Auto for each character; no more slowdown with the live map and the goal's trail, full rooms, very long texts, a second beam and mods' rarer commands no longer run original code, mods can talk without an open window; since 39: one bag for everybody with counted items, mods in JavaScript)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
@@ -139,7 +139,8 @@ IN-GAME MENU (F1)
   give him in the story. "Dragon" on his menu lists the ones you own. He needs
   90% of his HP, it costs half of it or more, and works once in a battle.
   Every enemy gets a blow, then the dragon's own attack. The Black Dragon's
-  isn't made yet. "All, to try them" lists them without owning them.
+  is our own idea: it swallows every enemy that isn't a boss.
+  "All, to try them" lists them without owning them.
   Allies get stronger too (under Rewards): in the original only Atrushan and
   Tamrin gain levels. With this on, the others keep growing once Atrushan has
   passed them.

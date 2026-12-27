@@ -134,7 +134,8 @@ IN-GAME MENU (F1)
   give him in the story. "Dragon" on his menu lists the ones you own. He needs
   90% of his HP, it costs half of it or more, and works once in a battle.
   Every enemy gets a blow, then the dragon's own attack. The Black Dragon's
-  isn't made yet. "All, to try them" lists them without owning them.
+  is our own idea: it swallows every enemy that isn't a boss.
+  "All, to try them" lists them without owning them.
   Allies get stronger too (under Rewards): in the original only Atrushan and
   Tamrin gain levels. With this on, the others keep growing once Atrushan has
   passed them.

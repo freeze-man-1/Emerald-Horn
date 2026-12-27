@@ -26,7 +26,7 @@ template <class Look> std::vector<int> dragons(Look look) {
     std::vector<int> all; if (memory::dragon_attacks == dragon::off) return all;
     for (int i = 0; i < dragon::kinds; ++i) {
         const auto& k = dragon::keepsakes[i]; const bool owned = look(0xECF4 + (k.story_flag >> 3)) >> (k.story_flag & 7) & 1;
-        if (k.cost && (owned || memory::dragon_attacks == dragon::all_of_them)) all.push_back(dragon::first_order + i);
+        if (owned || memory::dragon_attacks == dragon::all_of_them) all.push_back(dragon::first_order + i);
     }
     return all;
 }

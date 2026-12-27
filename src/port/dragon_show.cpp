@@ -56,11 +56,12 @@ public:
     bool somebody(int x, int y) const { return all[std::size_t((y - top) * wide + x - left)]; }
     static bool inside(int x, int y) { return x >= left && x < right && y >= top && y < bottom; }
     std::uint8_t* at(int x, int y) { return &frame.rgb[(std::size_t(y) * frame.width + std::size_t(x + shift)) * 3]; }
-    void dot(int x, int y, Colour c) { if (inside(x, y)) { auto* to = at(x, y); to[0] = std::uint8_t(c.r); to[1] = std::uint8_t(c.g); to[2] = std::uint8_t(c.b); } }
+    bool behind_them = false;                                          // draws only where nobody stands
+    void dot(int x, int y, Colour c) { if (inside(x, y) && !(behind_them && somebody(x, y))) { auto* to = at(x, y); to[0] = std::uint8_t(c.r); to[1] = std::uint8_t(c.g); to[2] = std::uint8_t(c.b); } }
     void disc(float x, float y, float r, Colour c) { for (int dy = int(-r); dy <= int(r); ++dy) for (int dx = int(-r); dx <= int(r); ++dx) if (float(dx * dx + dy * dy) <= r * r) dot(int(x) + dx, int(y) + dy, c); }
 
     // The ground, not the figures: more of the colour `tint` by `red`, within `radius` of x, y; whiter by `white`; and it trembles in the heat.
-    void ground(float red, int x0, int y0, float radius, float white, float heat, int clock, std::array<float, 3> tint = {1, 0, 0}) {
+    void ground(float red, int x0, int y0, float radius, float white, float heat, int clock, std::array<float, 3> tint = {1, 0, 0}, float covers = .3f) {
         if (red <= 0 && white <= 0 && heat <= 0) return;
         std::vector<std::uint8_t> old(std::size_t(wide * 3));
         for (int y = top; y < bottom; ++y) {
@@ -69,7 +70,7 @@ public:
             for (int x = left; x < right; ++x) if (!somebody(x, y)) {
                 int from = std::clamp(x + sway, left, right - 1); if (somebody(from, y)) from = x;
                 const auto* c = &old[std::size_t((from - left) * 3)]; const bool lit = float((x - x0) * (x - x0) + (y - y0) * (y - y0)) <= radius * radius;
-                const float r = lit ? red : 0, keep = 1 - r * .3f, more = white * 255; auto* to = at(x, y);
+                const float r = lit ? red : 0, keep = 1 - r * covers, more = white * 255; auto* to = at(x, y);
                 for (std::size_t i = 0; i < 3; ++i) to[i] = level(float(c[i]) * (keep + (1 - keep) * tint[i]) + r * 220 * tint[i] + more);
             }
         }
@@ -128,6 +129,57 @@ public:
             if (lunge) for (int i = 0; i < 5; ++i) { const int a = scatter(age / 2 * 7 + i); disc(float(b.x + b.w / 2 + a % 9 - 4), float(b.y + b.h / 2 + a / 16 % 9 - 4), 1, i & 1 ? Colour{146, 255, 182} : Colour{36, 182, 109}); }
         } else figure(to_x, to_y, away_facing, golden, false, true);
     }
+    // The other side: arms of dark violet wind into a black middle, x0, y0.
+    static Colour beyond(float dx, float dy, int clock) {
+        constexpr Colour shades[] = {{0, 0, 0}, {36, 0, 36}, {36, 0, 73}, {73, 0, 109}, {109, 36, 182}, {182, 109, 255}};
+        const float far = std::sqrt(dx * dx + dy * dy); if (far < 7) return shades[0]; if (far < 9) return shades[5];
+        const float arms = std::sin(2 * std::atan2(dy, dx) + std::log(far) * 6 + float(clock) * .13f), fine = std::sin(5 * std::atan2(dy, dx) - std::log(far) * 9 + float(clock) * .07f);
+        return shades[std::clamp(int(1.4f + arms * 1.5f + fine * .7f + 12 / far), 0, 4)];
+    }
+    struct Rift { int x, y, clock; float radius; };
+    // Three claw marks, one after the other.
+    void claws(const Rift& r, int age) {
+        behind_them = age >= Show::tears;
+        for (int k = 0; k < 3; ++k) {
+            const float drawn = std::clamp(float(age - 9 * (k + 1)) / 8, 0.f, 1.f); if (drawn <= 0) continue;
+            for (int pass = 0; pass < 2; ++pass) for (float f = 0; f <= drawn; f += .008f) {
+                const float across = 4 * f * (1 - f), wide = across * (1.5f + float(std::max(age - 34, 0)) * .15f) + (pass ? 0 : 1.5f);
+                const float x = float(r.x) + float(k - 1) * 22 + 34 - f * 68 + across * 6, y = float(r.y) - 48 + f * 96; disc(x, y, wide, pass ? Colour{0, 0, 0} : Colour{182, 109, 255});
+            }
+        }
+        behind_them = false;
+    }
+    // The rift spreads, and pulls in one enemy after the other. `ages` says since when; `stays` who doesn't go.
+    void rift(const Rift& r, const std::vector<Show::Hit>& hits, const std::vector<int>& ages) {
+        std::vector<Box> boxes; for (const auto& h : hits) boxes.push_back(enemy(h.who));
+        std::vector<signed char> whose(std::size_t(wide * high), -1); const std::vector<std::uint8_t> old(frame.rgb);
+        const auto apart = [](int v, int from, int size) { return std::max({from - v, v - (from + size - 1), 0}); };
+        for (int y = top; y < bottom; ++y) for (int x = left; x < right; ++x) {
+            const std::size_t i = std::size_t((y - top) * wide + x - left); int near = 24;
+            if (all[i]) for (std::size_t k = 0; k < boxes.size(); ++k) if (const int d = apart(x, boxes[k].x, boxes[k].w) + apart(y, boxes[k].y, boxes[k].h); d < near) { near = d; whose[i] = static_cast<signed char>(k); }
+            const float dx = float(x - r.x), dy = float(y - r.y), far = std::sqrt(dx * dx + dy * dy); if (far > r.radius) continue;
+            if (all[i] && (whose[i] < 0 || ages[std::size_t(whose[i])] < 0)) continue;                     // still stands there
+            dot(x, y, far > r.radius - 2 ? Colour{219, 182, 255} : beyond(dx, dy, r.clock));
+        }
+        for (int i = 0; i < 28; ++i) {                                // sparks fall in
+            const float t = float((r.clock * 2 + scatter(i) % 90) % 90) / 90, far = (1 - t * t) * 110, turn = float(scatter(i + 40)) + t * 4; if (far > r.radius) continue;
+            const int x = r.x + int(std::cos(turn) * far), y = r.y + int(std::sin(turn) * far); if (inside(x, y) && whose[std::size_t((y - top) * wide + x - left)] < 0) dot(x, y, {219, 182, 255});
+        }
+        for (std::size_t k = 0; k < hits.size(); ++k) {
+            const int age = ages[k]; if (age < 0) continue;
+            const bool goes = hits[k].damage != 0; const float u = goes ? std::clamp(float(age) / Show::swallows, 0.f, 1.f) : 0; if (u >= 1) continue;
+            const auto& b = boxes[k]; const float cx = float(b.x) + float(b.w) / 2, cy = float(b.y) + float(b.h) / 2, way = std::atan2(float(r.y) - cy, float(r.x) - cx), pull = u * u;
+            const float x0 = cx + (float(r.x) - cx) * pull, y0 = cy + (float(r.y) - cy) * pull, along = (1 - pull) * (1 + 1.6f * u), across = (1 - pull) * (1 - .25f * u) + .05f, spin = u * u * u * 5;
+            const float shake = goes ? 4 * u * (1 - u) * 4 : age < 40 ? 2.5f : 0;
+            for (int y = std::max(int(y0) - 48, top); y < std::min(int(y0) + 48, bottom); ++y) for (int x = std::max(int(x0) - 48, left); x < std::min(int(x0) + 48, right); ++x) {
+                const float dx = float(x) - x0, dy = float(y) - y0, a = (dx * std::cos(way) + dy * std::sin(way)) / along, p = (dy * std::cos(way) - dx * std::sin(way)) / across;
+                const int fx = int(std::lround(cx + a * std::cos(way + spin) - p * std::sin(way + spin) + shake * std::sin(float(y) * .5f + float(age) * .5f))), fy = int(std::lround(cy + a * std::sin(way + spin) + p * std::cos(way + spin)));
+                if (!inside(fx, fy) || whose[std::size_t((fy - top) * wide + fx - left)] != static_cast<signed char>(k)) continue;
+                const auto* c = &old[(std::size_t(fy) * frame.width + std::size_t(fx + shift)) * 3]; const float dim = 1 - .6f * u;
+                dot(x, y, {level(float(c[0]) * dim + 50 * u), level(float(c[1]) * dim), level(float(c[2]) * dim + 90 * u)});
+            }
+        }
+    }
     // Glitter that blows over the field from the top right.
     void glitter(int age) {
         for (int i = 0; i < 26; ++i) {
@@ -184,7 +236,7 @@ void draw(const pce::DesktopFrameInput& input, pce::VideoFrame& frame) {
     if (t < Show::first_blow) {                                       // the change
         const float radius = t < Show::burst ? 24 * along(t, Show::glow, Show::glow + 40) : 24 + 200 * along(t, Show::burst, Show::all_red);
         const float red = t < Show::burst ? .4f : t < Show::all_red ? .4f + .6f * along(t, Show::burst, Show::burst + 40) : 1 - along(t, Show::all_red + 20, Show::clear_again);
-        if (t >= Show::glow) p.ground(red, x, y, radius, 0, 0, t, s.which() == silver ? std::array{1.f, 1.f, 1.f} : s.which() == golden ? std::array{1.f, 1.f, 0.f} : s.which() == violet ? std::array{1.f, 0.f, 1.f} : std::array{1.f, 0.f, 0.f});
+        if (t >= Show::glow) p.ground(red, x, y, radius, 0, 0, t, s.which() == silver ? std::array{1.f, 1.f, 1.f} : s.which() == golden ? std::array{1.f, 1.f, 0.f} : s.which() == black ? std::array{.2f, 0.f, .4f} : s.which() == violet ? std::array{1.f, 0.f, 1.f} : std::array{1.f, 0.f, 0.f}, s.which() == black ? 1.f : .3f);
         if (t >= Show::lights && t < Show::burst) for (int k = 0; k < 2; ++k) {      // two lights, wide at first
             const float turn = float(t) * .13f + float(k) * pi, far = 22 - 12 * along(t, Show::lights, Show::burst);
             p.disc(float(x) + std::cos(turn) * far, float(y) + std::sin(turn) * far * .8f, 3 + 1.8f * std::sin(turn), {109, 182, 255});
@@ -199,6 +251,13 @@ void draw(const pce::DesktopFrameInput& input, pce::VideoFrame& frame) {
         if (t >= s.fire()) p.glitter(t - s.fire());
         for (std::size_t i = 0; i < s.breaths.size(); ++i) if (const int age = t - s.first_breath() - int(i) * s.breath(); age >= 0 && age < 54) p.crystals(s.breaths[i], age);
         breath(); return;
+    }
+    if (s.which() == black) {
+        const int age = t - s.fire(), closing = end - Show::closes; const float radius = t < closing ? 175 * along(age, Show::tears, Show::opens) : 175 * (1 - along(t, closing, end - 8));
+        const Painter::Rift rift{(left + right) / 2, top + 52, t, radius};
+        if (age >= 0 && age < Show::opens) p.claws(rift, age);
+        if (age >= Show::tears && radius > 0) { std::vector<int> ages; for (std::size_t i = 0; i < s.breaths.size(); ++i) ages.push_back(t - s.first_breath() - int(i) * s.breath()); p.rift(rift, s.breaths, ages); }
+        dragon(age < 0 ? facing_us : away_facing, false); blows(); return;
     }
     if (s.which() == golden) {
         dragon(t < s.fire() ? facing_us : away_facing, false); blows();
