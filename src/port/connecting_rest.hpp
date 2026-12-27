@@ -355,8 +355,9 @@ inline bool price_known(Core& m) {
 // An enemy that joined or guards: what it does in a fight.
 // @6e:77e0 command: usual actions
 inline bool usual_actions(Core& m) { m.cpu.a = m.get(0x3280); m.push(m.cpu.y); return call(m, 0x77E4, 0x7620, 15); }
+// Nobody like that in the party: nothing happens. (The original filled an empty place with whatever came before its table.)
 // @6e:77e7 command: usual actions, whose
-inline bool usual_actions_of(Core& m) { m.cpu.y = m.pop(); return other_bank(m, 0x77E8, 0x70); }
+inline bool usual_actions_of(Core& m) { m.cpu.y = m.pop(); if (m.cpu.p & pce::C || !m.get(0xE80A + m.cpu.x)) return next_command(m, 1); return other_bank(m, 0x77E8, 0x70); }
 // @6e:77bc command: four actions
 inline bool four_actions(Core& m) { m.push(m.cpu.y); m.cpu.a = m.get(0x3280); return call(m, 0x77C0, 0x7620, 15); }
 // @6e:77c3 command: four actions, whose
