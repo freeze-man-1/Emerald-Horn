@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, build 38: allies you move have their magic in the fight menu, films keep in step with the voices, all chests counted, clean subtitle band, the dotted way fits the party and goes around)
+EMERALD DRAGON - PC PORT (static recompilation, build 39: one bag for everybody with counted items, mods in JavaScript, the game's scripts can be written out from the Mods page; since 38: allies you move have their magic in the fight menu)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
@@ -291,6 +291,13 @@ MODDING
 
   Three ready-made mods are in the mods folder: easy, hard and quick-battles.
   mods\README.txt says how to make your own.
+
+  Scenes, conversations and live rules are written in JavaScript: F1 > Mods.
+  "Write out the game's scripts" makes mods\game-scripts from your own disc, every
+  script of the game to read and to copy from (keep those files for yourself).
+  "Reload mods" reads your changes while the game runs, and a mistake is shown
+  with its file and line. mods\MODDING.md explains it all; the folder
+  mods\example-javascript is a small mod to start from.
 
 DEBUG MENU
   The developers left a hidden menu in the game. Switch on

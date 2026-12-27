@@ -9,6 +9,7 @@
 // `verify` mode lets the original run the pass, writes down everything it does,
 // and then has the C++ rules replay it with the same random numbers.
 #pragma once
+#include "../rules/mod_hooks.hpp"
 #include "original_cues.hpp"
 #include "pce/runtime.hpp"
 #include <algorithm>
@@ -126,7 +127,7 @@ private:
             return {std::uint16_t(next == Next::turn_over ? 0x640B : 0x669D), false, next == Next::arrival}; }
         case Kind::party: { const auto next = engine.party_pass();
             return {std::uint16_t(next == Next::manual ? 0x6439 : next == Next::turn_over ? 0x640B : 0x64CB)}; }
-        case Kind::item: { const bool used = engine.use_item(); return {std::uint16_t(used ? 0x6B38 : 0x6B1D), !used}; }
+        case Kind::item: { const bool used = engine.use_item(); if (used) mod_hooks::used(s.item, s.item_user); return {std::uint16_t(used ? 0x6B38 : 0x6B1D), !used}; }
         case Kind::escape: engine.try_escape(); return {0x6A43};
         case Kind::attack: engine.attack_target(); return {};
         }

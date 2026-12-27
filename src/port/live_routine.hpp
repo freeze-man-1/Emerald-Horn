@@ -15,7 +15,11 @@ struct Machine {
     unsigned* owed = nullptr;                                                           // if set, the time is only noted here, see WorkTime
     bool spaced = false;                                                                // the original does so much between two words that the chip keeps it waiting half as long; measured with whole films
     static constexpr unsigned write_time = 22;                                          // with the usual wait for the graphics chip; keeps films in step with the voices
-    std::uint8_t get(int at) { return bus.read(cpu, std::uint16_t(at)); }              // by the address the original uses
+    std::uint8_t get(int at) {                                                          // by the address the original uses
+        const auto bank = cpu.mpr[std::size_t(at >> 13 & 7)];
+        if (bank >= 0x90 && bank < 0xF0) return (*bus.bytes)[std::size_t(bank) << 13 | std::size_t(at & 0x1FFF)];      // where scripts of mods lie (mod_scripts.hpp): the console has nothing there
+        return bus.read(cpu, std::uint16_t(at));
+    }
     void put(int at, int value) { bus.write(cpu, std::uint16_t(at), std::uint8_t(value)); }
     int word(int at) { return get(at) | get(at + 1) << 8; }
     void word(int at, int value) { put(at, value); put(at + 1, value >> 8); }

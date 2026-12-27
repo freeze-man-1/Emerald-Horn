@@ -28,7 +28,10 @@ inline bool finished(Screen& s, int value) {
     leave_result(s, value); s.set(waiting_for_us, s.look(waiting_for_us) - 1);
     return s.go(0x54E1);                                             // this task ends
 }
+inline constexpr int came_back = 0xFE;                              // see who_gives
 inline bool answered_with(Screen& s, int value) { s.bit(0x2082, 7, false); return finished(s, value); }
+
+inline bool at_once(Screen& s, int value) { leave_result(s, value); return next_command(s); }      // without having asked
 
 // Where in the marching order the wanted member is, or -1.
 inline int place_of(Screen& s, int member) {
@@ -65,6 +68,14 @@ inline bool show_belongings(Screen& s) {
     const int place = place_of(s, s.look(wanted_member));
     if (place < 0) return answered_with(s, nothing);
     const int rate = s.look(sell_rate), slot = slot_at(s, place);
+    if (one_bag()) {                                                 // everything there is, once each
+        in_menu_bank(s, [&] {
+            using namespace item_list; s.set(worn, 0); s.set(owner, slot); s.set(sell_rate_here, rate);
+            int n = 0; for (const int number : all_things(s)) if (n < 0x7C) s.set(list + n++, number);
+            s.set(list_length, n); open_goods(s, true);
+        });
+        return s.wait(0x75F2);
+    }
     in_menu_bank(s, [&] {
         using namespace item_list;
         s.set(worn, 0); s.set(owner, slot); int n = 0; s.set(0x7077, slot * bag_size + bag_size);
@@ -78,10 +89,14 @@ inline bool show_belongings(Screen& s) {
     return s.wait(0x75F2);
 }
 inline bool sold(Screen& s, int a) {
-    if (a & 0x80) return answered_with(s, a == nothing ? nothing : went_back);
-    const int n = a - 1, price = s.look(item_list::tops + n) | s.look(item_list::prices + n) << 8;
+    if (a & 0x80) { if (one_bag()) s.set(position_in_bags, came_back); return answered_with(s, a == nothing ? nothing : went_back); }
+    const int n = a - 1, price = one_bag() ? look_up(s, s.look(list + n)).price * s.look(sell_rate) >> 8 : s.look(item_list::tops + n) | s.look(item_list::prices + n) << 8;
     s.set16(price_shown, price); s.set(price_shown + 2, 0);
     if (!price) return answered_with(s, worthless);
+    if (one_bag()) {
+        const int slot = slot_at(s, 0), number = s.look(list + n), at = stock(s).bring(number, slot); if (at < 0) return s.give_up();
+        s.set(position_in_bags, slot * bag_size + at); return answered_with(s, number);
+    }
     s.set(position_in_bags, s.look(item_list::bag_places + n));
     return answered_with(s, s.look(list + n));
 }
@@ -99,7 +114,12 @@ inline bool end_row(Screen& s) { s.bit(0x2080, 1, true); return letters::new_lin
 inline int room_in_bag(const Screen& s, int slot) { int free = 0; for (int i = 0; i < bag_size; ++i) free += !s.look(bags + slot * bag_size + i); return free; }
 inline bool can_wear(Screen& s, int slot) { const auto info = look_up(s, s.look(chosen_thing)); return info.usable_by(s.look(member_type + slot)); }
 
+// With one bag for everybody it doesn't matter who sells. After "back" on the list the shop asks once more: that is the end then.
 inline bool who_gives(Screen& s) {
+    if (one_bag()) {
+        if (s.look(position_in_bags) == came_back) { s.set(position_in_bags, 0); return at_once(s, went_back); }
+        if (stock(s).make_room(slot_at(s, 0), 1)) return at_once(s, s.look(member_type + slot_at(s, 0)));      // the storehouse asks, too, and again if there is no room
+    }
     s.open_window(s.look(0x2077), s.look(0x2078), either(9, 7), 11);
     in_menu_bank(s, [&] {
         s.set(0x792A, 0); for (int i = 0; i < party_slots; ++i) s.set(0x7925 + i, slot_at(s, i));
@@ -114,6 +134,8 @@ inline bool who_gives(Screen& s) {
 }
 // Grey: the bag is full. Another colour: could carry it, but not use it.
 inline bool who_carries(Screen& s) {
+    if (one_bag()) for (int slot = 0; slot < party_slots; ++slot) if (active(s, slot)) stock(s).make_room(slot, 1);
+    if (one_bag() && !(memory::read_item(s.game_before(), s.look(chosen_thing)).kind & 15) && room_in_bag(s, slot_at(s, 0))) return at_once(s, s.look(member_type + slot_at(s, 0)));      // only what is worn is for somebody
     s.open_window(s.look(0x2077), s.look(0x2078), either(11, 9), 11);
     in_menu_bank(s, [&] {
         s.pen(1, 1);
@@ -179,7 +201,7 @@ inline bool show_bag(Screen& s) {
     return s.wait(0x7753);
 }
 inline bool put_in(Screen& s, int a) {
-    if (a & 0x80) return finished(s, went_back);
+    if (a & 0x80) { if (one_bag()) s.set(position_in_bags, came_back); return finished(s, went_back); }
     const int at = s.look(place_in_order) * bag_size + a - 1; s.set(position_in_bags, at);
     return finished(s, s.look(bags + at));
 }

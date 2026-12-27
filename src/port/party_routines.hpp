@@ -155,6 +155,13 @@ ED_ROUTINE(discard_equipped, wearable_in_a) {
     c.out.carry = !c.rules.discard_equipped(c.slot_at(c.place()), where);
 }
 
+// "One bag for everybody": what a member is asked for may lie elsewhere.
+inline auto stock(Party& p) {
+    const auto place = [&p](int at) -> std::uint8_t& { return at < 40 ? p.members[std::size_t(at / 8)].bag[std::size_t(at % 8)] : p.storage[std::size_t(at - 40)]; };
+    return SharedBag([place](int at) { return int(place(at)); }, [place](int at, int item) { place(at) = std::uint8_t(item); }, [&p](int slot) { return p.members[std::size_t(slot)].type != 0; });
+}
+inline void fetch(Party& p, int slot, int item) { stock(p).bring(item, slot); }
+
 // ---- bags. Some routines count positions across all bags, eight to a member.
 inline bool bag_position(const PartyCall& c) { return with_place(c); }
 ED_ROUTINE(take_from_bag, bag_position) { c.rules.take(c.slot_at(c.place()), c.in.a & 7); }
@@ -174,6 +181,7 @@ ED_ROUTINE(give_item, with_slot) {
     c.out.carry = space == nowhere; c.out.y = std::uint8_t(c.slot() * bag_size + (space == nowhere ? bag_size : space)); c.out.a = c.in.a;
 }
 ED_ROUTINE(find_item, with_slot) {
+    if (extras().shared_bag) fetch(c.party, c.slot(), c.in.a);
     const int where = c.rules.find(c.slot(), c.in.a);
     c.out.carry = where == nowhere; c.out.a = c.in.a;
     if (where != nowhere) c.put(memory::position, *(c.out.y = std::uint8_t(c.slot() * bag_size + where)));

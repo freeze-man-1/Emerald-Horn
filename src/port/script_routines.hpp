@@ -153,6 +153,7 @@ inline bool start(Machine m) {
 // Runs the script with the wanted number, in the first table that has it or in
 // every table from this one on.
 inline constexpr int only_first = 0x79AC;                        // stored in the code
+inline constexpr int every_step = 0x27;                          // the number of the script that a room runs then
 inline bool run_wanted_from(Machine& m, int table) {
     const int wanted_number = m.get(wanted), lists = m.word(0x20A5);
     for (;; ++table) {
@@ -160,7 +161,10 @@ inline bool run_wanted_from(Machine& m, int table) {
         const int entry = lists + (table * 2 & 0xFF), low = m.get(entry), high = m.get(entry + 1);
         m.put(0x20A2, low); m.spend(80);
         if ((!low && !high) || table > 0x7F) { m.go_back(); return true; }
-        const auto place = offset(high, low);
+        const auto place = offset(high, low); auto game = directions::game(m);
+        auto other = mod_scripts::instead_of(game, low | high << 8, wanted_number);
+        if (!table && wanted_number == every_step && mod_scripts::wanted_scene) other = mod_scripts::named(game, std::exchange(mod_scripts::wanted_scene, 0));
+        if (other) { show(m, other->bank, 3); m.cpu.a = std::uint8_t(other->at); m.cpu.x = std::uint8_t(other->at >> 8); m.spend(100); call(m, 0x6011, 0x79AB); return true; }
         m.put(0x20A3, place.at >> 8); show(m, m.get(0x2F49) + place.blocks, 3);
         for (int i = 0; i < 85; ++i) {
             const int at = place.at + i * 3, number = m.get(at);

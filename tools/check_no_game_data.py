@@ -13,6 +13,7 @@ import zlib
 
 FORBIDDEN = {'.bin', '.iso', '.cue', '.img', '.chd', '.pce', '.bram', '.pcec', '.trc', '.ram', '.jsonl', '.xdelta', '.wav', '.zip', '.7z', '.rar'}
 THE_PLAYERS_OWN = ('conversation-log.txt',)       # made of the game's words while somebody plays
+WRITTEN_OUT = 'game-scripts'                      # the folder that F1 > Mods > "Write out the game's scripts" fills
 PROGRAMS = {'.exe', '.dll'}                       # fine in a release, not in the repository
 SIGNS = {
     'the start of a PC Engine disc': b'PC Engine CD-ROM SYSTEM',
@@ -44,6 +45,8 @@ def problems(path, release):
         return [f'{suffix} files can hold the game']
     if path.name.startswith(THE_PLAYERS_OWN):
         return ['what people said while somebody played. This file stays with the player']
+    if WRITTEN_OUT in path.parts or (suffix == '.js' and path.read_bytes().count(b'\nreplace("') > 30):
+        return ["the game's own scripts. They stay with the player"]
     if suffix in PROGRAMS and not release:
         return ['programs do not belong in the repository']
     data = path.read_bytes()

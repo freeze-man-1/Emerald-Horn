@@ -58,23 +58,23 @@ private:
     }
 
     // ---- drawing, in units of which the picture has 320 x 240
-    double u_ = 3; window::Letters letters_{ed_font_begin};
+    double u_ = 3, aside_ = 0; window::Letters letters_{ed_font_begin};
     int px(double n) const { return int(std::lround(n * u_)); }
     float wide(const std::string& t, double size) { return letters_.width(t, float(size * u_)) / float(u_); }
-    void say(double x, double y, double size, Colour c, const std::string& t) { picture_.layer.text(letters_, float(x * u_), float(y * u_), float(size * u_), c, t); }
+    void say(double x, double y, double size, Colour c, const std::string& t) { picture_.layer.text(letters_, float((x + aside_) * u_), float(y * u_), float(size * u_), c, t); }
     void say_right(double x, double y, double size, Colour c, const std::string& t) { say(x - wide(t, size), y, size, c, t); }
     std::string cut(std::string t, double size, double room) {
         if (wide(t, size) <= room) return t;
         while (!t.empty() && wide(t + "...", size) > room) { do t.pop_back(); while (!t.empty() && (static_cast<unsigned char>(t.back()) & 0xC0) == 0x80); } return t + "...";
     }
     void box(double x, double y, double w, double h) {
-        auto& l = picture_.layer; const window::Area a{px(x), px(y), px(w), px(h)}; const int d = std::max(1, int(u_)); l.fill(a, navy);
+        auto& l = picture_.layer; const window::Area a{px(x + aside_), px(y), px(w), px(h)}; const int d = std::max(1, int(u_)); l.fill(a, navy);
         const auto ring = [&](int by, Colour c) { const window::Area r{a.x + by * d, a.y + by * d, a.w - 2 * by * d, a.h - 2 * by * d}; l.fill({r.x, r.y, r.w, d}, c); l.fill({r.x, r.y + r.h - d, r.w, d}, c); l.fill({r.x, r.y, d, r.h}, c); l.fill({r.x + r.w - d, r.y, d, r.h}, c); };
         ring(0, {255, 255, 255}); ring(1, {218, 218, 182}); ring(2, {109, 109, 72});
     }
-    void line(double x, double y, double w) { picture_.layer.fill({px(x), px(y), px(w), std::max(1, int(u_))}, {109, 109, 72}); }
+    void line(double x, double y, double w) { picture_.layer.fill({px(x + aside_), px(y), px(w), std::max(1, int(u_))}, {109, 109, 72}); }
     void arrow(double x, double y, int way, double size = 3.4) {     // up: better, down: worse, a dash: as good
-        const Colour c = way > 0 ? green : way < 0 ? red : grey; const int h = px(size), cx = px(x), top = px(y) - h / 2;
+        const Colour c = way > 0 ? green : way < 0 ? red : grey; const int h = px(size), cx = px(x + aside_), top = px(y) - h / 2;
         if (!way) { picture_.layer.fill({cx - h / 2, px(y) - px(0.5), h, std::max(1, px(1))}, c); return; }
         for (int i = 0; i < h; ++i) { const int half = way > 0 ? i : h - 1 - i; picture_.layer.fill({cx - half, top + i, 2 * half + 1, 1}, c); }
     }
@@ -87,6 +87,7 @@ private:
     void draw(std::span<const std::uint8_t> ram, const Party& party, const GameTables& tables, const shop_note::Note& note) {
         const double less = std::max(1.0, place_.h / 960.0); picture_.layer = {int(place_.w / less), int(place_.h / less)}; picture_.at = place_; u_ = picture_.layer.height / 240.0;
         const auto& thing = tables.items[std::size_t(note.number > 0 && note.number < item_count ? note.number : 0)];
+        aside_ = note.mode == shop_note::member && extras().shared_bag ? -20 : 0;      // the list is wider with one bag for everybody
         if (note.mode == shop_note::member) equipment(ram, party, tables, thing, note); else goods(ram, party, tables, thing, note);
     }
 
@@ -102,6 +103,10 @@ private:
         say(8, 6.6, 10.4, gold, cut(item(ram, note.number), 10.4, x - 10));
         std::string about; for (const auto& l : describe_item(thing, note.number, false)) if (!l.empty()) about += (about.empty() ? "" : " ") + language::say(l);
         say(8, 18.6, 8, pale, cut(about, 8, 304)); line(6, 29, 308);
+        if (!wearable && extras().shared_bag) {                      // nobody's in particular
+            int room = in(party.storage, 0); for (const auto& m : party.members) if (m.type) room += in(m.bag, 0);
+            say(8, 36, 9, room ? pale : red, room ? window::say("Room for") + " " + std::to_string(room) : window::say("bag full")); return;
+        }
         if (!wearable) {                                             // who has some
             double at = 8, y = 36; for (int place = 0; place < party_slots; ++place) {
                 const auto& m = party.members[std::size_t(party.order[std::size_t(place)] % party_slots)]; if (!m.type) continue;

@@ -7,8 +7,10 @@
 #include "settings.hpp"
 #include "story_memory.hpp"
 #include "../rules/listener.hpp"
+#include "../rules/shared_bag.hpp"
 #include "../rules/stage_directions.hpp"
 #include "live_routine.hpp"
+#include <map>
 #include "map_memory.hpp"
 #include "walking_routines.hpp"
 
@@ -393,6 +395,17 @@ template <bool give> std::optional<Effects> item(Ram ram, Registers, const Tunin
             out.writes.push_back({work(0x3281), std::uint8_t(i * bag_size + k)}); answer = ram[stats(0xE80A) + i]; break;
         }
     }
+    if (!answer && asked >= 0 && extras().shared_bag) {              // "one bag for everybody": it lies elsewhere, or the bags are full
+        const int slot = who ? asked : bag_owner(ram, ram[stats(0xE80A) + ram[work(0x3226)]]).value_or(asked); std::map<int, std::uint8_t> changed;
+        const auto at = [](int place) { return std::uint32_t(place < 40 ? bags + place : chest + place - 40); };
+        SharedBag stock([&](int place) { const auto it = changed.find(place); return int(it != changed.end() ? it->second : ram[at(place)]); }, [&](int place, int item) { changed[place] = std::uint8_t(item); }, [&](int i) { return ram[stats(0xE80A) + i] != 0; });
+        const int found = !give ? stock.bring(thing, slot) : stock.make_room(slot, 1) ? bag_size - 1 : -1;
+        if (found >= 0) {
+            int place = slot * bag_size + found; if (give) { while (changed.contains(place - 1) ? !changed[place - 1] : !ram[at(place - 1)]) --place; changed[place] = thing; }
+            for (const auto& [where, item] : changed) out.writes.push_back({at(where), item});
+            out.writes.push_back({work(0x3281), std::uint8_t(place)}); answer = ram[stats(0xE80A) + slot]; asked = slot;
+        }
+    }
     if (asked >= 0) out.writes.push_back({work(0x3225), std::uint8_t(asked)});
     script.push(out, answer);
     return done(std::move(out), ram, 1);
@@ -592,14 +605,15 @@ inline bool script_ready(Machine& m) { const auto ram = game(m); return my_turn(
 // --- starting scripts
 
 inline constexpr std::uint8_t on_touch = 0x2A, on_push = 0x2C, on_talk = 0x2D;       // numbers of scripts that people may have
-struct ScriptPlace { std::uint8_t bank; std::uint16_t at; };
 
 // Everybody on the stage has a table of scripts: number and place, a zero at the end.
 inline std::optional<ScriptPlace> find_script(Ram ram, int who, int number) {
     const int scripts = ram[work(0x2F49)], cast = (ram[work(0x20A7)] << 13) + (memory::word(ram, work(0x20A5)) & 0x1FFF);
     const auto byte = [&](std::uint32_t at) { return ram[at & 0x1FFFFF]; };
     const auto start = [&](int offset) { return std::uint32_t(scripts << 13) + std::uint32_t(offset); };
-    auto entry = start(byte(std::uint32_t(cast + who * 2)) | byte(std::uint32_t(cast + who * 2 + 1)) << 8);
+    const int table = byte(std::uint32_t(cast + who * 2)) | byte(std::uint32_t(cast + who * 2 + 1)) << 8;
+    if (const auto other = mod_scripts::instead_of({const_cast<std::uint8_t*>(ram.data()), ram.size()}, table, number)) return other;
+    auto entry = start(table);
     for (int i = 0; i < 85 && byte(entry); ++i, entry += 3) if (byte(entry) == number) {
         const int offset = byte(entry + 1) | byte(entry + 2) << 8;
         return ScriptPlace{std::uint8_t(scripts + (offset >> 13)), std::uint16_t(0x8000 | (offset & 0x1FFF))};

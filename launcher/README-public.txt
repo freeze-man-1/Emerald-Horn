@@ -282,6 +282,13 @@ MODDING
   Three ready-made mods are in the mods folder: easy, hard and quick-battles.
   mods\README.txt says how to make your own.
 
+  Scenes, conversations and live rules are written in JavaScript: F1 > Mods.
+  "Write out the game's scripts" makes mods\game-scripts from your own disc, every
+  script of the game to read and to copy from (keep those files for yourself).
+  "Reload mods" reads your changes while the game runs, and a mistake is shown
+  with its file and line. mods\MODDING.md explains it all; the folder
+  mods\example-javascript is a small mod to start from.
+
 DEBUG MENU
   The developers left a hidden menu in the game. Switch on
   "Developers' menu" in the settings (F1). While walking about, hold Run (Enter) and press

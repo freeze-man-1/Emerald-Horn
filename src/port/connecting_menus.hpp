@@ -514,7 +514,15 @@ inline bool order_there_it_is(Core& m) { if (m.get(orders::about) == orders::ask
 // @6f:6a96 order: done  ~1
 inline bool order_done(Core& m) { return order_over(m); }
 // @6f:6aa7 item: whose
-inline bool item_whose(Core& m) { m.put(0x6B1E, m.get(0x20AE)); m.put(0x20AE, 0x80); m.spend(18); return ask_whose(m, 0x6AB2, m.get(0x6AB1)); }
+// With one bag for everybody: whoever's turn it is takes it out.
+inline auto stock(Core& m) {
+    const auto at = [](int place) { return place < 40 ? 0xEA05 + place : 0xE7BD + place - 40; };
+    return SharedBag([&m, at](int place) { return int(m.get(at(place))); }, [&m, at](int place, int item) { m.put(at(place), item); }, [&m](int slot) { return m.get(0xE80A + slot) != 0; });
+}
+inline bool item_whose(Core& m) {
+    const int actor = m.get(0x20AE); m.put(0x6B1E, actor); m.put(0x20AE, 0x80); m.spend(18);
+    if (menu::one_bag()) { int place = 0; while (place < 4 && m.get(0x3226 + place) != actor) ++place; m.cpu.a = std::uint8_t(place + 1); return m.jump(0x6AC0, 20); }
+    return ask_whose(m, 0x6AB2, m.get(0x6AB1)); }
 // @6f:6ab0 item: whose, again  ~1
 inline bool item_whose_again(Core& m) { return ask_whose(m, 0x6AB2, m.get(0x6AB1)); }
 // @6f:6ab8 item: whose, wait
@@ -541,7 +549,8 @@ inline bool item_which(Core& m) {
     const int answer = answer_here(m); if (!answer) return rest(m, 0x6AE6); m.cpu.a = std::uint8_t(answer); return m.jump(0x6AEE, 14); }
 // @6f:6aee item: which one
 inline bool item_which_one(Core& m) {
-    const int answer = m.cpu.a; if (answer & 0x80) return ask_whose(m, 0x6AB2, m.get(0x6AB1));
+    int answer = m.cpu.a; if (answer & 0x80) return menu::one_bag() ? item_over(m) : ask_whose(m, 0x6AB2, m.get(0x6AB1));
+    if (menu::one_bag()) { menu::Screen s(m); const auto all = menu::usable_things(s); const int at = answer <= int(all.size()) ? stock(m).bring(all[std::size_t(answer - 1)], m.get(0x6AA5)) : -1; if (at < 0) return item_over(m); answer = at + 1; }
     m.put(0x6AFE, answer - 1); const int place = m.get(0x6AA5) * 8 + answer - 1; m.put(0x6B3B, place); m.cpu.y = std::uint8_t(place); const int item = m.get(0xEA05 + place); m.put(0x6AA6, item);
     int at = 0; while (at < 0x54 && m.get(0x6BD4 + at) != item) at += 6;
     m.cpu.x = std::uint8_t(at); m.spend(unsigned(60 + 3 * at)); if (at >= 0x54) return message(m, 0x6B1A, 0x5C);

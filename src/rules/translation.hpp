@@ -59,6 +59,8 @@ public:
     // The same for our own pages, in UTF-8. Numbers may differ: "#" in the file stands for them.
     std::optional<std::string> words(const std::string& english) const;
     std::string utf8(std::string_view bytes) const;                  // back from `find`, letters only
+    // One text by itself, with the letters that the game has. Nothing, and what is wrong with it, if that can't be.
+    static std::optional<std::string> in_the_games_letters(std::string_view text, std::string& wrong);
 private:
     struct Entry { std::string bytes, text; };
     std::unordered_map<std::uint64_t, Entry> entries_;

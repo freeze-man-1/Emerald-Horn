@@ -27,7 +27,7 @@ struct Setting {
 inline bool speech_cut = false;                                       // the player ended the line being spoken, so its text comes at once
 
 // Settings that are not about the rules of the game.
-struct ExtraSettings { unsigned sort_bags = 0, debug_menu = 0, disc_speed = 1, music_volume = 100, voice_volume = 100, effects_volume = 100, show_fps = 0, show_boxes = 0, battle_speed = 1, enemy_hp = 0, internal_resolution = 1, pixel_style = unsigned(PixelStyle::smooth_edges), fill_sides = 0,
+struct ExtraSettings { unsigned sort_bags = 0, shared_bag = 0, debug_menu = 0, disc_speed = 1, music_volume = 100, voice_volume = 100, effects_volume = 100, show_fps = 0, show_boxes = 0, battle_speed = 1, enemy_hp = 0, internal_resolution = 1, pixel_style = unsigned(PixelStyle::smooth_edges), fill_sides = 0,
     resume = 0, rewind = 1, shop_compare = 2, instant_text = 0, skip_voices = 1, always_run = 0,
     less_flashing = 0, colour_filter = 0, colours = 0, play_timer = 0, guide_map = 0, explain = 1, sharp_letters = 0,
     smooth_motion = 0, filter_strength = 100, compare_looks = 1,
@@ -80,6 +80,7 @@ inline std::vector<Setting> all_settings(Tuning& tuning, ExtraSettings& extra) {
         {"story_so_far", &extra.story_so_far, 0, 3, "Game", "The story so far", "A reminder of what has happened, on the page Play. It can also show up by itself when you load a save", {{"Off", 0}, {"In the menu", 1}, {"After a day away", 2}, {"After loading", 3}}},
         {"mouse", &extra.mouse, 0, 1, "Game", "Mouse", "Hold to walk, click to choose, right: back", off_on},
         {"talk_log", &extra.talk_log, 0, 1, "Game", "Conversation log", "What people said, to read again: L, or Y on a gamepad. Changes nothing in the game", off_on},
+        {"shared_bag", &extra.shared_bag, 0, 1, "Game", "One bag for everybody", "Equal things stack; storage is part of it", off_on},
         {"sort_bags", &extra.sort_bags, 0, 1, "Game", "Keep bags sorted", "Sorted whenever the main menu opens", off_on},
         {"resume", &extra.resume, 0, 1, "Game", "Resume where you quit", "Skips the title. Separate from saving", off_on},
         {"rewind", &extra.rewind, 0, 1, "Game", "Rewind", "Hold Backspace, or Back + left trigger", off_on},
@@ -134,7 +135,7 @@ inline std::optional<long> original_value(std::string_view name) {
         {"internal_resolution", 1}, {"pixel_style", 0}, {"sharp_letters", 0}, {"smooth_motion", 0}, {"fill_sides", 0}, {"colours", original_colours}, {"colour_filter", 0}, {"less_flashing", 0},
         {"play_timer", 0}, {"show_fps", 0}, {"show_boxes", 0}, {"music_volume", 100}, {"voice_volume", 100}, {"effects_volume", 100},
         {"walk_speed_percent", 100}, {"encounter_percent", 100}, {"skip_weak_encounters", 1}, {"disc_speed", 1}, {"always_run", 0}, {"instant_text", 0}, {"skip_voices", 0},
-        {"shop_compare", 0}, {"explain", 0}, {"mouse", 0}, {"sort_bags", 0}, {"resume", 0}, {"rewind", 0}, {"live_map", 0}, {"goal_help", 0}, {"story_so_far", 0}, {"debug_menu", 0}, {"talk_log", 0},
+        {"shop_compare", 0}, {"explain", 0}, {"mouse", 0}, {"shared_bag", 0}, {"sort_bags", 0}, {"resume", 0}, {"rewind", 0}, {"live_map", 0}, {"goal_help", 0}, {"story_so_far", 0}, {"debug_menu", 0}, {"talk_log", 0},
         {"battle_speed", 1}, {"control_allies", 0}, {"enemy_hp", 0}, {"party_damage_percent", 100}, {"party_magic_damage_percent", 100}, {"party_action_points_percent", 100}, {"party_initiative_bonus", 0},
         {"enemy_damage_percent", 100}, {"enemy_magic_damage_percent", 100}, {"enemy_action_points_percent", 100}, {"enemy_hp_percent", 100}, {"enemy_attack_percent", 100}, {"enemy_defense_percent", 100},
         {"most_enemies", 8}, {"hit_bonus", 160}, {"escape_bonus", 0}, {"exp_percent", 100}, {"allies_grow", 0}, {"gold_percent", 100}, {"level_gain_bonus", 0},
@@ -246,12 +247,24 @@ public:
         std::vector<Mod> off; std::error_code none;
         for (const auto& entry : std::filesystem::directory_iterator(root, none)) if (entry.is_directory(none)) {
             const auto wide = entry.path().filename().u8string(); const std::string name(wide.begin(), wide.end());
+            if (name == "game-scripts" || name == "film-pictures") continue;      // written by the game itself: its scripts, only to be read, and what the films page shows
             if (std::none_of(mods.begin(), mods.end(), [&](const Mod& m) { return m.name == name; })) off.push_back({name, false});
         }
         std::sort(off.begin(), off.end(), [](const Mod& a, const Mod& b) { return a.name < b.name; });
         mods.insert(mods.end(), off.begin(), off.end());
     }
     std::filesystem::path folder(const std::string& name) const { return root_ / std::filesystem::path(std::u8string(name.begin(), name.end())); }
+    // Does it have more than scripts? Those files are only read when the game starts.
+    static bool has_files(const std::filesystem::path& folder) {
+        std::error_code none; for (const char* name : {"battle-rules.txt", "game-data.txt", "text.txt", "colours.txt", "music", "letters.ttf", "letters.otf"}) if (std::filesystem::exists(folder / name, none)) return true;
+        return false;
+    }
+    // Which place it has among those that are on, counted from 1; 0 switches it off.
+    void put(const std::string& name, int place) {
+        const auto found = std::find_if(mods.begin(), mods.end(), [&](const Mod& m) { return m.name == name; }); if (found == mods.end()) return;
+        mods.erase(found); const int on = int(std::count_if(mods.begin(), mods.end(), [](const Mod& m) { return m.on; }));
+        mods.insert(mods.begin() + (place ? std::clamp(place - 1, 0, on) : on), Mod{name, place > 0}); set(name, place > 0);
+    }
     void set(const std::string& name, bool on) {
         for (auto& mod : mods) if (mod.name == name) mod.on = on;
         std::ofstream file(root_ / "enabled.txt", std::ios::trunc);

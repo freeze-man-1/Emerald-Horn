@@ -271,6 +271,12 @@ std::optional<std::string> Pack::bytes_of(std::string_view text, std::string& wr
     return own ? own_letters + out : out;
 }
 
+std::optional<std::string> Pack::in_the_games_letters(std::string_view text, std::string& wrong) {
+    Pack alone; auto bytes = alone.bytes_of(text, wrong);
+    if (bytes && !alone.letters.empty()) { wrong = "the game's font has no \"" + to_utf8(alone.letters.front()) + "\""; return std::nullopt; }
+    return bytes;
+}
+
 // The game keeps the line that is being told in 255 bytes. Its own long lines fit because
 // common letter groups are one byte. The same is done here for those that need it, with the
 // codes that no letter uses: the most frequent neighbours become one, again and again.

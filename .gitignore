@@ -18,3 +18,4 @@ __pycache__/
 *.pot
 languages/*.problems.txt
 languages/for sharing/
+/mods/game-scripts/

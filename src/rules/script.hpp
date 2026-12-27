@@ -12,6 +12,9 @@
 
 namespace ed {
 
+// Where a script begins: a block of 8 KB, shown at $8000.
+struct ScriptPlace { std::uint8_t bank; std::uint16_t at; };
+
 // Script code and variables as the script engine sees them: 64 KB of which the
 // upper half shows whatever part of the area data is needed.
 class ScriptMemory {
@@ -21,6 +24,11 @@ public:
     virtual void write(std::uint16_t at, std::uint8_t value) = 0;
     virtual void show(int bank) = 0;                             // which part of the area data is at $8000
     virtual int shown() const = 0;
+    // Scripts of mods, see port/mod_scripts.hpp: one that stands in for number `id` of a table, one by its
+    // name, and the text of the next line.
+    virtual std::optional<ScriptPlace> instead_of(std::uint16_t, std::uint8_t) { return std::nullopt; }
+    virtual std::optional<ScriptPlace> named(std::uint32_t) { return std::nullopt; }
+    virtual void next_line(std::uint32_t, int, int) {}
     std::uint16_t word(std::uint16_t at) const { return std::uint16_t(read(at) | read(std::uint16_t(at + 1)) << 8); }
     void write_word(std::uint16_t at, std::uint16_t value) { write(at, std::uint8_t(value)); write(std::uint16_t(at + 1), std::uint8_t(value >> 8)); }
 };
@@ -57,6 +65,8 @@ private:
     bool jump_near(bool really);
     bool jump_far();
     bool call(std::uint16_t table, std::uint8_t id, std::optional<std::uint8_t> as, int length);
+    void enter(ScriptPlace);
+    bool mod_command();
     bool finish();
     bool variable(std::uint8_t command);
     bool arithmetic(std::uint8_t command);

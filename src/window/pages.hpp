@@ -28,7 +28,7 @@ inline Standing standing(std::string_view id, std::string_view section) {
         {"play_timer", picture, "Shown on top"}, {"show_fps", picture, "Shown on top"}, {"show_boxes", picture, "Shown on top"}, {"compare_looks", picture, "Shown on top"},
         {"walk_speed_percent", game, "Walking about"}, {"always_run", game, "Walking about"}, {"encounter_percent", game, "Walking about"}, {"skip_weak_encounters", game, "Walking about"}, {"mouse", game, "Walking about"},
         {"instant_text", game, "Less waiting"}, {"skip_voices", game, "Less waiting"}, {"disc_speed", game, "Less waiting"}, {"pause_away", game, "Less waiting"},
-        {"explain", game, "Help"}, {"shop_compare", game, "Help"}, {"talk_log", game, "Help"}, {"sort_bags", game, "Help"}, {"story_so_far", game, "Help"},
+        {"explain", game, "Help"}, {"shop_compare", game, "Help"}, {"talk_log", game, "Help"}, {"shared_bag", game, "Help"}, {"sort_bags", game, "Help"}, {"story_so_far", game, "Help"},
         {"live_map", game, "Maps"}, {"goal_help", game, "Maps"}, {"map_look", game, "Maps"}, {"map_chests", game, "Maps"}, {"map_notes", game, "Maps"}, {"guide_map", game, "Maps"}, {"map_corner", game, "Maps"}, {"map_size", game, "Maps"},
         {"resume", game, "Going back and on"}, {"rewind", game, "Going back and on"}, {"debug_menu", game, "Going back and on"},
         {"original_code", extras, "Unfinished parts"},

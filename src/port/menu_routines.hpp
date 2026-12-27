@@ -6,6 +6,7 @@
 // waits, and its table entry at the end is the address where that stretch starts.
 // Everything a screen remembers stays in the game's memory: saved states work.
 #pragma once
+#include "../rules/shared_bag.hpp"
 #include "menu_screen.hpp"
 #include "party_routines.hpp"
 #include "settings.hpp"
@@ -149,6 +150,23 @@ inline bool member_chosen(Screen& s, int a) {
     return s.answers(a);
 }
 
+// ---- "One bag for everybody": ../rules/shared_bag.hpp on the game's memory
+inline bool one_bag() { return extras().shared_bag != 0; }
+inline constexpr int storehouse = 0xE7BD;
+inline auto stock(Screen& s) {
+    const auto at = [](int place) { return place < 40 ? bags + place : storehouse + place - 40; };
+    return SharedBag([&s, at](int place) { return s.look(at(place)); }, [&s, at](int place, int item) { s.set(at(place), item); }, [&s](int slot) { return s.look(member_type + slot) != 0; });
+}
+template <class Wanted> std::vector<int> things(Screen& s, Wanted wanted) {
+    const auto info = [&](int number) { return memory::read_item(s.game_before(), number); };
+    return stock(s).kinds([&](int number) { return number < item_count && wanted(info(number)); }, [&](int number) { const int kind = info(number).kind & 0x1F; return kind & 0x10 ? 0 : kind; });
+}
+inline std::vector<int> all_things(Screen& s) { return things(s, [](const ItemInfo&) { return true; }); }
+inline std::vector<int> wearable_things(Screen& s, int slot) { const int type = s.look(member_type + slot); return things(s, [type](const ItemInfo& i) { return i.kind & 15 && i.usable_by(type); }); }
+inline std::vector<int> usable_things(Screen& s) { return things(s, [](const ItemInfo& i) { return i.kind & 0x10; }); }
+// What was chosen from such a list comes into this bag: its place there, or -1.
+inline int bring(Screen& s, const std::vector<int>& list, int chosen, int slot) { return chosen >= 1 && chosen <= int(list.size()) ? stock(s).bring(list[std::size_t(chosen - 1)], slot) : -1; }
+
 // ---- lists of items
 namespace item_list {
 enum : int { rows = 0x6A26, wanted_kinds = 0x6A27, first = 0x6A28, worn = 0x6A29, last_first = 0x6A2A, owner = 0x6A2B, details_at = 0x6BA2, picture = 0x6BAF,
@@ -183,6 +201,17 @@ inline void open_details(Screen& s, int left) {
     s.bank = old;
 }
 
+// Lists of the common stock have an odd number of rows (the shop's five aside), so that nothing more has to be kept.
+inline bool counted(const Screen& s) { return one_bag() && !of_actions(s) && (of_goods(s) ? s.look(selling) != 0 : s.look(rows) >= 9 && s.look(rows) & 1); }
+inline constexpr int sell_rate_here = 0xEC50;                         // the end of the list: prices are worked out for each row
+inline int price_at(Screen& s, int at) {
+    if (counted(s)) return look_up(s, s.look(list + at)).price * s.look(sell_rate_here) >> 8;
+    return s.look(tops + at) | s.look(prices + at) << 8;
+}
+inline void draw_count(Screen& s, int number) {
+    const auto text = std::to_string(stock(s).count(number)); s.pen(s.look(width) * 2 - 1 - int(text.size()) * 2 + (text.size() > 1 ? 1 : 0), s.get(memory::pen_y)); s.print(std::string_view("\x06" + text + "\x07"));
+}
+
 // Grey: this member can't use it, or it isn't what is asked for.
 inline Colour colour_of(Screen& s, int number) {
     if (s.look(owner) & 0x80) return white;
@@ -195,13 +224,14 @@ inline void draw_row(Screen& s, int row) {
     const int at = s.look(first) + row, number = s.look(list + at);
     if (of_actions(s)) { s.print_name(number >= 0xFD ? words::odd_action_names : words::action_names, number >= 0xFD ? number - 0xFD : number); return; }
     if (of_goods(s)) {                                               // name and price, grey if it can't be bought or sold
-        const std::uint32_t price = std::uint32_t(s.look(tops + at) | s.look(prices + at) << 8), money = std::uint32_t(s.look(gold) | s.look(gold + 1) << 8 | s.look(gold + 2) << 16);
+        const std::uint32_t price = std::uint32_t(price_at(s, at)), money = std::uint32_t(s.look(gold) | s.look(gold + 1) << 8 | s.look(gold + 2) << 16);
         s.number(0, price, 5); for (int i = 0; i < 3; ++i) s.set(0x3471 + i, int(price >> 8 * i));
         s.fill_in(s.nth(words::item_names, number)); s.print((s.look(selling) ? price > 0 : money >= price) ? words::affordable : words::too_dear); return;
     }
     s.set(0x6E72, number); s.colour(colour_of(s, number));
     if (!number) { s.print(words::nothing_there); return; }
     s.print_name(words::item_names, number); s.colour(white);
+    if (counted(s) && at >= s.look(worn)) draw_count(s, number);
 }
 inline void draw_rows(Screen& s, bool with_line = true) {
     if (with_line && worn_first(s)) s.line_across(9);
@@ -294,9 +324,17 @@ inline bool start(Screen& s, int kinds) {
     s.bit(0x2084, 7, false); s.bit(0x2082, 7, false); s.set(rows, s.look(worn) ? 12 : 8);
     s.start_task(0x6B71); return s.fine();
 }
+// The common stock, behind what is worn if that comes first.
+inline bool of_stock(Screen& s, const std::vector<int>& all, int kinds) {
+    int length = s.look(worn); for (const int number : all) if (length < 0x7C) s.set(list + length++, number);
+    s.set(list_length, length); if (!start(s, kinds)) return false;
+    s.set(rows, s.look(worn) ? 11 : 9); s.set(width, 13); s.set(left, 32 - 13); s.set(details_at, 8);
+    return s.fine();
+}
 inline bool of_member(Screen& s, int at_place, int kinds) {          // what they wear, then the bag
-    const int slot = slot_at(s, at_place); s.set(owner, slot); add_worn(s, slot); add_bag(s, slot, equipment_slots, 0);
-    s.set(top, 2); return start(s, kinds);
+    const int slot = slot_at(s, at_place); s.set(owner, slot); add_worn(s, slot); s.set(top, 2);
+    if (one_bag()) return of_stock(s, wearable_things(s, slot), kinds);
+    add_bag(s, slot, equipment_slots, 0); return start(s, kinds);
 }
 inline bool of_bag(Screen& s, int at_place, int top_line, int kinds) {
     const int slot = slot_at(s, at_place); s.set(top, top_line); s.set(0x6AAC, 0); s.set(worn, 0); s.set(owner, slot); add_bag(s, slot, 0, 0);
@@ -304,7 +342,9 @@ inline bool of_bag(Screen& s, int at_place, int top_line, int kinds) {
 }
 // In a fight: only things that help there. The window stands where the last one stood.
 inline bool bag_in_fight(Screen& s) {
-    const int slot = slot_at(s, s.called.y); s.set(0x6AAC, 0x40); s.set(worn, 0); s.set(owner, slot | 0x40); add_bag(s, slot, 0, 0);
+    const int slot = slot_at(s, s.called.y); s.set(0x6AAC, 0x40); s.set(worn, 0); s.set(owner, slot | 0x40);
+    if (one_bag()) return of_stock(s, usable_things(s), s.called.a);
+    add_bag(s, slot, 0, 0);
     return start(s, s.called.a);
 }
 // Everything of these kinds that anybody has or wears, each sort once.
@@ -321,6 +361,10 @@ inline bool of_kinds(Screen& s, int kinds) {
             }
             if (length < 0x80) length = add_bag(s, slot, length, kind);
         }
+    }
+    if (one_bag()) {                                                 // the storehouse too
+        for (const int number : things(s, [kinds](const ItemInfo& i) { return (i.kind & kinds) != 0; })) { bool there = false; for (int k = 0; k < length; ++k) there |= s.look(list + k) == number; if (!there && length < 0x7C) s.set(list + length++, number); }
+        s.set(list_length, length);
     }
     if (!s.look(list_length)) return s.fine();
     s.set(worn, 0); s.set(owner, 0); s.set(top, 2); return start(s, kinds);
@@ -407,6 +451,7 @@ inline bool idle(Screen& s) {
     const int now = s.look(buttons) | s.look(pressed); s.set(pressed, now);
     if (s.bit(0x2082, 4) || s.bit(0x2081, 0) || s.bit(0x2083, 0)) { s.set(pressed, 0); return s.wait(); }
     const int leader = s.look(0x2FEF); if (s.look(0x28F4 + leader) < 0x80) return s.wait();
+    if (one_bag()) stock(s).settle();                                // nothing else is going on: there is always room for what comes next
     s.set(pressed, 0);
     if (now & back && !item_list::story_flag(s, 0x2AA)) return s.go(0x6256);     // the story can take the menu away
     if (now & 4) return s.go(0x60EB);
@@ -434,6 +479,10 @@ inline bool whose(Screen& s, int a) {
 }
 inline bool which(Screen& s, int a) {
     if (a == 0xFF) { erase_question(s, 11); return ask_whose(s); }
+    if (one_bag()) {                                                 // the bag needs room for what is taken off, or the thing itself
+        const int slot = slot_at(s, s.look(chosen_place));
+        if (a & 0x80) stock(s).make_room(slot, 1); else if (const int at = bring(s, wearable_things(s, slot), a, slot); at >= 0) a = at + 1; else return s.give_up();
+    }
     return a & 0x80 ? s.call(0x6953, (a & 0x7F) - 1, 0, 0, 0x7442) : s.call(0x68FD, a - 1, 0, 0, 0x7438);       // take it off, or put it on
 }
 inline bool again(Screen& s) { erase_question(s, 11); return ask_which(s); }
@@ -445,8 +494,15 @@ inline int use_colour() { return either(0x6395, 0x63A6); }
 inline int drop_colour() { return either(0x63A3, 0x63B4); }
 inline constexpr int position = 0x74DD, position_of_all = 0x74F2, allowed = 0x81, forbidden = 0x84;
 inline bool ask_whose(Screen& s) { s.print(words::whose); return ask(s, choose_member, 0x747F); }
-inline bool open(Screen& s) { s.print(words::items); s.line_across(3); return ask_whose(s); }
-inline bool ask_which(Screen& s) { s.print(words::which_one); item_list::of_bag(s, s.look(place_here), 2, 0xFF); return s.wait(0x74B7); }
+inline bool ask_which(Screen& s);
+inline bool open(Screen& s) {
+    s.print(words::items); s.line_across(3); if (!one_bag()) return ask_whose(s);
+    s.set(chosen_place, 0); s.set(place_here, 0); s.set(0x35A2, 0); s.set(0x35A3, 0); return ask_which(s);       // nobody's in particular: the leader fetches it
+}
+inline bool ask_which(Screen& s) {
+    s.print(words::which_one);
+    if (one_bag()) { s.set(item_list::top, 2); s.set(0x6AAC, 0); s.set(item_list::worn, 0); s.set(item_list::owner, slot_at(s, 0)); item_list::of_stock(s, all_things(s), 0xFF); return s.wait(0x74B7); }
+    item_list::of_bag(s, s.look(place_here), 2, 0xFF); return s.wait(0x74B7); }
 inline bool whose(Screen& s, int a) {
     if (a & 0x80) return leave(s, a);
     equip::remember_member(s, a); s.set(0x35A2, 0); s.set(0x35A3, 0);
@@ -461,14 +517,16 @@ inline bool offer_actions(Screen& s) {
     const bool usable = info.effect == ItemEffect(3) && amount && (amount < 0x80 || amount >= 0xFE);
     s.set(use_colour(), usable ? allowed : forbidden); s.set(drop_colour(), info.price ? allowed : forbidden);
     s.print(words::use_swap_drop);
+    if (one_bag() && !language::is_japanese() && !translation::now) { s.pen_at_choice(1); s.colour(0x80 | grey); s.print(std::string_view("Swap")); s.colour_back(); }      // with whom?
     return ask_action(s, s.bank);
 }
 inline bool which(Screen& s, int a) {
-    if (a & 0x80) { erase_question(s, 11); return ask_whose(s); }
+    if (a & 0x80) { if (one_bag()) return leave(s, a); erase_question(s, 11); return ask_whose(s); }
+    if (one_bag()) { const int at = bring(s, all_things(s), a, slot_at(s, 0)); if (at < 0) return s.give_up(); a = at + 1; }
     s.set(position, a - 1); return offer_actions(s);
 }
 inline bool action(Screen& s, int a) {
-    if ((a == 1 && s.look(use_colour()) != allowed) || (a == 3 && s.look(drop_colour()) != allowed)) { ask_action(s, a); s.sound(6); return s.fine(); }
+    if ((a == 1 && s.look(use_colour()) != allowed) || (a == 2 && one_bag()) || (a == 3 && s.look(drop_colour()) != allowed)) { ask_action(s, a); s.sound(6); return s.fine(); }
     s.close_window();
     if (a & 0x80) { erase_question(s, 15); return ask_which(s); }
     return a <= 3 ? s.go(s.look16(0x7575 + (a - 1) * 2)) : s.give_up();
@@ -483,7 +541,11 @@ inline bool on_whom(Screen& s, int a) {
     if (a & 0x80) return leave(s, 0x80);
     s.next = 0x75AF; s.with.a = a; return s.fine();                  // the message and the effect
 }
-inline bool used(Screen& s, int a) { if (a == 1) s.close_window(); return leave(s, 0x80); }
+inline bool used(Screen& s, int a) {
+    if (a == 1) s.close_window();
+    if (one_bag()) { erase_question(s, 11); erase_question(s, 15); return ask_which(s); }             // often one isn't enough
+    return leave(s, 0x80);
+}
 inline bool swap(Screen& s) { s.print(words::to_whom); return ask(s, choose_member, 0x75DA); }
 inline bool to_whom(Screen& s, int a) {
     if (a & 0x80) { s.close_window(); return offer_actions(s); }

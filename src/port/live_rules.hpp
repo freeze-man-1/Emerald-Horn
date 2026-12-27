@@ -22,6 +22,8 @@
 #include "save_routines.hpp"
 #include "settings.hpp"
 #include "../rules/statistics.hpp"
+#include "../modding/js_mods.hpp"
+#include "../rules/mod_hooks.hpp"
 #include "own_music.hpp"
 #include "music_routines.hpp"
 #include "direction_routines.hpp"
@@ -69,12 +71,25 @@ public:
     std::vector<Setting> settings = all_settings(tuning, extra_);
     MenuChoices choices;
     ModFolders mods;
+    modding::JsMods js;                                      // those of the mods that are written in JavaScript
+    void load_js() {
+        std::vector<modding::JsMods::Folder> on; for (const auto& mod : mods.mods) if (mod.on) on.push_back({mod.name, mods.folder(mod.name)});
+        const auto now = [this] { return playing_ ? view(*playing_) : std::span<const std::uint8_t>(); };
+        js.log = folder_.parent_path() / "data" / "mods-log.txt"; js.shared_bag = [this] { return extra_.shared_bag != 0; };
+        js.item_name = [now](int n) { return now().empty() ? "" : story::listed_name(now(), 0x65C8, n); }; js.place_name = [now](int n) { return now().empty() ? "" : place_name(now(), n); };
+        js.person_name = [now](int n, bool enemy) { return now().empty() ? "" : enemy ? name_of_enemy(now(), n) : story::listed_name(now(), 0x6AF6, n < 0x10 ? n : 0); };
+        js.load(on);
+        mod_hooks::change_damage = {}; mod_hooks::item_used = {}; if (!js.any_hooks()) return;       // then nobody is asked
+        mod_hooks::change_damage = [this](int attacker, int target, int amount, bool magic) { return playing_ ? js.change_damage({playing_->bytes->data(), playing_->bytes->size()}, attacker, target, amount, magic) : amount; };
+        mod_hooks::item_used = [this](int item, int slot) { js.item_used(item, slot); };
+    }
     LiveRules() {
         companions.kept = &choices; companions.tuning = &tuning;
         glue::text_changes = &text_changes_; saves::tuning = &tuning; story::tuning = &tuning; chosen_extras = &extra_;
         talk.wanted = [this] { return extra_.talk_log && mode == Mode::native && !theater.on(); }; talk.place_name = [](TalkLog::Ram ram) { return film(ram) ? std::string() : place_name(ram); };
         guide.wording = &text_changes_; guide.data = &tuning.data; guide.place_name = [](FieldGuide::Ram ram) { return place_name(ram); };
     }
+    ~LiveRules() { mod_hooks::change_damage = {}; mod_hooks::item_used = {}; }
     LiveRules(const LiveRules&) = delete;                    // settings point into this object
     // Films keep the original's speed: their speech runs along with the loading.
     unsigned disc_speed(const pce::Bus& bus) const { return extra_.disc_speed == 1 || film(bus) ? 1 : extra_.disc_speed; }
@@ -101,6 +116,7 @@ public:
     Mouse mouse;
     // Once for every picture.
     void watch(const pce::Bus& bus) {
+        if (mode == Mode::native && js.any_hooks()) { playing_ = &bus; js.watch({bus.bytes->data(), bus.bytes->size()}); }
         if (bus.vdc.video.sequence() % 64 == 0) companions.watch(view(bus));
         const auto game = view(bus); const auto work = [&](int at) { return int(game[memory::work(std::uint32_t(at))]); }; const auto of = [&](int column, int who) { return int(game[memory::stats(std::uint32_t(column + who))]); };
         Glance g; g.minutes = work(0x2635) | work(0x2636) << 8; g.playing = g.minutes != 0xFFFF; g.fighting = work(0x2083) & 1; g.outcome = g.fighting ? work(0x35B6) : 0;
@@ -124,7 +140,7 @@ public:
         choices.load(folder / MenuChoices::file_name); guide.load(folder / FieldGuide::file_name); theater.load(folder); talk.load(folder / TalkLog::file_name);
         for (const auto& setting : settings) if (const auto found = choices.values.find(setting.name); found != choices.values.end())
             *setting.value = unsigned(std::clamp(found->second, setting.low, setting.high));
-        return {};
+        load_js(); return {};
     }
     // A font for "Letters: smooth outlines" and the menus: of the last mod that is on, or in mods/ itself.
     std::filesystem::path own_letters() const {
@@ -267,8 +283,13 @@ public:
     // the game's memory. Saving waits for it to finish.
     bool busy() const { return turns_.playing(); }
     // After loading a saved state.
-    void reset() { theater.forget(); shop_compare::shown = -1; turns_.reset(); work_time_.clear(); pending_.clear(); watcher.forget(); guide.reset(); mouse.reset(); talk.next(); music_port::chip_song = -1; }
+    void reset() { theater.forget(); js.forget(); shop_compare::shown = -1; turns_.reset(); work_time_.clear(); pending_.clear(); watcher.forget(); guide.reset(); mouse.reset(); talk.next(); music_port::chip_song = -1; }
 
+    static std::string name_of_enemy(std::span<const std::uint8_t> game, int slot) {
+        if (language::is_japanese()) return {};
+        const auto packed = story::AreaText(game).prepare(game[memory::work(0x2640)], game[memory::stats(std::uint32_t(0xE9D1 + slot))]);
+        return translation::plain(translation::readable(packed, [&](std::uint8_t c) { return story::letter_group(game, c); }));
+    }
     // For the list of quick saves: where the party is, as the game's own save list says it.
     static std::string place_name(const pce::Bus& bus) { return place_name(view(bus)); }
     static std::string place_name(std::span<const std::uint8_t> game) {
@@ -411,7 +432,7 @@ private:
             if (done == 64) cpu.pc = 0x6073;
             return true;
         }
-        const auto text = story::prepare(game, cpu.a, cpu.pc == story::prepare_checked, check || language::is_japanese() ? TextChanges{} : text_changes_);
+        const auto text = story::prepare(game, cpu.a, cpu.pc == story::prepare_checked, check || language::is_japanese() ? TextChanges{} : text_changes_, check ? std::nullopt : mod_scripts::own_text(game, cpu.a));
         if (!text) return false;
         ++calls_[text_index]; if (!check) talk.story_text = (game[memory::work(0x207E)] | game[memory::work(0x207F)] << 8) == 0x3123;
         Effects effects; for (const auto& [at, value] : text->writes) effects.writes.push_back({at, value});
@@ -469,7 +490,7 @@ private:
         return table;
     }
 
-    std::filesystem::path folder_;
+    std::filesystem::path folder_; const pce::Bus* playing_ = nullptr;
     char last_command_[80] = "";
     bool stop_requested_ = false, told_read_ = false; std::set<std::string> told_; std::uint64_t note_at_ = 0;
     std::string notice_;

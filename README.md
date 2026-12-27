@@ -8,9 +8,10 @@ time. No game data is included: you need your own disc image. A System Card is n
 |---|---|
 | `src/rules/` | Game rules in plain C++, with no console code |
 | `src/port/` | Connects those rules to the running game |
-| `mods/` | Settings players can edit, and three example mods |
+| `src/modding/`, `third_party/quickjs/` | Mods in JavaScript, and the engine that runs it |
+| `mods/` | Settings players can edit, and four example mods |
 | `tests/` | Runs the original code beside the C++ and compares results |
-| `docs/` | How the original game works |
+| `docs/` | How the original game works, and [how to make mods](docs/modding.md) |
 | `launcher/`, `toolkit/` | Launcher, and our patch to PC Engine Recomp |
 | `tools/` | Lists text, scripts, items and enemies from your own disc; disassembler and trace reader |
 
@@ -58,6 +59,7 @@ on-screen event in order (`tests/verify_engine.cpp`), and again in live battles.
 | The picture's connection to the toolkit, which keeps the screen's clock | `src/port/picture.hpp` |
 | Every setting, for the files and for the in-game menu (F1) | `src/port/settings.hpp` |
 | Mod folders, own music | `mods/README.txt` |
+| Scripts of the game as JavaScript and back, live rules for mods | `docs/modding.md`, `src/modding/`, `src/port/mod_scripts.hpp` |
 | Languages anybody can add: reading the files, letters the game hasn't, writing out all texts | `languages/README.txt`, `src/rules/translation.cpp`, `src/port/text_export.hpp` |
 | Putting in the English translation's `.xdelta` patch, without any other program | `launcher/patch.hpp`, `tools/apply_patch.cpp` |
 | Lists of films and songs | `tools/list_films.py`, `tools/list_songs.py` |

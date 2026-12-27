@@ -12,6 +12,8 @@ What others made, with their licenses in this folder:
   LLVM.txt                 libc++.dll and libunwind.dll (Apache 2.0 with LLVM
                            exceptions)
   MinGW-w64.txt            the Windows runtime inside the programs
+  QuickJS-ng.txt           the JavaScript engine for mods, inside the game's program
+                           (MIT; github.com/quickjs-ng/quickjs)
   MPLUS1p-OFL.txt          the letters, M PLUS 1p (SIL Open Font License)
   (stb_truetype by Sean Barrett, which draws the letters, is public domain or MIT;
   its notice is in src/third_party/stb_truetype.h)

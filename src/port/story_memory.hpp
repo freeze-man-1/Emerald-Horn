@@ -6,6 +6,7 @@
 #include "../rules/translation.hpp"
 #include "battle_memory.hpp"
 #include "language.hpp"
+#include "mod_scripts.hpp"
 #include "party_memory.hpp"
 #include "../rules/turns.hpp"
 #include "pce/runtime.hpp"
@@ -36,6 +37,9 @@ public:
     void show(int bank) override { for (int i = 0; i < 3; ++i) map[4 + i] = std::uint8_t(bank + i); }
     int shown() const override { return map[4]; }
     std::span<const std::uint8_t> memory() const { return ram; }
+    std::optional<ScriptPlace> instead_of(std::uint16_t table, std::uint8_t id) override { return keep ? std::nullopt : mod_scripts::instead_of(ram, table, id); }
+    std::optional<ScriptPlace> named(std::uint32_t key) override { return keep ? std::nullopt : mod_scripts::named(ram, key); }
+    void next_line(std::uint32_t text, int line, int times) override { if (!keep) mod_scripts::next_line(ram, text, line, times); }
 
     std::array<std::uint8_t, 8> map;
     std::vector<std::pair<std::uint32_t, std::uint8_t>> kept;
@@ -81,6 +85,18 @@ inline bool step(MappedMemory& m) {
 inline std::string letter_group(std::span<const std::uint8_t> ram, std::uint8_t code) {
     const auto* entry = &ram[memory::in_code(0x71, 0x6E74) + (code - 0x80) * 4]; std::string out;
     for (int i = 0; i < 4 && entry[i]; ++i) out += char(entry[i]);
+    return out;
+}
+// Common letters that stand together become one byte, as the game's own long texts have it.
+inline std::string with_letter_groups(std::span<const std::uint8_t> ram, const std::string& text) {
+    std::vector<std::string> groups; for (int c = 0x80; c < 0x100; ++c) groups.push_back(spell_out(std::string(1, char(c)), [&](std::uint8_t g) { return letter_group(ram, g); }));
+    std::string out;
+    for (std::size_t i = 0; i < text.size();) {
+        const auto c = std::uint8_t(text[i]); if (c < 0x20) { const auto all = std::size_t(1 + translation::bytes_after(c)); out += text.substr(i, all); i += all; continue; }
+        std::size_t best = 128, length = 1; for (std::size_t g = 0; g < groups.size(); ++g) if (groups[g].size() > length && text.compare(i, groups[g].size(), groups[g]) == 0) { best = g; length = groups[g].size(); }
+        if (best == 128) out += text[i]; else out += char(0x80 + best);
+        i += length;
+    }
     return out;
 }
 inline std::function<void(const std::string&)> untranslated;         // for whoever wants to know what is missing
@@ -178,10 +194,12 @@ inline std::string listed_name(std::span<const std::uint8_t> game, std::uint32_t
 // What the original's text routine writes: the text at the pointer in $7E, which
 // ends up at the closing zero. Nothing if the message buffer couldn't hold it.
 struct Prepared { std::vector<std::pair<std::uint32_t, std::uint8_t>> writes; };
-inline std::optional<Prepared> prepare(std::span<const std::uint8_t> ram, int number, bool checked, const TextChanges& changes) {
+inline std::optional<Prepared> prepare(std::span<const std::uint8_t> ram, int number, bool checked, const TextChanges& changes, const std::optional<mod_scripts::OwnText>& own = {}) {
     const AreaText text(ram);
-    auto line = text.prepare(ram[memory::work(0x20AB)], number);
-    if (const auto* other = other_words(ram, line)) line = *other;
+    // A mod's script can bring the text along. One that it has left as it was is told like any other, translated too.
+    auto line = own && number == 0xFF ? std::string() : text.prepare(ram[memory::work(0x20AB)], number);
+    if (own && (number == 0xFF || mod_scripts::number_of_text(translation::readable(line, [&](std::uint8_t c) { return letter_group(ram, c); })) != own->reads_like)) line = own->bytes.size() > 200 ? with_letter_groups(ram, own->bytes) : own->bytes;
+    else if (const auto* other = other_words(ram, line)) line = *other;
     else if (!changes.empty()) if (const auto* other = changes.find(text.plain(line))) line = *other;
     const int to = ram[memory::work(0x207E)] | ram[memory::work(0x207F)] << 8, end = to + int(line.size());
     // Names for a message are put at $E200 first.

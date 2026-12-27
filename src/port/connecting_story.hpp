@@ -2,6 +2,7 @@
 // menu on the map, portraits and figures that fade in.
 // connecting_routines.hpp explains how these work; tools/make_entries.py makes the table.
 #pragma once
+#include "../rules/mod_hooks.hpp"
 #include "connecting_menus.hpp"
 
 namespace ed::links {
@@ -931,7 +932,7 @@ inline bool use_not_outside(Core& m) { return answers(m, 2); }
 // @6c:7b0d use an item: is it one that lasts
 inline bool use_lasts(Core& m) { m.cpu.x = m.get(using_place); m.cpu.a = m.get(0xEA05 + m.cpu.x); return call(m, 0x7B13, 0x7DDC); }
 // @6c:7b16 use an item: it is gone
-inline bool use_gone(Core& m) { if (m.cpu.p & pce::C) { m.cpu.x = m.get(using_whom); m.put(0xEB3D + m.cpu.x, m.cpu.a | m.get(0xEB3D + m.cpu.x)); } m.cpu.a = m.get(using_place); m.spend(22); return other_bank(m, 0x7B24, 0x6A); }
+inline bool use_gone(Core& m) { mod_hooks::used(m.get(using_item), m.get(using_whom)); if (m.cpu.p & pce::C) { m.cpu.x = m.get(using_whom); m.put(0xEB3D + m.cpu.x, m.cpu.a | m.get(0xEB3D + m.cpu.x)); } m.cpu.a = m.get(using_place); m.spend(22); return other_bank(m, 0x7B24, 0x6A); }
 // @6c:7b2a use an item: done
 inline bool use_done(Core& m) { return answers(m, 1); }
 // @6c:7b56 use: heal everybody
@@ -1051,6 +1052,10 @@ inline bool scene_of_number(Core& m) { m.cpu.a = m.get(0x20A3); return look_up_s
 // @6e:79ba scene of this number: look for it
 inline bool scene_look(Core& m) {
     m.put(0x20A3, m.cpu.a); const int list = m.word(0x20A2), wanted = m.get(0x20A8); int at = 0; while (at < 255 && m.get(list + at) && m.get(list + at) != wanted) at += 3;
+    const int offset = (m.cpu.mpr[4] - m.get(0x2F49)) << 13 | (list & 0x1FFF);
+    if (const auto other = mod_scripts::instead_of({m.bus.bytes->data(), m.bus.bytes->size()}, offset, wanted)) {
+        m.cpu.mpr[4] = other->bank; m.cpu.mpr[5] = std::uint8_t(other->bank + 1); m.cpu.a = std::uint8_t(other->at); m.cpu.x = std::uint8_t(other->at >> 8); return yes(m, true);
+    }
     m.spend(unsigned(20 + 9 * at)); m.cpu.y = std::uint8_t(at); if (at >= 255 || !m.get(list + at)) { m.cpu.a = 0; return yes(m, false); }
     m.cpu.y = std::uint8_t(at + 2); m.cpu.x = m.get(list + at + 1); m.cpu.a = m.get(list + at + 2); return call(m, 0x79D0, 0x475E, 25);
 }

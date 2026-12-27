@@ -65,6 +65,7 @@ bool ScriptMachine::call(std::uint16_t table, std::uint8_t id, std::optional<std
     push(std::uint16_t(m.read(std::uint16_t(thread_bank + me)) | m.read(script_group) << 8));
     push(m.read(acting_as));
     if (as) m.write(acting_as, *as);
+    if (const auto other = m.instead_of(table, id)) { enter(*other); return true; }
 
     std::uint16_t entry = open(table);
     m.write_word(lookup, entry);
@@ -72,12 +73,48 @@ bool ScriptMachine::call(std::uint16_t table, std::uint8_t id, std::optional<std
         const auto found = m.read(entry);
         if (!found) break;
         if (found != id) continue;
-        go(open(m.word(std::uint16_t(entry + 1))));
-        m.write(std::uint16_t(thread_bank + me), std::uint8_t(m.shown()));
-        m.write(std::uint16_t(thread_depth + me), std::uint8_t(m.read(std::uint16_t(thread_depth + me)) + 1));
+        const auto at = open(m.word(std::uint16_t(entry + 1)));
+        enter({std::uint8_t(m.shown()), at});
         return true;
     }
     return finish();
+}
+void ScriptMachine::enter(ScriptPlace place) {
+    const auto depth = std::uint16_t(thread_depth + thread());
+    m.show(place.bank); go(place.at);
+    m.write(std::uint16_t(thread_bank + thread()), place.bank);
+    m.write(depth, std::uint8_t(m.read(depth) + 1));
+}
+
+// Commands that the original doesn't have, only in scripts of mods (modding/builder.js.inc writes them):
+//   fe 00 distance       goes on somewhere else in the same script, however far
+//   fe 01 key            runs another script of a mod
+//   fe 02 distance n k   the next k times, line n is the text that lies there
+//   fe 05 offset         runs the game's own script that stood here before
+bool ScriptMachine::mod_command() {
+    const auto place = std::uint32_t(m.shown() + ((here() - 0x8000) >> 13)) << 13 | (here() & 0x1FFF);
+    const auto away = [&] { return place + std::uint32_t(std::int32_t(std::int16_t(operand_word(2)))); };
+    const auto call = [&](ScriptPlace to) {
+        push(here());
+        push(std::uint16_t(m.read(std::uint16_t(thread_bank + thread())) | m.read(script_group) << 8));
+        push(m.read(acting_as));
+        enter(to);
+    };
+    switch (operand()) {
+    case 0: {
+        const auto to = away(); const auto bank = std::uint8_t(to >> 13);
+        m.show(bank); go(std::uint16_t(0x8000 | (to & 0x1FFF))); m.write(std::uint16_t(thread_bank + thread()), bank);
+        return true;
+    }
+    case 1: { const auto other = m.named(operand_word(2) | std::uint32_t(operand_word(4)) << 16); advance(6); if (other) call(*other); return true; }
+    case 2: m.next_line(away(), operand(4), operand(5)); advance(6); return true;
+    case 5: {
+        const auto offset = operand_word(2); advance(6);
+        if (offset) call({std::uint8_t(m.read(scripts_bank) + (offset >> 13)), std::uint16_t(0x8000 | (offset & 0x1FFF))});
+        return true;
+    }
+    }
+    return false;
 }
 
 // Back to the caller.
@@ -243,6 +280,7 @@ bool ScriptMachine::step() {
     const auto command = m.read(here());
     if (depth() > 0xF0) return false;
     if (command < 0xA0) return game_command(command);
+    if (command == 0xFE) return mod_command();
     if (command >= 0xE0) return arithmetic(command);
     if (command >= 0xD0) return variable(command);
     if (command == 0xCF) { push(operand_word()); advance(3); return true; }

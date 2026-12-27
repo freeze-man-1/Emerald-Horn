@@ -49,7 +49,31 @@ struct Room : Ground {                                  // a room with a pillar,
     std::optional<int> person(int x, int y) const override { return x == 9 && y == 9 ? std::optional(7) : std::nullopt; }
 };
 
+// "One bag for everybody": whatever is moved about, nothing is lost and nothing appears.
+#include "../src/rules/shared_bag.hpp"
+#include <random>
+static bool shared_bag_keeps_everything() {
+    std::mt19937 g{5};
+    for (int round = 0; round < 4000; ++round) {
+        std::array<int, 104> places{}; std::array<bool, 5> there{true, bool(g() % 2), bool(g() % 2), bool(g() % 4), false};
+        const auto fill = [&](int first, int size, int most) { for (int i = 0; i < int(g() % unsigned(most + 1)) && i < size; ++i) places[std::size_t(first + i)] = int(1 + g() % 12); };
+        for (int slot = 0; slot < 5; ++slot) if (there[std::size_t(slot)]) fill(slot * 8, 8, 8);
+        fill(40, 64, round % 3 ? 64 : 200);
+        ed::SharedBag bag([&](int i) { return places[std::size_t(i)]; }, [&](int i, int item) { places[std::size_t(i)] = item; }, [&](int slot) { return there[std::size_t(slot)]; });
+        std::array<int, 13> before{}; for (int item = 1; item < 13; ++item) before[std::size_t(item)] = bag.count(item);
+        for (int step = 0; step < 12; ++step) switch (g() % 3) {
+            case 0: { const int item = int(1 + g() % 12), at = bag.bring(item, 0); if ((at >= 0) != (before[std::size_t(item)] > 0) || (at >= 0 && places[std::size_t(at)] != item)) return false; break; }
+            case 1: { const bool room = bag.free() > 0; if (bag.make_room(0, 1) != room) return false; break; }
+            default: bag.settle();
+        }
+        for (int item = 1; item < 13; ++item) if (bag.count(item) != before[std::size_t(item)]) return false;
+        for (int i = 41; i < 104; ++i) if (places[std::size_t(i)] && !places[std::size_t(i - 1)]) return false;      // no gaps in the storehouse: the game stops at the first
+    }
+    return true;
+}
+
 int main() {
+    CHECK(shared_bag_keeps_everything());
     {   // Trying something on shows the same numbers with a full bag as with an empty one, and the same as really putting it on.
         GameTables t; t.records[0] = {1, 10, 10, 10, 25, 10, 60}; const auto armor = [&](int n, int by) { auto& i = t.items[std::size_t(n)]; i.kind = item_kind::armor; i.effect = ItemEffect::defense; i.amount = std::int16_t(by); i.price = 10; };
         armor(20, 70); armor(21, 90); Party p; PartyRules rules(p, t); rules.join(1); rules.equip_new(0, 20); auto& m = p.members[0]; const int bare = m.stats.defense - 70;

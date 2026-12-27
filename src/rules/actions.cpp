@@ -1,5 +1,6 @@
 // Attacks, magic, techniques and items.
 #include "engine.hpp"
+#include "mod_hooks.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <utility>
@@ -123,7 +124,7 @@ void BattleEngine::resolve_attack(bool apply_damage) {
         return;
     }
     const auto hit = physical_hit(attacker, defender, s.critical_charge, s.random, tuning.battle);
-    s.amount = hit.damage;
+    s.amount = std::uint16_t(mod_hooks::damage(s.actor, s.target, hit.damage, false));
     s.critical = hit.critical;
     cue(Cue::show_number, s.amount);
     message_on_target(hit.critical ? 0x17 : 0x16);
@@ -137,6 +138,7 @@ void BattleEngine::magic_damage() {
     const auto listed = s.amount;
     const auto percent = is_party(s.target) ? tuning.actions.enemy_magic_damage_percent : tuning.actions.party_magic_damage_percent;
     s.amount = std::uint16_t(std::min<std::uint64_t>(std::uint64_t(listed) * percent / 100, 0xFFFF));
+    s.amount = std::uint16_t(mod_hooks::damage(s.actor, s.target, s.amount, true));
     cue(Cue::show_number, s.amount);
     message_on_target(0x16);
     finish_damage();
