@@ -58,6 +58,7 @@ jobs:
       - run: python3 tools/check_no_game_data.py EmeraldHorn
       - run: |
           zip -qr "EmeraldHorn-$GITHUB_REF_NAME-Windows-x64.zip" EmeraldHorn
-          gh release create "$GITHUB_REF_NAME" "EmeraldHorn-$GITHUB_REF_NAME-Windows-x64.zip" --title "Emerald Horn $GITHUB_REF_NAME" --generate-notes
+          gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --title "Emerald Horn $GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" "EmeraldHorn-$GITHUB_REF_NAME-Windows-x64.zip" --clobber
         env:
           GH_TOKEN: ${{ github.token }}
