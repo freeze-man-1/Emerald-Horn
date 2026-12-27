@@ -19,6 +19,10 @@ jobs:
         run: |
           g++ -std=c++20 -O2 -Wall src/rules/*.cpp tests/rules_test.cpp -o rules_test
           ./rules_test
+      - name: RecompLauncher's settings are the same as the game's
+        run: |
+          g++ -std=c++20 -Isrc tools/make_recomplauncher.cpp src/rules/*.cpp -o make
+          ./make | diff - recomplauncher.json
 
   windows:
     needs: checks
@@ -37,3 +41,23 @@ jobs:
         with:
           name: EmeraldHorn-windows
           path: build/EmeraldHorn/
+
+  # A tag such as v0.46.0 makes a release with the finished download.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: windows
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: EmeraldHorn-windows
+          path: EmeraldHorn
+      - run: python3 tools/check_no_game_data.py EmeraldHorn
+      - run: |
+          zip -qr "EmeraldHorn-$GITHUB_REF_NAME-Windows-x64.zip" EmeraldHorn
+          gh release create "$GITHUB_REF_NAME" "EmeraldHorn-$GITHUB_REF_NAME-Windows-x64.zip" --title "Emerald Horn $GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
