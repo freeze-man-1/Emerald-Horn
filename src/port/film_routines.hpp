@@ -315,7 +315,7 @@ template <bool store> bool film_picture_byte(Machine m) {
 
 // 32 bytes of a picture: a tile, or a quarter of a figure's part.
 template <bool tile> bool film_picture_piece(Machine m) {
-    PackedReader reader(m, false); if (!reader.fine) return false;
+    m.spaced = true; PackedReader reader(m, false); if (!reader.fine) return false;
     const int depth = tile ? m.get(0x201F) : 0;
     for (int i = 0; i < 16; ++i) {
         const bool second = i >= 8;                                                 // a tile's other two bit planes can be missing
@@ -333,10 +333,10 @@ template <bool store> bool film_background_row(Machine m) {
     const int moved = layout->fades - 0x4A7A, palette = m.get((store ? 0x48F8 : 0x485F) + moved); int left = m.get(0x2015), value = m.word(0x2012), done = 0;
     if (!left) return false;
     if (reader.busy()) { m.spend(60); return true; }
-    while (left && done < 8) { value += reader.next(); value += reader.next() << 8; m.video_word(value + (palette << 8)); --left; ++done; }
+    m.spaced = true; while (left && done < 8) { value += reader.next(); value += reader.next() << 8; m.video_word(value + (palette << 8)); --left; ++done; }
     if (!done) return false;
     reader.keep(); m.word(0x2012, value); m.put(0x2015, left); if (!left) m.cpu.pc = std::uint16_t((store ? 0x4900 : 0x4867) + moved);
-    m.spend(unsigned(done) * 175 + 24 * reader.read);
+    m.spend(unsigned(done) * (store ? 196 : 214) + 24 * reader.read);
     return true;
 }
 

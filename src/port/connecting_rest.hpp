@@ -112,14 +112,19 @@ inline bool escape_scene_over(Core& m) { return m.jump(0x6A43, 4); }
 // Choosing whom to go after: Select goes to the enemy the pointer touches, and from there to the next one.
 // @70:72aa pointer: next enemy
 inline bool pointer_next(Core& m) {
-    if (!(m.get(0x222D) & 4)) return false;                      // the other buttons: pointer_buttons
-    const int me = now(m), slot = m.get(0x272C + me); int enemy = m.get(0x285C + me); bool moved = false;
+    auto& about = m.ram(memory::in_code(0x6F, orders::about)); const bool begins = about == orders::asks_enemy;      // an ally's spell: the pointer is on an enemy from the start
+    if (!begins && !(m.get(0x222D) & 4)) return false;           // the other buttons: pointer_buttons
+    const int me = now(m), slot = m.get(0x272C + me);
+    if (begins) {
+        about = orders::pointer_there; if (const int victim = m.get(0xE942 + slot); victim >= party_slots && victim < combatant_count && !(m.get(0xE95C + victim) & status::defeated)) m.put(0x285C + me, victim);
+    }
+    int enemy = m.get(0x285C + me); bool moved = false;
     m.bits(0x2CC1 + m.get(at::task_figure + me), 1, !(enemy & 0x80) && (m.get(at::frames) & 8));
     const auto middle = [&](int place, int size) { return (m.get(place + enemy) + ((m.get(size + enemy) - 2) >> 1)) & 0xFF; };
     const auto go = [&](int place, int to) { moved |= m.get(place + slot) != to; m.put(place + slot, to); };
     if (!(enemy & 0x80) && m.get(0xE80A + enemy)) { go(0xE817, middle(0xE817, 0xE983)); go(0xE824, middle(0xE824, 0xE990)); }
     if (!moved) {
-        for (int i = 0; i < combatant_count; ++i) { enemy = enemy + 1 >= party_slots && enemy + 1 < combatant_count ? enemy + 1 : party_slots; if (m.get(0xE80A + enemy)) break; }
+        for (int i = 0; i < combatant_count; ++i) { enemy = enemy + 1 >= party_slots && enemy + 1 < combatant_count ? enemy + 1 : party_slots; if (m.get(0xE80A + enemy) && (!begins || !(m.get(0xE95C + enemy) & status::defeated))) break; }
         m.put(0x285C + me, enemy); go(0xE817, middle(0xE817, 0xE983)); go(0xE824, middle(0xE824, 0xE990));
     }
     m.cpu.x = std::uint8_t(me); m.spend(300); return call(m, 0x72FA, 0x7342);

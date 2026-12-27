@@ -476,6 +476,7 @@ inline bool colours_turned(Machine m) {
 // A task that has asked another one for something, such as a menu, goes on once that has answered.
 template <int again> bool answer_awaited(Machine m) {
     if (!my_turn(m)) return false;
+    if (again == 0x6AE9 && m.cpu.mpr[3] == 0x6F && game(m)[in_code(0x6F, 0x6AB1)] >= 0x40) return false;      // the list of an ally's spells: ally_orders.hpp
     Loaded stage(game(m)); const auto answer = stage.me().answer;
     if (!answer) return wait(m, stage, again, 40);
     m.cpu.x = stage.now; m.result(answer); m.cpu.pc = std::uint16_t(again + 5); m.spend(20); return true;
@@ -586,7 +587,7 @@ inline bool pointer_ready(Machine& m) { return my_turn(m) && m.cpu.mpr[3] == 0x7
 inline bool pointer_waits(Machine m) {
     if (!pointer_ready(m)) return false;
     const Pointer p(game(m)); const auto ram = p.ram; const auto now_pressed = ram[pressed];
-    if (now_pressed & 7) return false;
+    if (now_pressed & 7 || ram[in_code(0x6F, 0x6AB1)] == 0x42) return false;             // 42: ally_orders.hpp
     p.blink_over_enemy();
     const auto way = chosen_way(ram, now_pressed);
     if (way & 0x80) return rest(m, 0x72AA, 200);

@@ -24,6 +24,7 @@ public:
     LiveCheck() {
         if (const char* names = std::getenv("ED_CHECK")) { std::istringstream in(names); for (std::string n; std::getline(in, n, ',');) names_.push_back(n); }
         if (const char* every = std::getenv("ED_CHECK_EVERY")) every_ = std::max(1, std::atoi(every));
+        if (const char* first = std::getenv("ED_CHECK_FIRST")) first_ = std::max(1, std::atoi(first));      // so many calls of each at the start
     }
     bool on() const { return !names_.empty(); }
     bool wants(const LiveRoutine& r, std::uint64_t frame) {
@@ -31,7 +32,7 @@ public:
         auto& t = tally_[&r];
         if (!t.known) { const std::string name = r.name; t.known = true; t.chosen = std::any_of(names_.begin(), names_.end(), [&](const auto& n) { return n == "all" || name.find(n) != std::string::npos; }); }
         if (!t.chosen) return false;
-        if (++t.seen > 15 && t.seen % every_) return false;
+        if (++t.seen > first_ && t.seen % every_) return false;
         if (frame != frame_) { frame_ = frame; this_frame_ = 0; }
         ++this_frame_; return true;
     }
@@ -85,7 +86,7 @@ private:
         return at == 0xD08B7 || at == 0xD08B8 || at == 0x1F003D || at == 0x1F003E || at == 0xD17E6 || at == 0xD17E7 || (at >= 0x1F0E61 && at <= 0x1F0E63);
     }
     struct Tally { bool known = false, chosen = false; long seen = 0, compared = 0, left = 0; std::uint64_t time_original = 0, time_ours = 0; std::map<std::string, long> wrong; };
-    std::vector<std::string> names_; int every_ = 1000, this_frame_ = 0; std::uint64_t frame_ = 0; std::unordered_map<const LiveRoutine*, Tally> tally_;
+    std::vector<std::string> names_; int every_ = 1000, first_ = 15, this_frame_ = 0; std::uint64_t frame_ = 0; std::unordered_map<const LiveRoutine*, Tally> tally_;
 };
 
 } // namespace ed

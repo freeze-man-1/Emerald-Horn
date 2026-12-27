@@ -419,6 +419,7 @@ inline void next_bank(Core& m) {
 // @20 68:47a6+16 next bank
 inline bool bank_moves_on(Core& m) { next_bank(m); m.cpu.a = m.get(0x202A); return m.done(5); }
 inline void send_piece(Core& m, bool figure) {
+    m.spaced = true;
     PackedReader reader(m, false); const int depth = m.get(0x201F); const auto word = [&] { const int low = reader.next(); m.video(1, low); m.video(2, reader.next()); };
     const auto half = [&] { const int low = reader.next(); m.video(1, low); m.video(2, 0); }; const auto none = [&] { m.video(1, 0); m.video(2, 0); };
     if (figure) {                                                                   // four planes of sixteen lines

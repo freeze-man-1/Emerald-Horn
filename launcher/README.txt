@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, build 37: item descriptions in a window beside the lists, the way in Fort Zalma, Japanese version checked, more original code replaced; since 36: F1 > Picture > Drawn with)
+EMERALD DRAGON - PC PORT (static recompilation, build 38: allies you move have their magic in the fight menu, films keep in step with the voices, all chests counted, clean subtitle band, the dotted way fits the party and goes around)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.

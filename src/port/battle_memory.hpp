@@ -7,6 +7,9 @@
 namespace ed::memory {
 
 inline int decides_alone = -1;                                // the ally who was told to decide this turn (Select), when you move them yourself
+inline const std::vector<DataChange>* changes = nullptr;      // of the player's rules file
+inline bool allies_are_yours = false;                         // whether you do
+inline int ordered = 0, ordered_target = 0xFF;                // what the ally whose turn it is was told in the menu (ally_orders.hpp)
 inline constexpr std::uint32_t stats_bank = 0x87 << 13;      // mapped at $E000
 inline constexpr std::uint32_t work_ram = 0xF8 << 13;        // mapped at $2000
 constexpr std::uint32_t stats(std::uint32_t address) { return stats_bank | (address & 0x1FFF); }

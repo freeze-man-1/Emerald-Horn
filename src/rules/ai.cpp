@@ -137,6 +137,16 @@ void BattleEngine::idle_line() {
     message(line, s.actor);
 }
 
+// An extra: the player moves this ally and has told them what to do. If it can't
+// be done nothing is spent, and they wait for something else.
+Next BattleEngine::follow_order() {
+    const int action = s.ordered; aim_width_ = s.actor;
+    const bool done = run_action(action);
+    s.ordered = 0; s.ordered_target = 0xFF;
+    if (!done) message(action == 1 ? 0x5E : action == 0x15 ? 0x5B : 0x5C, 0);        // nobody near, nobody unwell, can't be used
+    return Next::again;
+}
+
 Next BattleEngine::party_pass() {
     if (s.points == 0) return Next::turn_over;
     validate_victim();
@@ -144,7 +154,7 @@ Next BattleEngine::party_pass() {
         s.action_cost = 5;
         return walk_or_pass(path_wandering(s.field, s.actor, 5, true, s.random, s.best_cell));
     }
-    if (s.actor_type == atrushan ? !s.auto_battle : s.you_decide) return Next::manual;
+    if (s.actor_type == atrushan ? !s.auto_battle : s.you_decide) return s.ordered ? follow_order() : Next::manual;
 
     // Healing comes first. Tamrin can always heal fully unless she is a fighter.
     int heals[4], heal_count = 0;

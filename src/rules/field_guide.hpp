@@ -32,7 +32,7 @@ struct Exit { std::vector<Area> places; int area = 0, room = 0, entrance = 0; bo
 // What a room's scripts do somewhere: `places` is empty if it can be anywhere in the room.
 struct Named { int name = 0; std::vector<Area> places; };            // the place's name, as a number of the save list
 struct Noted { int flag = 0; std::vector<Area> places; bool there = true; };            // makes a note of something: see `flag_number`
-struct Entrance { int room = 0, name = -1; };
+struct Entrance { int room = 0, name = -1, number = 0; };             // `number`: which of the room's own entrances it is
 inline constexpr int flag_number(int set, int number) { return set * 256 + number; }     // set 0: story flags
 inline constexpr int first_room = 0x13;
 struct Chest { int x = 0, y = 0; std::optional<int> item; int gold = 0; bool open = false; };
@@ -50,6 +50,7 @@ public:
     std::vector<Named> names(int room) const;
     std::vector<Noted> notes(int room) const;
     Entrance entrance(int number) const;
+    std::optional<std::pair<int, int>> arrival(int room, int number) const;      // where the party stands after coming in there
     // What the party says about where to go, when the leader is asked for it while walking:
     // a group of texts and the numbers in it.
     std::pair<int, std::vector<int>> hint() const;

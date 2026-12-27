@@ -1,6 +1,7 @@
 // The small pieces between the big routines of menus, shops and fights.
 // connecting_routines.hpp explains how these work; tools/make_entries.py makes the table.
 #pragma once
+#include "ally_orders.hpp"
 #include "connecting_routines.hpp"
 #include "fight_routines.hpp"
 #include "menu_routines.hpp"
@@ -470,12 +471,13 @@ inline bool fight_menu(Core& m) { const int from = m.pop() | m.pop() << 8; m.wor
 // @6f:6a15 fight's menu: message  ~7
 inline bool fight_menu_message(Core& m) { m.cpu.a = m.get(0x35B1); m.come_back_to(0x6A1B); m.cpu.a = 3; return m.jump(0x6CD7, 40); }
 // @6f:6a1b fight's menu: choose  ~1
-inline bool fight_menu_choose(Core& m) { m.cpu.a = m.get(0x6A1C); m.cpu.y = m.get(0x6A1E); return call(m, 0x6A1F, 0x4AAA); }
+inline bool fight_menu_choose(Core& m) { if (!orders::has_word(m) && orders::offered(m)) return menu::on_screen<orders::add_word>(m); m.cpu.a = m.get(0x6A1C); m.cpu.y = m.get(0x6A1E); return call(m, 0x6A1F, 0x4AAA); }
 // @6f:6a22 fight's menu: wait
 inline bool fight_menu_wait(Core& m) { return rest(m, 0x6A22); }
 // @6f:6a2a fight's menu: chosen
 inline bool fight_menu_chosen(Core& m) {
     const int answer = m.cpu.a; m.put(0x6A1C, answer); if (answer & 0x80) return rest(m, 0x6A34);
+    if (answer == orders::word) return menu::on_screen<orders::open>(m);
     m.cpu.x = std::uint8_t(answer * 2); m.cpu.a = m.cpu.x; return m.jump(m.word(0x6A44 + m.cpu.x), 25);
 }
 // @6f:6a3d fight's menu closes  ~7
@@ -508,7 +510,7 @@ inline bool order_whereto(Core& m) { return rest(m, 0x6A87); }
 // @6f:6a8a order: there
 inline bool order_there(Core& m) { const int answer = answer_here(m); if (!answer) return rest(m, 0x6A87); m.cpu.a = std::uint8_t(answer); return m.jump(0x6A8F, 14); }
 // @6f:6a8f order: there it is
-inline bool order_there_it_is(Core& m) { if (m.cpu.a & 0x80) return order_over(m); m.cpu.a = 2; return call(m, 0x6A93, 0x7D76); }
+inline bool order_there_it_is(Core& m) { if (m.get(orders::about) == orders::asks_enemy || m.get(orders::about) == orders::pointer_there) return orders::enemy(m); if (m.cpu.a & 0x80) return order_over(m); m.cpu.a = 2; return call(m, 0x6A93, 0x7D76); }
 // @6f:6a96 order: done  ~1
 inline bool order_done(Core& m) { return order_over(m); }
 // @6f:6aa7 item: whose
@@ -522,6 +524,7 @@ inline bool item_over(Core& m) { m.cpu.a = m.get(0x6B1E); m.put(0x20AE, m.cpu.a)
 inline bool item_this(Core& m) { const int answer = answer_here(m); if (!answer) return rest(m, 0x6AB8); m.cpu.a = std::uint8_t(answer); return m.jump(0x6AC0, 14); }
 // @6f:6ac0 item: this one it is
 inline bool item_this_it_is(Core& m) {
+    if (m.get(orders::about) == orders::asks_member) return orders::member(m);
     const int answer = m.cpu.a; m.put(0x6AB1, answer); if (answer & 0x80) return item_over(m);
     const int place = answer - 1, slot = m.get(0x3226 + place); m.put(0x3223, place); m.put(0x6AA5, slot); m.cpu.x = std::uint8_t(slot); m.cpu.y = std::uint8_t(place); m.spend(45);
     if (m.get(0xE95C + slot) & 0x80) return sound(m, 0x6AD9, 6);
@@ -532,7 +535,10 @@ inline bool item_cannot(Core& m) { return ask_whose(m, 0x6AB2, m.get(0x6AB1)); }
 // @6f:6ae6 item: which, wait
 inline bool item_which_wait(Core& m) { return rest(m, 0x6AE6); }
 // @6f:6ae9 item: which
-inline bool item_which(Core& m) { const int answer = answer_here(m); if (!answer) return rest(m, 0x6AE6); m.cpu.a = std::uint8_t(answer); return m.jump(0x6AEE, 14); }
+inline bool item_which(Core& m) {
+    const int about = m.get(orders::about); if (about == orders::list_is_open) return orders::listed(m);
+    if (about > orders::list_is_open && about <= orders::asks_nothing) return orders::ask(m);
+    const int answer = answer_here(m); if (!answer) return rest(m, 0x6AE6); m.cpu.a = std::uint8_t(answer); return m.jump(0x6AEE, 14); }
 // @6f:6aee item: which one
 inline bool item_which_one(Core& m) {
     const int answer = m.cpu.a; if (answer & 0x80) return ask_whose(m, 0x6AB2, m.get(0x6AB1));
@@ -666,7 +672,7 @@ inline void blink(Core& m) { const int me = now(m), figure = m.get(at::task_figu
 inline bool pointer_blinks(Core& m) { blink(m); return m.done(7); }
 // @70:72aa pointer: buttons
 inline bool pointer_buttons(Core& m) {
-    const int me = now(m), slot = m.get(0x272C + me), pressed = m.get(0x222D); if (pressed & 4) return false;
+    const int me = now(m), slot = m.get(0x272C + me), pressed = m.get(0x222D); if (pressed & 4 || m.ram(memory::in_code(0x6F, orders::about)) == orders::asks_enemy) return false;
     blink(m);
     if (pressed & 1) { const int who = m.get(0x285C + me); m.put(0xE942 + slot, who); m.cpu.x = std::uint8_t(me); m.cpu.y = std::uint8_t(slot); return who & 0x80 ? sound(m, 0x7318, 6) : sound(m, 0x7311, 2); }
     if (pressed & 2) return sound(m, 0x7321, 3);

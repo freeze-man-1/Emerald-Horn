@@ -12,7 +12,7 @@
 
 namespace ed::explain {
 
-enum What { nothing, item, story_item, magic };                      // magic: `number` is a member's slot
+enum What { nothing, item, story_item, magic, spell };               // magic: `number` is a member's slot; spell: one action
 struct Note { What what = nothing; int number = 0, pictures = 0; };
 inline Note note;
 inline void on(What what, int number) { note = {what, number, 4}; }  // said again in every picture while it lasts
@@ -26,9 +26,11 @@ inline std::vector<std::string> lines(std::span<const std::uint8_t> ram, const T
         auto out = describe_item(tables.items[std::size_t(note.number < item_count ? note.number : 0)], note.number, note.what == story_item); for (auto& line : out) line = language::say(line); return out;
     }
     std::vector<std::string> out;
+    const auto spell_line = [&](int action, const std::string& what) { return story::listed_name(ram, 0x7090, action + 0x6C) + " (" + std::to_string(action_cost(action, tuning.data)) + "): " + language::say(what); };
+    if (note.what == spell) { if (note.number == 1) out.push_back(language::say("Shoots or strikes, as far as the weapon reaches")); else if (const auto what = describe_action(note.number, tuning.data); !what.empty()) out.push_back(spell_line(note.number, note.number == 0x11 ? what + "; needs room in front" : what)); return out; }
     if (note.what == magic && note.number < party_slots) for (const auto action : memory::read_party(ram).members[std::size_t(note.number)].actions)
         if (const auto what = describe_action(action, tuning.data); !what.empty()) {
-            const auto line = story::listed_name(ram, 0x7090, action + 0x6C) + " (" + std::to_string(action_cost(action, tuning.data)) + "): " + language::say(what);
+            const auto line = spell_line(action, what);
             if (std::find(out.begin(), out.end(), line) == out.end()) out.push_back(line);
         }
     return out;
@@ -68,7 +70,7 @@ inline Explanation explanation(std::span<const std::uint8_t> ram, const Tuning& 
     }
     e.letters['+' - ' '] = {{0, 0, 0, 0x40, 0x40, 0xE0, 0x40, 0x40, 0, 0}, 4};      // the game has none
     // Two short sentences share a line, so that less of the menu is hidden.
-    const bool spells = e.lines[0].find("):") != std::string::npos;
+    const bool spells = note.what == spell || e.lines[0].find("):") != std::string::npos;
     const auto wide = [&](const std::string& line) { int n = 0; for (std::size_t i = 0; i < line.size();) n += e.letter(translation::next_letter(line, i)).width; return n; };
     if (!spells) {                                                    // in the corner below the list, a word at a time
         std::vector<std::string> narrow; const auto list = windows(ram); int width = 0; for (const auto& w : list) if (w.x >= 128 && w.x + w.w == 256) width = std::max(width, w.w);

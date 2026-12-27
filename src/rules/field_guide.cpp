@@ -176,6 +176,7 @@ void ScriptReader::follow(int start, bool every_way, Found& found, int room) con
             else if (command == 0x5F) found.names.push_back({byte(1), t.where});
             else if (command == 0x0F || command == 0x14 || command == 0x21) t.stack.push_back({});
             else if (command == 0x2C) found.gives_gold = true;
+            else if (command == 0x29) { int sum = byte(1); for (int i = 0; i < byte(2) && sum < 10000000; ++i) sum *= 10; found.written.emplace(gold_given, sum); }      // a large sum: digits and zeros
             else if (command == 0x81) { EnemyNumbers e; e.intelligence = byte(1); e.agility = byte(2); e.points = byte(3); e.attack = wide(4); e.defense = wide(6); e.hp = wide(8); found.enemy = e; }
             else if (command == 0x02) {                              // to another place
                 if (!t.where.empty() || room) found.exits.push_back({t.where, now(area_wanted, false) & 0xFF, now(room_wanted, false) & 0xFF, now(entrance_wanted, false) & 0xFF});
@@ -247,8 +248,15 @@ std::vector<Named> ScriptReader::names(int room) const {
 Entrance ScriptReader::entrance(int number) const {
     const auto all = tables(entrance_group); const int start = all.empty() ? 0 : entry(all[0], number); if (!start) return {};
     Found found; follow(start, false, found); Entrance e; if (const auto r = found.written.find(room_wanted); r != found.written.end()) e.room = r->second & 0xFF;
+    const auto own = found.written.find(entrance_wanted); e.number = own != found.written.end() ? own->second & 0xFF : number;
     if (!found.names.empty()) e.name = found.names[0].name;
     return e;
+}
+std::optional<std::pair<int, int>> ScriptReader::arrival(int room, int number) const {
+    const auto all = tables(room); const int start = all.empty() || number < 1 || number >= 0x26 ? 0 : entry(all[0], number); if (!start) return std::nullopt;
+    Found found; follow(start, true, found); const auto x = found.written.find(leader_x), y = found.written.find(leader_y);
+    if (x == found.written.end() || y == found.written.end()) return std::nullopt;
+    return std::pair(x->second, y->second);
 }
 std::pair<int, std::vector<int>> ScriptReader::hint() const {
     const auto first = [&](int group, Found& found) { const auto all = tables(group); const int start = all.empty() ? 0 : entry(all[0], usual); if (start) follow(start, false, found); };
@@ -301,9 +309,10 @@ std::vector<Chest> ScriptReader::chests(int room) const {
         Chest c{get(figure, person_x), get(figure, person_y), std::nullopt, 0, false};
         if (const int n = get(inside, item_given); n > 0) c.item = n;
         if (inside.gives_gold) c.gold = std::max(get(inside, gold_given), 0);
-        if ((!c.item && !c.gold) || inside.flags_set.empty()) continue;
+        if (inside.flags_set.empty()) continue;
         std::vector<std::pair<int, int>> about;                      // a flag it sets and also asks for says whether it is open
         for (const auto& f : inside.flags_set) if (std::find(inside.flags_asked.begin(), inside.flags_asked.end(), f) != inside.flags_asked.end()) about.push_back(f);
+        if (!c.item && !c.gold && about.empty()) continue;           // something else, a key say, or a trap, counts if the chest remembers that it was opened
         for (const auto& [at, bit] : about.empty() ? inside.flags_set : about) c.open |= (s.memory(at) & bit) != 0;
         out.push_back(c);
     }

@@ -4,6 +4,7 @@
 #include "paths.hpp"
 #include "stage.hpp"
 #include "turns.hpp"
+#include <vector>
 
 namespace ed {
 
@@ -18,6 +19,7 @@ struct BattleState {
     std::uint8_t actor_type = 0, actor_range = 0;
     bool auto_battle = false;                // the computer plays Atrushan too
     bool you_decide = false;                 // an extra: the player also moves the others
+    std::uint8_t ordered = 0, ordered_target = 0xFF;      // and tells them what to do: an action, and for whom
     bool piercing_beam = false;              // story flag: weapon $24 hits everyone in its path
     std::uint8_t area_rank = 0;              // how dangerous this area is
 
@@ -36,6 +38,12 @@ struct BattleState {
 struct ActionInfo { std::uint8_t cost, message; std::uint16_t amount; };   // cost 0 = everything left
 inline constexpr int action_count = 57;
 const ActionInfo& action_info(int action);
+
+// What an ally the player moves can be told to do: their own actions, each once. 1 is an attack
+// with the weapon, from as far as it reaches; Tamrin always knows how to heal unless she fights.
+enum class Aim { nobody, enemy, member };
+std::vector<int> orders_for(const Combatant&);
+Aim aim_of(int action);
 
 // `arrival`: someone new just joined. Their numbers come from the disc, so once
 // they are known the pass goes on with finish_enemy_pass().
@@ -123,6 +131,7 @@ private:
     bool finish_action();
     bool perform(int action);
     bool heal_member();
+    Next follow_order();
     bool use_healing_item();
     bool stat_item(std::uint16_t Combatant::* stat, bool also_hp = false);
     bool beam(bool enemy);

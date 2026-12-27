@@ -28,6 +28,22 @@ constexpr int shot_wide_beam = 0xFB, shot_widening_beam = 0xFC, shot_beam = 0xFD
 
 const ActionInfo& action_info(int action) { return actions[action]; }
 
+std::vector<int> orders_for(const Combatant& c) {
+    std::vector<int> all;
+    const auto add = [&](int action) { if (std::find(all.begin(), all.end(), action) == all.end()) all.push_back(action); };
+    if (c.weapon_range > 1 || std::find(c.actions.begin(), c.actions.end(), 1) != c.actions.end()) add(1);
+    for (const int action : c.actions) if (action >= 2 && action < 0x17) add(action);
+    if (c.type == tamrin && c.actions[0] != 1 && std::none_of(all.begin(), all.end(), [](int a) { return a >= 2 && a < 5; })) add(4);
+    return all;
+}
+Aim aim_of(int action) {
+    switch (action) {
+    case 0x01: case 0x05: case 0x07: case 0x12: return Aim::enemy;
+    case 0x02: case 0x03: case 0x04: case 0x0A: case 0x0C: case 0x0E: case 0x10: return Aim::member;
+    default: return Aim::nobody;
+    }
+}
+
 // ---------------------------------------------------------------- helpers
 
 void BattleEngine::name_it() {
@@ -50,6 +66,7 @@ bool BattleEngine::finish_action() {
 
 // One try at random. Fails on an empty slot or someone who can't be targeted.
 std::optional<int> BattleEngine::random_party_member() {
+    if (s.ordered && s.ordered_target < party_slots) return at(s.ordered_target).standing() ? std::optional<int>(s.ordered_target) : std::nullopt;
     const int who = s.random.below(party_slots);
     if (!at(who).present() || at(who).has(status::defeated | status::invisible)) return std::nullopt;
     return who;
@@ -75,6 +92,7 @@ std::optional<int> BattleEngine::pick_enemy_for_spell() {
 
 // The first member at a quarter of their HP or less, else a half, else three quarters.
 std::optional<int> BattleEngine::neediest_member() {
+    if (s.ordered && s.ordered_target < party_slots) return at(s.ordered_target).standing() ? std::optional<int>(s.ordered_target) : std::nullopt;
     const auto first_below = [&](auto limit) -> std::optional<int> {
         for (int who = 0; who < party_slots; ++who)
             if (at(who).standing() && at(who).hp <= limit(who)) return who;
@@ -244,7 +262,7 @@ bool BattleEngine::attack_target() {
 
 // How computer-controlled party members attack.
 bool BattleEngine::party_attack() {
-    if (me().hp <= hp_part(s.actor, 2) && s.random.byte() >= 0x60) return false;
+    if (!s.ordered && me().hp <= hp_part(s.actor, 2) && s.random.byte() >= 0x60) return false;
     const auto found = look_around(s.actor, s.actor_range, Look::opponents_of_party);
     if (!found.yes) return false;
     s.target = std::uint8_t(found.who);

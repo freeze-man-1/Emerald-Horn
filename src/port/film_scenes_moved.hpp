@@ -209,6 +209,9 @@ inline bool screen_command(Core& m) {
                 if (count != m.get(at + 4)) at += 7 + m.get(at + 6); else at += 7;
                 m.put(0x20F3, is(2, 0xE7) ? m.get(0x20F3) | 0xC0 : (m.get(0x20F3) | 0x80) & ~0x40); return m.done(75, 2);
             }
+            if (is(0, 0xF7) && is(2, 0x80)) {                        // films 31 and 3a: for a while a jump behind it leaves the figures out
+                m.put(0x20F3, m.get(0x20F3) | (m.get(at + 3) ? 0x80 : 0xC0)); return m.done(70, 2);
+            }
             if (is(0, 0xF7)) { m.put(0x20F3, m.get(0x20F3) | 0xC0); at += 4; if (is(0, 0xAD) && is(3, 0xC9) && count == m.get(at + 4)) m.put(0x221F, 2); }
             return m.done(70, 2);
         }
@@ -276,8 +279,8 @@ inline bool first_rest_37(Core& m) { return go(m, 0); }
 inline bool second_rest_37(Core& m) { return go(m, 0); }
 // @dee3b5-dee3b9 film 37: goes on
 inline bool rested_37(Core& m) { m.result(m.pop()); return off_to(m, 1); }
-// @dee505-dee518 film 37: a mouth, but not in one picture
-inline bool mouth_37(Core& m) { m.put(code_word(m, 1), m.cpu.a); m.put(0x2000, 0); if (m.get(code_word(m, 6)) == 0x3F && m.get(0x2011) < 8) return m.done(30); return off_to(m, 0x13, 25); }
+// @dee505-dee518 film 37: a mouth, but not in one picture: there the letters lie from 0800 on
+inline bool mouth_37(Core& m) { m.put(code_word(m, 1), m.cpu.a); m.put(0x2000, 0); if (m.get(code_word(m, 6)) == 0x3F && m.get(0x2011) >= 8) return m.done(30); return off_to(m, 0x13, 25); }
 // Before a part of the picture memory is emptied: how much of it.
 // @11ee461-11ee473 film 47: less to clear
 inline bool clear_47(Core& m) { m.put(0x2011, m.get(code_word(m, 5)) == 0x2E ? 0x70 : 0x80); return off_to(m, 0x0F, 30); }

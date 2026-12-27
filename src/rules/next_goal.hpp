@@ -39,8 +39,10 @@ public:
         bool exact = false;                                          // the one who takes the story on; else only the place
     };
     // One way out of the room where the party is, and how many more doors it takes from there.
-    struct Way { guide::Exit exit; int doors = 0; };
-    struct Route { bool found = false, here = false; Goal goal; std::vector<Way> ways; };    // here: in the room already
+    // `arrives`: where the party stands behind the last of them, if it is the goal's room.
+    struct Way { guide::Exit exit; int doors = 0; std::vector<std::pair<int, int>> arrives; };
+    // `around`: the ways out that lead back into this room, for a goal that can't be reached on foot from where the party is.
+    struct Route { bool found = false, here = false; Goal goal; std::vector<Way> ways, around; };    // here: in the room already
     // The story as `memory` has it decides which doors are open and which form of an area comes.
     // Without a way like that, doors that may still open count, too.
     Route route(Place from, const Step& step, const Memory& memory, const Variables& variables) const {

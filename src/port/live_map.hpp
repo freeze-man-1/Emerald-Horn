@@ -239,32 +239,71 @@ private:
         if (set.goal_help != LiveGoal::way || !n.known || n.area != now_.area || n.room != now_.room || !n.route.found || found == book.plans.end()) return;
         const int w = found->second.width, h = found->second.height; if (w < 1 || h < 1 || floor_.size() != std::size_t(w * h)) return;
         const auto cut = [&](guide::Area a) { const int right = std::min(a.x + a.width, w), bottom = std::min(a.y + a.height, h); a.x = std::max(a.x, 0); a.y = std::max(a.y, 0); a.width = right - a.x; a.height = bottom - a.y; return a; };
-        constexpr int nothing = 1 << 20; std::vector<int> worth(std::size_t(w * h), nothing); int best = nothing; bool large = false;      // doors from there on
+        constexpr int nothing = 1 << 20; std::vector<int> worth(std::size_t(w * h), nothing), door = worth; int best = nothing; bool large = false, round_about = false;      // doors from there on
         const auto mark = [&](guide::Area a, int doors, int around) {
             a = cut(a); if (a.width < 1 || a.height < 1 || (a.width * a.height > 2500 && (a.width * a.height > w * h / 2 || (x >= a.x && y >= a.y && x < a.x + a.width && y < a.y + a.height)))) return;     // half a map is no place to point at, nor a part of it that we are in
             large = a.width * a.height > 2500;
             if (!star_ || doors < best) star_ = {a.x + a.width / 2.0, a.y + a.height / 2.0};
             best = std::min(best, doors);
+            if (around == 1) for (int v = a.y; v < a.y + a.height; ++v) for (int u = a.x; u < a.x + a.width; ++u) { auto& to = door[std::size_t(v * w + u)]; to = std::min(to, doors); }
             for (int v = std::max(a.y - around, 0); v < std::min(a.y + a.height + around, h); ++v) for (int u = std::max(a.x - around, 0); u < std::min(a.x + a.width + around, w); ++u) { auto& to = worth[std::size_t(v * w + u)]; to = std::min(to, doors); }
         };
         if (n.route.here) for (const auto& a : n.route.goal.places) mark(a, 0, 2);
-        else for (const auto& way : n.route.ways) for (const auto& a : way.exit.places) mark(a, way.doors, 1);
-        if (best == nothing) return;
-        std::vector<int> before(std::size_t(w * h), -1), next; int here = -1, reached = nothing;
-        for (const auto& [u, v] : {std::pair{x, y}, {x + 1, y}, {x, y + 1}, {x + 1, y + 1}}) if (u >= 0 && v >= 0 && u < w && v < h) if (const int at = v * w + u; floor_[std::size_t(at)] && before[std::size_t(at)] < 0) { before[std::size_t(at)] = at; next.push_back(at); }
-        for (std::size_t i = 0; i < next.size() && reached > best; ++i) {
-            const int at = next[i], u = at % w, v = at / w; if (worth[std::size_t(at)] < reached) { reached = worth[std::size_t(at)]; here = at; }
-            const auto go = [&](int a, int b) { if (a < 0 || b < 0 || a >= w || b >= h) return; const int to = b * w + a; if (floor_[std::size_t(to)] && before[std::size_t(to)] < 0) { before[std::size_t(to)] = at; next.push_back(to); } };
-            go(u - 1, v); go(u + 1, v); go(u, v - 1); go(u, v + 1);
+        else {                                                       // not by a door behind which one stands in the wrong part of the goal's room
+            const auto wrong = [&](const goal::World::Way& way) { return !way.arrives.empty() && std::none_of(way.arrives.begin(), way.arrives.end(), [&](const auto& s) { return leads_to_goal(n.route.goal, s) != 0; }); };
+            const bool any = std::any_of(n.route.ways.begin(), n.route.ways.end(), [&](const auto& way) { return !wrong(way); });
+            for (const auto& way : n.route.ways) if (!any || !wrong(way)) for (const auto& a : way.exit.places) mark(a, way.doors, 1);
         }
+        if (best == nothing) return;
+        // Everybody walks as one body, two tiles wide and high as a rule: a gap of one tile is no way. `at` is its upper left tile.
+        // Should there be no way for it (somebody or something stands there for now), the first free tiles have to do.
+        std::vector<int> before; std::vector<int> next; int here = -1, reached = nothing, bw = body_.first, bh = body_.second;
+        const auto fits = [&](int u, int v) { if (u < 0 || v < 0 || u + bw > w || v + bh > h) return false; for (int j = 0; j < bh; ++j) for (int i = 0; i < bw; ++i) if (!floor_[std::size_t((v + j) * w + u + i)]) return false; return true; };
+        // `through`: right into a door, which looks at the leader's own place; else beside it will do.
+        const auto search = [&](std::vector<std::pair<int, int>> starts, bool anyhow, bool through = false) {
+            before.assign(std::size_t(w * h), -1); next.clear(); here = -1; reached = nothing;
+            for (const auto& [u, v] : starts) if (u >= 0 && v >= 0 && u + bw <= w && v + bh <= h) if (const int at = v * w + u; (anyhow || fits(u, v)) && before[std::size_t(at)] < 0) { before[std::size_t(at)] = at; next.push_back(at); }
+            for (std::size_t i = 0; i < next.size() && reached > best; ++i) {
+                const int at = next[i], u = at % w, v = at / w; int value = nothing;
+                if (through) value = door[std::size_t(at)]; else for (int k = 0; k < bh; ++k) for (int l = 0; l < bw; ++l) value = std::min(value, worth[std::size_t((v + k) * w + u + l)]);
+                if (value < reached) { reached = value; here = at; }
+                const auto go = [&](int a, int b) { if (!fits(a, b)) return; const int to = b * w + a; if (before[std::size_t(to)] < 0) { before[std::size_t(to)] = at; next.push_back(to); } };
+                go(u - 1, v); go(u + 1, v); go(u, v - 1); go(u, v + 1);
+            }
+        };
+        const auto walk = [&] { search({{x, y}}, true, true); if (here < 0 || reached > best) search({{x, y}}, true); };
+        walk();
+        if (here < 0 && !n.route.around.empty()) {                   // out by another door, and in again where the goal is
+            const auto goals = worth; const int nearest = best; const auto star = star_; std::vector<std::pair<const goal::World::Way*, bool>> loops;
+            for (const auto& way : n.route.around) { search({way.arrives[0]}, false); if (here >= 0) loops.push_back({&way, true}); }
+            worth.assign(std::size_t(w * h), nothing); door = worth; best = nothing; star_.reset();
+            for (const auto& [way, yes] : loops) for (const auto& a : way->exit.places) mark(a, way->doors, 1);
+            if (best != nothing) walk();
+            if (here < 0) { worth = goals; best = nearest; star_ = star; } else round_about = true;
+        }
+        if (here < 0) { bw = bh = 1; search({{x, y}, {x + 1, y}, {x, y + 1}, {x + 1, y + 1}}, false); }
         if (here < 0) return;                                        // no way on foot from here: only the star
-        if (!n.route.here || large) star_ = {here % w + 0.5, here / w + 0.5};
+        middle_ = {bw / 2.0, bh / 2.0};
+        if (!n.route.here || large || round_about) star_ = {here % w + middle_.first, here / w + middle_.second};
         for (int at = here; ; at = before[std::size_t(at)]) { trail_.push_back({at % w, at / w}); if (before[std::size_t(at)] == at) break; }
+    }
+    // Can the goal be reached on foot from where one comes in? 1 yes, 0 no, -1 nobody knows: the party hasn't been there.
+    int leads_to_goal(const goal::World::Goal& g, std::pair<int, int> stands) const {
+        const auto found = book.plans.find({g.there.first, g.there.second}); if (found == book.plans.end() || g.places.empty()) return -1;
+        const auto& p = found->second; const int w = p.width, h = p.height; if (w < 2 || h < 2 || p.floor.size() != std::size_t(w * h)) return -1;
+        const auto fits = [&](int u, int v) { return u >= 0 && v >= 0 && u + 1 < w && v + 1 < h && p.floor[std::size_t(v * w + u)] && p.floor[std::size_t(v * w + u + 1)] && p.floor[std::size_t((v + 1) * w + u)] && p.floor[std::size_t((v + 1) * w + u + 1)]; };
+        if (!fits(stands.first, stands.second)) return -1;
+        std::vector<bool> been(std::size_t(w * h)); std::vector<std::pair<int, int>> next{stands}; been[std::size_t(stands.second * w + stands.first)] = true;
+        for (std::size_t i = 0; i < next.size(); ++i) {
+            const auto [u, v] = next[i]; for (const auto& a : g.places) if (u + 2 >= a.x - 1 && v + 2 >= a.y - 1 && u <= a.x + a.width + 1 && v <= a.y + a.height + 1) return 1;
+            for (const auto& [a, b] : {std::pair{u - 1, v}, {u + 1, v}, {u, v - 1}, {u, v + 1}}) if (fits(a, b) && !been[std::size_t(b * w + a)]) { been[std::size_t(b * w + a)] = true; next.push_back({a, b}); }
+        }
+        return 0;
     }
     void draw_trail(atlas::Layer& to, const atlas::View& view, double unit) const {
         const auto inside = [&](double x, double y, double edge) { return x > view.room.x + edge && y > view.room.y + edge && x < view.room.x + view.room.w - edge && y < view.room.y + view.room.h - edge; };
         const std::size_t step = std::max<std::size_t>(1, std::size_t(std::ceil(6 * unit / view.scale)));
-        for (std::size_t i = step; i + step / 2 < trail_.size(); i += step) { const double x = view.x(trail_[i].first + 0.5), y = view.y(trail_[i].second + 0.5); if (inside(x, y, 2 * unit)) atlas::draw_dot(to, x, y, unit); }
+        for (std::size_t i = step; i + step / 2 < trail_.size(); i += step) { const double x = view.x(trail_[i].first + middle_.first), y = view.y(trail_[i].second + middle_.second); if (inside(x, y, 2 * unit)) atlas::draw_dot(to, x, y, unit); }
         // Further away than this part of the map shows: at its edge, in that direction.
         if (star_ && view.room.w > 12 * unit && view.room.h > 12 * unit) atlas::draw_star(to, std::clamp(view.x(star_->first), view.room.x + 5 * unit, view.room.x + view.room.w - 5 * unit), std::clamp(view.y(star_->second), view.room.y + 5 * unit, view.room.y + view.room.h - 5 * unit), unit);
     }
@@ -325,7 +364,7 @@ private:
 
     std::filesystem::path path_; bool changed_ = false, large_ = false, shown_ = false, closer_ = false;
     FieldGuide::Here now_{}; int steady_ = 0, since_ = 0, patches_ = -1, age_ = 0; std::array<int, 12> look_{}; Shown picture_; int looked_ = 0;
-    std::vector<bool> floor_; std::array<int, 3> trail_from_{-1, -1, -1}; std::vector<std::pair<int, int>> trail_; std::optional<std::pair<double, double>> star_;
+    std::vector<bool> floor_; std::array<int, 3> trail_from_{-1, -1, -1}; std::vector<std::pair<int, int>> trail_; std::pair<int, int> body_{2, 2}; std::pair<double, double> middle_{1, 1}; std::optional<std::pair<double, double>> star_;
     std::pair<int, int> at_{}, here_{}; int leader_x_ = 0, leader_y_ = 0;
     bool pointing_ = false; int cursor_x_ = 0, cursor_y_ = 0, picked_ = -1, first_part_ = 0; atlas::View view_{}; double unit_ = 1;      // of the atlas page as last drawn
     window::Letters letters_{ed_font_begin};

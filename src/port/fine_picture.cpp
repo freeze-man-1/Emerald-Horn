@@ -220,6 +220,15 @@ const pce::VideoFrame& FinePicture::of(const pce::DesktopFrameInput& input, cons
             if (dot_at(was + x * 3) != plain[number]) not_so[at + std::size_t(x)] = 1;
         }
     }
+    // Lines that a film has blacked out: what isn't so there all has one colour. Then nothing that is hidden may be left under the letters,
+    // or its colour would show at their rounded edges.
+    std::vector<std::uint8_t> blacked(std::size_t(height) + 1);
+    for (int y = 0; y < height; ++y) {
+        const auto at = std::size_t(y) * std::size_t(width); int count = 0; Dot one = 0; bool same = true;
+        for (int x = from_x; x < until_x && same; ++x) if (not_so[at + std::size_t(x)]) { const Dot c = dot_at(&game.rgb[(at + std::size_t(x)) * 3]); if (!count++) one = c; same = c == one; }
+        if (same && count >= 16) blacked[std::size_t(y)] = 1;
+    }
+    for (int y = 1; y + 1 < height; ++y) if (!blacked[std::size_t(y)] && blacked[std::size_t(y - 1)] && blacked[std::size_t(y + 1)]) blacked[std::size_t(y)] = 1;
     const auto near_wrong = [&](int x, int y) {
         for (int v = std::max(y - 2, 0); v <= std::min(y + 2, height - 1); ++v) for (int u = std::max(x - 2, 0); u <= std::min(x + 2, width - 1); ++u) if (not_so[std::size_t(v) * std::size_t(width) + std::size_t(u)]) return true;
         return false;
@@ -231,7 +240,7 @@ const pce::VideoFrame& FinePicture::of(const pce::DesktopFrameInput& input, cons
             const bool visible = who && (who & 0x8000 || !tile); const auto number = std::size_t(visible ? who & 0x1FF : tile); const Dot before = dot_at(was + x * 3);
             if (more && (before != dot_at(with + x * 3) || beside_added(x, y))) { put_over(x, y, now); to[x] = palette[std::size_t(tile)]; continue; }
             if (before != plain[number]) { ++wrong; to[x] = now; if (who) l.take_away(x, y); continue; }
-            if (who && near_wrong(x, y)) { to[x] = now; l.take_away(x, y); continue; }
+            if (who && (blacked[std::size_t(y)] || near_wrong(x, y))) { to[x] = now; l.take_away(x, y); continue; }
             if (!visible) { to[x] = now; continue; }
             if (now == palette[number]) to[x] = palette[std::size_t(tile)]; else { to[x] = now; l.take_away(x, y); }      // letters that the window draws itself
         }

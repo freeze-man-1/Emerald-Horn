@@ -79,8 +79,8 @@ World::Route World::search(Place from, const Step& step, const Memory& memory, c
         for (const auto& e : here->ways(at.second, every_way)) {
             if (only_present && at == from && !e.there) continue;
             if (at.first == step.closed[0] && e.area == step.closed[1]) continue;
-            Place to{e.area, e.room}; if (!e.room) if (const auto other = reader(e.area, 0, e.entrance, memory, variables)) to.second = other->entrance(e.entrance).room;
-            if (to.second && to != at) out.push_back({e, to});
+            Place to{e.area, e.room}; auto exit = e; if (!e.room) if (const auto other = reader(e.area, 0, e.entrance, memory, variables)) { const auto in = other->entrance(e.entrance); to.second = in.room; exit.entrance = in.number; }
+            if (to.second && to != at) out.push_back({std::move(exit), to});
         }
         return out;
     };
@@ -99,7 +99,22 @@ World::Route World::search(Place from, const Step& step, const Memory& memory, c
         for (const auto& way : after[at] = rooms_after(at)) if (been.try_emplace(way.second, Visit{doors + 1, at}).second) todo.push_back(way.second);
     }
     Route r; if (!exact && !named) return r;
-    r.found = true; r.goal = exact ? *exact : *named; if (r.goal.there == from) { r.here = true; return r; }
+    r.found = true; r.goal = exact ? *exact : *named;
+    const auto ways_of = [&](Place at) -> const auto& { auto ways = after.find(at); if (ways == after.end()) ways = after.emplace(at, rooms_after(at)).first; return ways->second; };
+    // Where one comes in from there to `room`, a few doors on, without crossing the room where the party is.
+    const auto arrivals = [&](Place start, Place room, int most) {
+        std::map<Place, int> far{{start, 0}}; std::deque<Place> next{start}; std::vector<std::pair<int, std::pair<int, int>>> out; const auto there = reader(room.first, room.second, 0, memory, variables);
+        while (!next.empty() && there) {
+            const auto at = next.front(); next.pop_front(); const int doors = far[at] + 1;
+            for (const auto& [exit, to] : ways_of(at)) {
+                if (to == room) { if (const auto stands = there->arrival(room.second, exit.entrance)) if (std::none_of(out.begin(), out.end(), [&](const auto& o) { return o.second == *stands; })) out.push_back({doors, *stands}); }
+                else if (to != from && doors < most && far.try_emplace(to, doors).second) next.push_back(to);
+            }
+        }
+        return out;
+    };
+    for (const auto& [exit, to] : std::vector(ways_of(from))) for (const auto& [doors, stands] : arrivals(to, from, 4)) r.around.push_back({exit, doors, {stands}});
+    if (r.goal.there == from) { r.here = true; return r; }
     // Every way out that comes nearer, so that the reader of the map can take the one at hand.
     std::map<Place, int> left; const auto doors_from = [&](Place start) {
         if (const auto known = left.find(start); known != left.end()) return known->second;
@@ -111,7 +126,11 @@ World::Route World::search(Place from, const Step& step, const Memory& memory, c
         }
         return left[start] = answer;
     };
-    for (const auto& [exit, to] : after[from]) if (const int doors = doors_from(to); doors >= 0) r.ways.push_back({exit, doors});
+    for (const auto& [exit, to] : after[from]) if (const int doors = doors_from(to); doors >= 0) {
+        Way way{exit, doors, {}}; const auto there = reader(r.goal.there.first, r.goal.there.second, 0, memory, variables);
+        if (to == r.goal.there) { if (const auto stands = there ? there->arrival(to.second, exit.entrance) : std::nullopt) way.arrives.push_back(*stands); }
+        r.ways.push_back(std::move(way));
+    }
     std::stable_sort(r.ways.begin(), r.ways.end(), [](const Way& a, const Way& b) { return a.doors < b.doors; });
     return r;
 }

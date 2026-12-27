@@ -233,6 +233,7 @@ private:
         return {(best.x + best.width / 2.0) * 8, (best.y + best.height / 2.0) * 8};
     }
     std::string contents(Ram ram, const guide::Chest& c) const {
+        if (!c.item && !c.gold) return {};                            // a key, a letter or a trap
         if (!c.item) return std::to_string(c.gold) + " Pulse";
         return story::listed_name(ram, 0x65C8, story::gift_here(ram, *c.item));
     }
