@@ -1,4 +1,4 @@
-EMERALD DRAGON - PC PORT (static recompilation, build 39: one bag for everybody with counted items, mods in JavaScript, the game's scripts can be written out from the Mods page; since 38: allies you move have their magic in the fight menu)
+EMERALD DRAGON - PC PORT (static recompilation, build 40: taking things out of the storehouse and using things for everybody no longer run original code, the description box no longer flashes yellow; since 39: one bag for everybody with counted items, mods in JavaScript)
 
 SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.

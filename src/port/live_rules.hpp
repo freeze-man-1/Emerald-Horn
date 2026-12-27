@@ -224,7 +224,7 @@ public:
         kernel::battle_speed = int(extra_.battle_speed);
         const auto start = cpu.ticks, frame = bus.vdc.video.sequence(); ours_before_ = false;
         for (int i = 0; i < 1000 || work_time_.waiting(cpu); ++i) {
-            const auto pc = cpu.pc; const auto sp = cpu.sp; const auto ticks = cpu.ticks;
+            const auto pc = cpu.pc; const auto sp = cpu.sp; const auto ticks = cpu.ticks; aside_ = nullptr;
             if (!one_piece(bus, cpu) && cpu.pc == pc && cpu.sp == sp && cpu.ticks == ticks) {
                 const auto wish = static_cast<OriginalCode::Wish>(std::min(extra_.original_code, 2u));
                 original.step(bus, cpu, ours_before_, wish);
@@ -235,7 +235,7 @@ public:
                 }
                 if (wish != OriginalCode::Wish::allow && fresh) {
                     const auto path = folder_.empty() ? std::filesystem::path("data/original-code.txt") : folder_.parent_path() / "data" / "original-code.txt";
-                    const auto line = OriginalCode::line(*fresh);
+                    const auto line = OriginalCode::line(*fresh) + (aside_ ? std::string("  C++ stepped aside: ") + aside_ : std::string());      // or there is none for this place
                     if (!told_read_) { told_read_ = true; std::ifstream in(path); for (std::string old; std::getline(in, old);) told_.insert(old.substr(0, 31)); }
                     if (told_.insert(line.substr(0, 31)).second) {                       // each place once, however often one plays
                         std::error_code error; if (!path.parent_path().empty()) std::filesystem::create_directories(path.parent_path(), error);
@@ -252,6 +252,7 @@ public:
         return true;
     }
     OriginalCode original;                                          // what C++ doesn't do
+    const char* aside_ = nullptr;                                   // the routine that could have, but didn't, at this instruction
     bool stop_requested() const { return stop_requested_; }
     std::string take_original_code_notice() { return std::exchange(notice_, {}); }
     const std::optional<OriginalCode::Stretch>& stopped_at() const { return stopped_at_; }
@@ -374,7 +375,7 @@ private:
     bool somewhere(pce::Bus& bus, pce::Cpu& cpu) {
         const int i = moved_here(bus, cpu); if (i < 0) return false;
         unsigned cycles = 0; const DirectPicture direct(bus, cpu);
-        if (!finder()[i].run({bus, cpu, &cycles})) return false;
+        if (!finder()[i].run({bus, cpu, &cycles})) { aside_ = finder()[i].name; return false; }
         ++moved_calls_[std::size_t(i)]; work_time_.owe(cpu, cycles); return true;
     }
     bool at_its_place(pce::Bus& bus, pce::Cpu& cpu) {
@@ -383,6 +384,7 @@ private:
         for (std::size_t i = 0; i < live_count; ++i) if (here[i] && fits(i, bus, cpu)) {
             unsigned cycles = 0; const DirectPicture direct(bus, cpu);
             if (live(i).run({bus, cpu, &cycles})) { ++live_calls_[i]; work_time_.owe(cpu, cycles); return true; }
+            aside_ = live(i).name;
         }
         return false;
     }
@@ -503,7 +505,7 @@ private:
         const auto game = view(bus); const auto& routine = LiveRules::routine(index);
         if (cpu.mpr[1] != 0xF8 || cpu.mpr[7] != 0x87 || !code_matches(routine, game)) return false;
         auto effects = routine.run(game, {cpu.a, cpu.x, cpu.y}, mode == Mode::verify ? Tuning{} : tuning);
-        if (!effects) return false;
+        if (!effects) { aside_ = routine.name; return false; }
         const std::uint16_t next = effects->go_on ? effects->go_on : routine.exit;
         ++calls_[index];
         if (mode == Mode::verify) {

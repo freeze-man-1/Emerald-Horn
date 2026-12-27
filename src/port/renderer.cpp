@@ -312,9 +312,19 @@ void ed::draw_explanation(pce::VideoFrame& frame, unsigned guest_width, const Ex
     for (int y = 0; y < area.h; ++y) for (int x = 0; x < area.w; ++x) dot(area.x + x, area.y + y, y || text.boxed() ? Colour{0, 0, 73} : Colour{182, 182, 219});
     if (text.boxed()) {                                              // the frame, and the colour inside, are those of the list above
         const auto& list = text.list; constexpr int b = Explanation::border;
+        // The colour there is most of: a single dot could be the blinking cursor's.
+        const auto most_of = [&](int x0, int x1, int y0, int y1, int step) {
+            std::map<std::array<std::uint8_t, 3>, int> seen; std::array<std::uint8_t, 3> best{0, 0, 73}; int most = 0;
+            for (int y = y0; y < y1; y += step) for (int x = x0; x < x1; x += step) if (inside(x, y)) { const auto* c = at(x, y); if (const int n = ++seen[{c[0], c[1], c[2]}]; n > most) { most = n; best = {c[0], c[1], c[2]}; } }
+            return Colour{best[0], best[1], best[2]};
+        };
+        const int first = list.y + 2 * b, last = list.y + list.h - 2 * b; const Colour paper = most_of(list.x + b, list.x + list.w - b, first, last, 3);
+        std::array<Colour, 2 * b> side{}; for (int i = 0; i < 2 * b; ++i) { const int x = list.x + (i < b ? i : list.w - 2 * b + i); side[std::size_t(i)] = most_of(x, x + 1, first, last, 1); }
         for (int y = 0; y < area.h; ++y) for (int x = 0; x < area.w; ++x) {
             const bool middle = x >= b && x < area.w - b && y >= b && y < area.h - b;
-            const int from_x = list.x + (middle ? b : x), from_y = list.y + (middle ? b : y < b ? y : y >= area.h - b ? list.h - (area.h - y) : 2 * b);
+            if (middle) { dot(area.x + x, area.y + y, paper); continue; }
+            if (y >= b && y < area.h - b) { dot(area.x + x, area.y + y, side[std::size_t(x < b ? x : x - area.w + 2 * b)]); continue; }
+            const int from_x = list.x + x, from_y = list.y + (y < b ? y : list.h - (area.h - y));
             if (inside(from_x, from_y)) { const auto* c = at(from_x, from_y); dot(area.x + x, area.y + y, {c[0], c[1], c[2]}); }
         }
     }

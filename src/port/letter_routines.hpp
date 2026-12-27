@@ -157,6 +157,9 @@ inline Ink ink(const Desk& desk) {
     return out;
 }
 
+// Moving whole lines, frames and what lies behind a window don't depend on the pen or its colours.
+// The pen can stand anywhere then: in a short list, right and up move the cursor to a line that isn't there.
+inline bool window_is_sensible(const Desk& desk) { const auto w = desk.window(); return w.width >= 3 && w.width <= 64 && w.height >= 3 && w.height <= 32; }
 inline bool sensible(const Desk& desk) {
     const auto w = desk.window(); const auto paint = [&](int at) { const int skip = desk.get(memory::in_code(0x6C, at)); return skip == 0 || skip == 3; };
     return w.width >= 3 && w.width <= 64 && w.height >= 3 && w.height <= 32 && desk.get(memory::pen_y) < 0x80 && paint(0x6210) && paint(0x621D) && paint(0x622A);
@@ -344,17 +347,15 @@ inline bool declined(const Desk& desk, const char* what) {
         desk.get(memory::in_code(0x6C, 0x6210)), desk.get(memory::in_code(0x6C, 0x621D)), desk.get(memory::in_code(0x6C, 0x622A)), desk.pool.used);
     return false;
 }
-// Moving whole lines doesn't depend on the pen or its colours.
-inline bool window_is_sensible(const Desk& desk) { const auto w = desk.window(); return w.width >= 3 && w.width <= 64 && w.height >= 3 && w.height <= 32; }
 inline bool text_up(Desk& desk) { return (window_is_sensible(desk) && scroll_up(desk, desk.pool, desk.window(), desk.frame())) || declined(desk, "text up"); }
 inline bool text_down(Desk& desk) { return (window_is_sensible(desk) && scroll_down(desk, desk.pool, desk.window(), desk.frame())) || declined(desk, "text down"); }
 inline bool frame_around(Desk& desk) {
     if (desk.get(memory::keep_frame)) { desk.put(memory::keep_frame, 0); return true; }
-    if (!sensible(desk)) return false;
+    if (!window_is_sensible(desk)) return false;
     draw_frame(desk, desk.window(), desk.frame());
     return true;
 }
-inline bool forget_text(Desk& desk) { return sensible(desk) && forget_all(desk, desk.pool, desk.window()); }
+inline bool forget_text(Desk& desk) { return window_is_sensible(desk) && forget_all(desk, desk.pool, desk.window()); }
 inline bool clear_window(Desk& desk) {
     desk.put(memory::menu_choices + desk.get(memory::menu_number), 0);
     desk.put(memory::pen_x, desk.get(memory::line_start)); desk.put(memory::pen_y, desk.get(memory::first_line));
@@ -362,7 +363,7 @@ inline bool clear_window(Desk& desk) {
 }
 inline bool keep_behind(Desk& desk) {
     if (desk.get(memory::keep_no_background)) { desk.put(memory::keep_no_background, 0); desk.put(memory::background_page, 0); return true; }
-    if (!sensible(desk)) return false;
+    if (!window_is_sensible(desk)) return false;
     const int page = desk.pool.pages.take(pages_for(desk.window()), desk.pool.even); desk.pool.even = false;
     if (!page) return false;
     desk.put(memory::background_page, page);
@@ -371,7 +372,7 @@ inline bool keep_behind(Desk& desk) {
 }
 inline bool bring_back(Desk& desk) {
     if (const int page = desk.get(memory::background_page)) {
-        if (!sensible(desk) || !desk.pool.pages.give_back(page)) return false;
+        if (!window_is_sensible(desk) || !desk.pool.pages.give_back(page)) return false;
         if (!(desk.get(memory::window_modes) & throw_background_away)) bring_back_background(desk, desk, desk.window(), page);
     }
     desk.bits(memory::window_modes, throw_background_away, false);

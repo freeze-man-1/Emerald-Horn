@@ -533,7 +533,7 @@ inline bool action(Screen& s, int a) {
 }
 inline bool use(Screen& s) {
     const int at = slot_at(s, s.look(chosen_place)) * bag_size + s.look(position); s.set(0x75B5, at);
-    if (!PartyRules::usable(look_up(s, s.look(bags + at)))) return s.give_up();      // no need to ask for whom
+    if (!PartyRules::usable(look_up(s, s.look(bags + at)))) { s.next = 0x75B4; s.with = {0, at, s.called.y, 0}; return s.fine(); }      // for everybody, like the Tent: no need to ask for whom
     s.print(words::on_whom); return ask(s, choose_member, 0x75A5);
 }
 inline bool on_whom(Screen& s, int a) {
