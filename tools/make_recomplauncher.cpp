@@ -40,7 +40,7 @@ int main() {
     {
       "id": "patch",
       "label": "The free English translation (.xdelta)",
-      "help": "Version 1.0 by Stargood Translations. Download it at )x" << setup::PATCH_PAGE << R"x( and take the .xdelta file for Rev 1 out of the zip.",
+      "help": "Version 1.0 by Stargood Translations. Download it at )x" << setup::PATCH_PAGE << R"x( and extract the zip. The right file is )x" << setup::PATCH_NAME << R"x( in the folder )x" << setup::PATCH_FOLDER << R"x(.",
       "role": "update",
       "formats": [{ "type": "file", "extensions": ["xdelta"] }],
       "sha256": ")x" << setup::PATCH_SHA << R"x("

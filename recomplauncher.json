@@ -12,7 +12,7 @@
     {
       "id": "patch",
       "label": "The free English translation (.xdelta)",
-      "help": "Version 1.0 by Stargood Translations. Download it at https://stargood.org/trans/emdr.php and take the .xdelta file for Rev 1 out of the zip.",
+      "help": "Version 1.0 by Stargood Translations. Download it at https://stargood.org/trans/emdr.php and extract the zip. The right file is Emerald Dragon EN [v1.0-iso-rev1].xdelta in the folder auto_patch.",
       "role": "update",
       "formats": [{ "type": "file", "extensions": ["xdelta"] }],
       "sha256": "7ecb1f398a0f7115748ed2e4660b6094b32a65ce96070f457a7deda11e4e13c7"

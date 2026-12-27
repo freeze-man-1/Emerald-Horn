@@ -38,6 +38,7 @@ inline const char* const BIOS_SHA="cadac2725711b3c442bcf237b02f5a5210c96f17625c3
 inline const char* const JP_SHA="c5e918e328918359488be6998d0f5fc6624373fe59fe85a101a3331214ad8b84";
 inline const char* const EN_SHA="7f4df25631a43a5cef68d30bdb0169897f0941f5cea2489c4a7282bfb9d6170a";
 inline const char* const PATCH_SHA="7ecb1f398a0f7115748ed2e4660b6094b32a65ce96070f457a7deda11e4e13c7";   // "Emerald Dragon EN [v1.0-iso-rev1].xdelta"
+inline const char* const PATCH_NAME="Emerald Dragon EN [v1.0-iso-rev1].xdelta", * const PATCH_FOLDER="auto_patch";          // the zip has three others
 inline const char* const PATCH_PAGE="https://stargood.org/trans/emdr.php";
 inline const char* const CUE=R"CUE(FILE "ed_en_01.bin" BINARY
   TRACK 01 AUDIO
@@ -250,7 +251,7 @@ inline int prepare(const Files& files, const fs::path& data) {
         Image image(files.image);
         if (!image.missing().empty()) return wrong("game", image.missing() + " isn't there. The .bin files have to stand beside the .cue file.");
         if (image.size() != image_size) return wrong("game", "This isn't the whole disc of Emerald Dragon (Japan) (Rev 1). Choose its .cue file with all of its .bin files beside it, or the one large .bin.");
-        std::error_code none; if (!fs::exists(files.patch, none) || file_sha(files.patch) != PATCH_SHA) return wrong("patch", "This is another file. It has to be the .xdelta of version 1.0 by Stargood Translations, the one for Rev 1, out of its zip. Download it at " + std::string(PATCH_PAGE));
+        std::error_code none; if (!fs::exists(files.patch, none) || file_sha(files.patch) != PATCH_SHA) return wrong("patch", "This is another file. It has to be \"" + std::string(PATCH_NAME) + "\", in the folder " + PATCH_FOLDER + " of the zip from " + PATCH_PAGE);
         std::string last; double shown = -1;
         run(files, data, [&](const std::string& what, double part) { if (what != last || part >= shown + 0.01) say(shown = part, last = what); });
         return 0;

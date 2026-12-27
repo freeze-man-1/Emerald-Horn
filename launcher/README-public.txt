@@ -7,8 +7,9 @@ SETUP (once)
 1. Extract this whole folder somewhere you can write to, e.g. C:\Games.
    Setup needs about 1 GB free.
 2. Download the English translation (version 1.0 by Stargood Translations, for Rev 1
-   of the disc) from https://stargood.org/trans/emdr.php and take the .xdelta file out
-   of its zip. No other program is needed. The launcher has a line that opens the page.
+   of the disc) from https://stargood.org/trans/emdr.php and extract the zip. The right
+   file is Emerald Dragon EN [v1.0-iso-rev1].xdelta in the folder auto_patch. No other
+   program is needed. The launcher has a line that opens the page.
 3. Run EmeraldDragon.exe and choose both: your Emerald Dragon (Japan) (Rev 1), as one
    large .bin or as the .cue with a .bin for each track beside it, and that .xdelta file. You can also drop them on the window, or copy
    them into this folder first. Then press Set up the game.

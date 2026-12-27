@@ -15,7 +15,8 @@ You need Windows (64 bit), about 1 GB of free space, and two files:
 1. **Your own disc image of Emerald Dragon (Japan) (Rev 1)**: one large `.bin`, or the `.cue` with a
    `.bin` for each track beside it.
 2. **The free English translation**, version 1.0 by Stargood Translations. Download it from
-   [stargood.org](https://stargood.org/trans/emdr.php) and take the `.xdelta` file for Rev 1 out of the zip.
+   [stargood.org](https://stargood.org/trans/emdr.php) and extract the zip. The right file is
+   `Emerald Dragon EN [v1.0-iso-rev1].xdelta` in the folder `auto_patch`.
 
 Then:
 

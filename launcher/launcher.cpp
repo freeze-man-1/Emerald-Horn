@@ -296,9 +296,9 @@ private:
     void setup_lines() {
         const bool english = !files_.patch.empty();
         action("First, once", "Disc image", files_.image.empty() ? "Choose..." : utf8(files_.image.filename()), files_.image.empty() ? "Your Emerald Dragon (Japan) (Rev 1), the whole .bin file, or the .cue file with one .bin for each track. You can also drop it on this window." : "Enter: choose another one", [this] { choose_image(); });
-        const char* where = "The .xdelta file of version 1.0 by Stargood Translations, out of its zip. The line below leads to its page. You can also drop it on this window";
+        const char* where = "The .xdelta file of version 1.0 by Stargood Translations: the file ending in iso-rev1.xdelta, in the folder auto_patch of its zip. The line below leads to its page";
         action("First, once", "English translation", english ? "Found" : "Choose...", english ? "By Stargood Translations. It is put in during setup" : where, [this] { choose_patch(); });
-        if (!english) action("First, once", "Download the translation", "stargood.org", "Free. Opens the page of Stargood Translations in your browser. Take the .xdelta file out of the zip, then choose it above", [] { SDL_OpenURL(setup::PATCH_PAGE); });
+        if (!english) action("First, once", "Download the translation", "stargood.org", "Free. Opens the page of Stargood Translations in your browser. Extract the zip and choose the file ending in iso-rev1.xdelta, in its folder auto_patch", [] { SDL_OpenURL(setup::PATCH_PAGE); });
         Line begin_line; begin_line.heading = "Then"; begin_line.label = "Set up the game"; begin_line.off = files_.image.empty() || !english;
         add(begin_line, "Takes a minute and about 1 GB. Your disc image isn't changed, and isn't needed afterwards.", [this, english](int by) { if (!by && !files_.image.empty() && english) begin([this](const setup::Report& report) { setup::run(files_, data_, report); }); });
         action("Then", "Quit", "", "", [this] { quit_ = true; });
@@ -364,7 +364,7 @@ private:
         std::error_code none; const auto size = fs::file_size(file, none);
         if (screen_ != Screen::setup && !(screen_ == Screen::problem && !setup::done(data_))) return;
         if (!none && (file.extension() == ".xdelta" || (size < 64u << 20 && size > 4 && std::ifstream(file, std::ios::binary).get() == 0xD6))) {
-            if (setup::file_sha(file) != setup::PATCH_SHA) { show_problem("\"" + utf8(file.filename()) + "\" is another patch. This port needs version 1.0 of the English translation, the one for Rev 1 of the disc."); return; }
+            if (setup::file_sha(file) != setup::PATCH_SHA) { show_problem("\"" + utf8(file.filename()) + "\" is another patch. The right one is \"" + setup::PATCH_NAME + "\", in the folder " + setup::PATCH_FOLDER + " of the zip."); return; }
             files_.patch = file; screen_ = Screen::setup; selected_ = files_.image.empty() ? 0 : 2; refresh(); return;
         }
         if (const setup::Image image(file); !image.missing().empty()) { show_problem("\"" + image.missing() + "\" isn't there. The .bin files have to stand beside the .cue file."); return; }
