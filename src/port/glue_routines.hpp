@@ -26,6 +26,7 @@ inline constexpr std::uint32_t text_at = work(0x207C), text_kept = work(0x2B59),
 inline const TextChanges* text_changes = nullptr;                // the player's own wording
 
 class MessageDesk : public MessageWorld {
+    static constexpr std::size_t most_written = 0xE80A - 0xE78E - 4;          // names and numbers are written down before the list of the party
 public:
     MessageDesk(Machine m, letters::Desk& desk) : m(m), d(desk) {}
     Telling load() const {
@@ -61,19 +62,19 @@ public:
             const int fighter = d.get(place::acting);
             if (fighter >= 5 && fighter < 13) {                  // enemies have a line of the area's text
                 const int line = d.get(memory::stats(0xE9D1) + std::uint32_t(fighter)); auto trap = language::is_japanese() ? place::trap_in_japanese : place::trap;
-                if (line == 0xFF) { while (const auto c = d.get(trap++)) { out += char(c); if (out.size() > 40) return false; } translate(out); return true; }
+                if (line == 0xFF) { while (const auto c = d.get(trap++)) { out += char(c); if (out.size() >= most_written) return false; } translate(out); return true; }
                 const int group = d.get(place::enemy_names); d.put(memory::work(0x20AB), group);
                 const story::AreaText text({m.bus.bytes->data(), m.bus.bytes->size()});
                 out = text.prepare(group, line);
-                if (translate(out)) return out.size() < 60;
+                if (translate(out)) return out.size() < most_written;
                 if (text_changes && !text_changes->empty() && !language::is_japanese()) if (const auto* other = text_changes->find(text.plain(out))) out = *other;
-                return out.size() < 60;
+                return out.size() < most_written;
             }
             who = fighter < 5 ? d.get(memory::stats(memory::type) + (who == 0x7F ? d.get(memory::marching_order + fighter) : fighter)) : 0;
         } else if (who >= 0x0E) who = d.get(place::name_type);
         auto at = language::is_japanese() ? place::names_in_japanese : place::names;
         for (int skip = who < 0x10 ? who : 0; skip > 0;) if (!d.get(at++)) --skip;
-        while (const auto c = d.get(at++)) { out += char(c); if (out.size() > 40) return false; }
+        while (const auto c = d.get(at++)) { out += char(c); if (out.size() >= most_written) return false; }
         translate(out); return true;
     }
     bool translate(std::string& text) const { const auto* other = story::other_words({m.bus.bytes->data(), m.bus.bytes->size()}, text); if (other) text = *other; return other; }
@@ -83,7 +84,7 @@ public:
     }
     std::uint16_t listed_text(int which) const override {
         const auto at = std::uint16_t(d.get(memory::stats(0xEDDE) + std::uint32_t(which & 0xFF)) | d.get(memory::stats(0xEDE4) + std::uint32_t(which & 0xFF)) << 8);
-        if (translation::now) if (auto text = story::whole_text([&](int place) { return this->text(std::uint16_t(place)); }, at); translate(text) && text.size() < 250) return const_cast<MessageDesk*>(this)->write_down(text);
+        if (translation::now) if (auto text = story::whole_text([&](int place) { return this->text(std::uint16_t(place)); }, at); translate(text) && text.size() < most_written) return const_cast<MessageDesk*>(this)->write_down(text);
         return at;
     }
 
