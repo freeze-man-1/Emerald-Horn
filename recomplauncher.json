@@ -1,0 +1,842 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Emerald Horn",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your disc of Emerald Dragon (Japan) (Rev 1): the .cue file with its .bin files beside it, or one large .bin",
+      "role": "game",
+      "formats": [{ "type": "file", "extensions": ["cue", "bin", "img"] }]
+    },
+    {
+      "id": "patch",
+      "label": "The free English translation (.xdelta)",
+      "help": "Version 1.0 by Stargood Translations. Download it at https://stargood.org/trans/emdr.php and take the .xdelta file for Rev 1 out of the zip.",
+      "role": "update",
+      "formats": [{ "type": "file", "extensions": ["xdelta"] }],
+      "sha256": "7ecb1f398a0f7115748ed2e4660b6094b32a65ce96070f457a7deda11e4e13c7"
+    }
+  ],
+  "prepare": {
+    "program": ["EmeraldDragon.exe"],
+    "args": ["--prepare", "--game={input:game}", "--patch={input:patch}"],
+    "label": "The game from your disc, with the translation",
+    "done": ["{data}/ed_en.cue"],
+    "keeps_copy": true
+  },
+  "start": {
+    "program": ["EmeraldDragon.exe"],
+    "args": ["--play"],
+    "opens": "game"
+  },
+  "saves": [
+    "{data}/save.bram",
+    "{data}/quicksave",
+    "{data}/play-stats.txt",
+    "{install}/mods/menu-choices.txt",
+    "{install}/mods/field-guide.txt",
+    "{install}/mods/map-atlas.txt",
+    "{install}/mods/map-notes.txt",
+    "{install}/mods/songs-heard.txt",
+    "{install}/mods/films-seen.txt",
+    "{install}/mods/conversation-log.txt"
+  ],
+  "folders": {
+    "game": [{ "path": "{data}" }],
+    "logs": [{ "path": "{data}" }],
+    "mods": [{ "path": "{install}/mods" }],
+    "screenshots": [{ "path": "{data}/screenshots" }]
+  },
+  "actions": [
+    { "id": "mods", "label": "Open Mods Folder", "open": "mods" },
+    { "id": "screenshots", "label": "Open Screenshots", "open": "screenshots" }
+  ],
+  "config": [{ "id": "main", "format": "toml", "file": [{ "path": "{install}/mods/menu-choices.txt" }] }],
+  "groups": [{ "id": "Battle", "advanced": true }, { "id": "Extras", "advanced": true }],
+  "settings": [
+    {
+      "id": "language", "label": "Language", "group": "Play",
+      "help": "Your saves work in both",
+      "choices": [
+        { "label": "English", "set": { "language": "0" } },
+        { "label": "Japanese", "set": { "language": "1" } }
+      ],
+      "defaults": { "language": "0" }
+    },
+    {
+      "id": "widescreen", "label": "Widescreen", "group": "Picture",
+      "help": "Battles, menus and films keep their own width. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "widescreen": "0" } },
+        { "label": "16:9", "set": { "widescreen": "1" } },
+        { "label": "21:9", "set": { "widescreen": "2" } },
+        { "label": "Fit window", "set": { "widescreen": "3" } },
+        { "label": "32:9", "set": { "widescreen": "4" } }
+      ],
+      "defaults": { "widescreen": "0" }
+    },
+    {
+      "id": "fullscreen", "label": "Fullscreen", "group": "Picture",
+      "help": "F11 changes it in the game",
+      "choices": [
+        { "label": "Off", "set": { "fullscreen": "0" } },
+        { "label": "On", "set": { "fullscreen": "1" } }
+      ],
+      "defaults": { "fullscreen": "0" }
+    },
+    {
+      "id": "vsync", "label": "Wait for the screen", "group": "Picture",
+      "help": "No picture is torn in two while you run",
+      "choices": [
+        { "label": "Off", "set": { "vsync": "0" } },
+        { "label": "On", "set": { "vsync": "1" } }
+      ],
+      "defaults": { "vsync": "1" }
+    },
+    {
+      "id": "drawing", "label": "Drawn with", "group": "Picture",
+      "help": "If the picture jumps while you run, try the others. Shaders need Automatic",
+      "choices": [
+        { "label": "Automatic", "set": { "drawing": "0" } },
+        { "label": "Direct3D", "set": { "drawing": "1" } },
+        { "label": "OpenGL", "set": { "drawing": "2" } }
+      ],
+      "defaults": { "drawing": "0" }
+    },
+    {
+      "id": "shader", "label": "Shader", "group": "Picture",
+      "help": "How the dots are drawn on your screen. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "shader": "0" } },
+        { "label": "Sharp", "set": { "shader": "1" } },
+        { "label": "CRT", "set": { "shader": "2" } },
+        { "label": "Smooth", "set": { "shader": "3" } },
+        { "label": "LCD", "set": { "shader": "4" } },
+        { "label": "Mono", "set": { "shader": "5" } },
+        { "label": "CRT mask", "set": { "shader": "6" } },
+        { "label": "Fine lines", "set": { "shader": "7" } },
+        { "label": "Old television", "set": { "shader": "8" } },
+        { "label": "Handheld", "set": { "shader": "9" } },
+        { "label": "Arcade", "set": { "shader": "10" } },
+        { "label": "Soft", "set": { "shader": "11" } },
+        { "label": "CRT, glowing", "set": { "shader": "12" } },
+        { "label": "CRT, curved glass", "set": { "shader": "13" } },
+        { "label": "LCD, coloured cells", "set": { "shader": "14" } }
+      ],
+      "defaults": { "shader": "1" }
+    },
+    {
+      "id": "filter_strength", "label": "Shader strength", "group": "Picture",
+      "help": "Of lines, masks and grids",
+      "choices": [
+        { "label": "25%", "set": { "filter_strength": "25" } },
+        { "label": "50%", "set": { "filter_strength": "50" } },
+        { "label": "75%", "set": { "filter_strength": "75" } },
+        { "label": "100%", "set": { "filter_strength": "100" } },
+        { "label": "150%", "set": { "filter_strength": "150" } },
+        { "label": "200%", "set": { "filter_strength": "200" } },
+        { "label": "300%", "set": { "filter_strength": "300" } }
+      ],
+      "defaults": { "filter_strength": "100" }
+    },
+    {
+      "id": "fill_sides", "label": "Light up the sides", "group": "Picture",
+      "help": "With widescreen, in battles, menus and films. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "fill_sides": "0" } },
+        { "label": "On", "set": { "fill_sides": "1" } }
+      ],
+      "defaults": { "fill_sides": "0" }
+    },
+    {
+      "id": "internal_resolution", "label": "Internal resolution", "group": "Picture",
+      "help": "Ground and figures are drawn in this many times the dots. The original: Original",
+      "choices": [
+        { "label": "Original", "set": { "internal_resolution": "1" } },
+        { "label": "2x", "set": { "internal_resolution": "2" } },
+        { "label": "3x", "set": { "internal_resolution": "3" } },
+        { "label": "4x", "set": { "internal_resolution": "4" } }
+      ],
+      "defaults": { "internal_resolution": "1" }
+    },
+    {
+      "id": "pixel_style", "label": "Pixel style", "group": "Picture",
+      "help": "From an internal resolution of 2x on. The original: Sharp squares",
+      "choices": [
+        { "label": "Sharp squares", "set": { "pixel_style": "0" } },
+        { "label": "Clean lines", "set": { "pixel_style": "1" } },
+        { "label": "Smooth edges", "set": { "pixel_style": "2" } },
+        { "label": "Rounded", "set": { "pixel_style": "3" } },
+        { "label": "Painted", "set": { "pixel_style": "4" } },
+        { "label": "Long slopes", "set": { "pixel_style": "5" } }
+      ],
+      "defaults": { "pixel_style": "2" }
+    },
+    {
+      "id": "sharp_letters", "label": "Letters", "group": "Picture",
+      "help": "Outlines stay clean at any size. The original: Original",
+      "choices": [
+        { "label": "Original", "set": { "sharp_letters": "0" } },
+        { "label": "Smooth outlines", "set": { "sharp_letters": "1" } }
+      ],
+      "defaults": { "sharp_letters": "0" }
+    },
+    {
+      "id": "smooth_motion", "label": "Smooth motion", "group": "Picture",
+      "help": "On screens faster than 60 Hz, while walking about. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "smooth_motion": "0" } },
+        { "label": "On", "set": { "smooth_motion": "1" } }
+      ],
+      "defaults": { "smooth_motion": "0" }
+    },
+    {
+      "id": "colours", "label": "Colours", "group": "Picture",
+      "help": "Mods can add more: see mods/README.txt. The original: Original",
+      "choices": [
+        { "label": "Original", "set": { "colours": "0" } },
+        { "label": "Warm", "set": { "colours": "1" } },
+        { "label": "Cool", "set": { "colours": "2" } },
+        { "label": "Vivid", "set": { "colours": "3" } },
+        { "label": "Soft", "set": { "colours": "4" } }
+      ],
+      "defaults": { "colours": "0" }
+    },
+    {
+      "id": "colour_filter", "label": "Colour-blind help", "group": "Picture",
+      "help": "Shifts colours that are hard to tell apart. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "colour_filter": "0" } },
+        { "label": "Red-weak", "set": { "colour_filter": "1" } },
+        { "label": "Green-weak", "set": { "colour_filter": "2" } },
+        { "label": "Blue-weak", "set": { "colour_filter": "3" } }
+      ],
+      "defaults": { "colour_filter": "0" }
+    },
+    {
+      "id": "less_flashing", "label": "Less flashing", "group": "Picture",
+      "help": "Softer full-screen flashes, not none. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "less_flashing": "0" } },
+        { "label": "On", "set": { "less_flashing": "1" } }
+      ],
+      "defaults": { "less_flashing": "0" }
+    },
+    {
+      "id": "play_timer", "label": "Show play time", "group": "Picture",
+      "help": "The game's own clock, in a corner. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "play_timer": "0" } },
+        { "label": "On", "set": { "play_timer": "1" } }
+      ],
+      "defaults": { "play_timer": "0" }
+    },
+    {
+      "id": "show_fps", "label": "Show FPS", "group": "Picture",
+      "help": "Pictures shown per second, in a corner. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "show_fps": "0" } },
+        { "label": "On", "set": { "show_fps": "1" } }
+      ],
+      "defaults": { "show_fps": "0" }
+    },
+    {
+      "id": "music_volume", "label": "Music", "group": "Sound",
+      "help": "The music on the disc. The original: 100%",
+      "choices": [
+        { "label": "0%", "set": { "music_volume": "0" } },
+        { "label": "10%", "set": { "music_volume": "10" } },
+        { "label": "25%", "set": { "music_volume": "25" } },
+        { "label": "50%", "set": { "music_volume": "50" } },
+        { "label": "75%", "set": { "music_volume": "75" } },
+        { "label": "100%", "set": { "music_volume": "100" } },
+        { "label": "125%", "set": { "music_volume": "125" } },
+        { "label": "150%", "set": { "music_volume": "150" } },
+        { "label": "200%", "set": { "music_volume": "200" } }
+      ],
+      "defaults": { "music_volume": "100" }
+    },
+    {
+      "id": "voice_volume", "label": "Voices", "group": "Sound",
+      "help": "The original: 100%",
+      "choices": [
+        { "label": "0%", "set": { "voice_volume": "0" } },
+        { "label": "10%", "set": { "voice_volume": "10" } },
+        { "label": "25%", "set": { "voice_volume": "25" } },
+        { "label": "50%", "set": { "voice_volume": "50" } },
+        { "label": "75%", "set": { "voice_volume": "75" } },
+        { "label": "100%", "set": { "voice_volume": "100" } },
+        { "label": "125%", "set": { "voice_volume": "125" } },
+        { "label": "150%", "set": { "voice_volume": "150" } },
+        { "label": "200%", "set": { "voice_volume": "200" } }
+      ],
+      "defaults": { "voice_volume": "100" }
+    },
+    {
+      "id": "effects_volume", "label": "Sound effects", "group": "Sound",
+      "help": "And the music made by the sound chip. The original: 100%",
+      "choices": [
+        { "label": "0%", "set": { "effects_volume": "0" } },
+        { "label": "10%", "set": { "effects_volume": "10" } },
+        { "label": "25%", "set": { "effects_volume": "25" } },
+        { "label": "50%", "set": { "effects_volume": "50" } },
+        { "label": "75%", "set": { "effects_volume": "75" } },
+        { "label": "100%", "set": { "effects_volume": "100" } },
+        { "label": "125%", "set": { "effects_volume": "125" } },
+        { "label": "150%", "set": { "effects_volume": "150" } },
+        { "label": "200%", "set": { "effects_volume": "200" } }
+      ],
+      "defaults": { "effects_volume": "100" }
+    },
+    {
+      "id": "walk_speed_percent", "label": "Walking speed", "group": "Game",
+      "help": "Holding button I doubles it. The original: 100%",
+      "choices": [
+        { "label": "50%", "set": { "walk_speed_percent": "50" } },
+        { "label": "75%", "set": { "walk_speed_percent": "75" } },
+        { "label": "100%", "set": { "walk_speed_percent": "100" } },
+        { "label": "125%", "set": { "walk_speed_percent": "125" } },
+        { "label": "150%", "set": { "walk_speed_percent": "150" } },
+        { "label": "200%", "set": { "walk_speed_percent": "200" } },
+        { "label": "300%", "set": { "walk_speed_percent": "300" } }
+      ],
+      "defaults": { "walk_speed_percent": "100" }
+    },
+    {
+      "id": "always_run", "label": "Always run", "group": "Game",
+      "help": "Holding button I walks instead. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "always_run": "0" } },
+        { "label": "On", "set": { "always_run": "1" } }
+      ],
+      "defaults": { "always_run": "0" }
+    },
+    {
+      "id": "encounter_percent", "label": "Random battles", "group": "Game",
+      "help": "How often they happen. The original: 100%",
+      "choices": [
+        { "label": "None", "set": { "encounter_percent": "0" } },
+        { "label": "25%", "set": { "encounter_percent": "25" } },
+        { "label": "50%", "set": { "encounter_percent": "50" } },
+        { "label": "75%", "set": { "encounter_percent": "75" } },
+        { "label": "100%", "set": { "encounter_percent": "100" } },
+        { "label": "150%", "set": { "encounter_percent": "150" } },
+        { "label": "200%", "set": { "encounter_percent": "200" } }
+      ],
+      "defaults": { "encounter_percent": "100" }
+    },
+    {
+      "id": "skip_weak_encounters", "label": "Skip weak battles", "group": "Game",
+      "help": "The original skips them, so On. The original: On",
+      "choices": [
+        { "label": "Off", "set": { "skip_weak_encounters": "0" } },
+        { "label": "On", "set": { "skip_weak_encounters": "1" } }
+      ],
+      "defaults": { "skip_weak_encounters": "1" }
+    },
+    {
+      "id": "mouse", "label": "Mouse", "group": "Game",
+      "help": "Hold to walk, click to choose, right: back. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "mouse": "0" } },
+        { "label": "On", "set": { "mouse": "1" } }
+      ],
+      "defaults": { "mouse": "1" }
+    },
+    {
+      "id": "instant_text", "label": "Instant text", "group": "Game",
+      "help": "Speech keeps its own pace. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "instant_text": "0" } },
+        { "label": "On", "set": { "instant_text": "1" } }
+      ],
+      "defaults": { "instant_text": "0" }
+    },
+    {
+      "id": "skip_voices", "label": "Skip voiced lines", "group": "Game",
+      "help": "Button I ends a spoken line and goes on. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "skip_voices": "0" } },
+        { "label": "On", "set": { "skip_voices": "1" } }
+      ],
+      "defaults": { "skip_voices": "1" }
+    },
+    {
+      "id": "disc_speed", "label": "Loading", "group": "Game",
+      "help": "How fast the disc is read. Films stay as they were. The original: Original",
+      "choices": [
+        { "label": "Original", "set": { "disc_speed": "1" } },
+        { "label": "2x", "set": { "disc_speed": "2" } },
+        { "label": "4x", "set": { "disc_speed": "4" } },
+        { "label": "8x", "set": { "disc_speed": "8" } }
+      ],
+      "defaults": { "disc_speed": "1" }
+    },
+    {
+      "id": "pause_away", "label": "Pause in the background", "group": "Game",
+      "help": "While another window is in use, the game waits in silence",
+      "choices": [
+        { "label": "Off", "set": { "pause_away": "0" } },
+        { "label": "On", "set": { "pause_away": "1" } }
+      ],
+      "defaults": { "pause_away": "1" }
+    },
+    {
+      "id": "explain", "label": "Explain items and magic", "group": "Game",
+      "help": "Beside the lists, and on the Status page. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "explain": "0" } },
+        { "label": "On", "set": { "explain": "1" } }
+      ],
+      "defaults": { "explain": "1" }
+    },
+    {
+      "id": "shop_compare", "label": "Shops and equipment", "group": "Game",
+      "help": "How many you have, what it does, stats now and then. The original: Original",
+      "choices": [
+        { "label": "Original", "set": { "shop_compare": "0" } },
+        { "label": "Small, in shops", "set": { "shop_compare": "1" } },
+        { "label": "Full comparison", "set": { "shop_compare": "2" } }
+      ],
+      "defaults": { "shop_compare": "2" }
+    },
+    {
+      "id": "talk_log", "label": "Conversation log", "group": "Game",
+      "help": "What people said, to read again: L, or Y on a gamepad. Changes nothing in the game. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "talk_log": "0" } },
+        { "label": "On", "set": { "talk_log": "1" } }
+      ],
+      "defaults": { "talk_log": "1" }
+    },
+    {
+      "id": "shared_bag", "label": "One bag for everybody", "group": "Game",
+      "help": "Equal things stack; storage is part of it. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "shared_bag": "0" } },
+        { "label": "On", "set": { "shared_bag": "1" } }
+      ],
+      "defaults": { "shared_bag": "0" }
+    },
+    {
+      "id": "sort_bags", "label": "Keep bags sorted", "group": "Game",
+      "help": "Sorted whenever the main menu opens. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "sort_bags": "0" } },
+        { "label": "On", "set": { "sort_bags": "1" } }
+      ],
+      "defaults": { "sort_bags": "0" }
+    },
+    {
+      "id": "story_so_far", "label": "The story so far", "group": "Game",
+      "help": "A reminder of what has happened, on the page Play. It can also show up by itself when you load a save. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "story_so_far": "0" } },
+        { "label": "In the menu", "set": { "story_so_far": "1" } },
+        { "label": "After a day away", "set": { "story_so_far": "2" } },
+        { "label": "After loading", "set": { "story_so_far": "3" } }
+      ],
+      "defaults": { "story_so_far": "2" }
+    },
+    {
+      "id": "live_map", "label": "Map while walking", "group": "Game",
+      "help": "The map button: M, or press the left stick. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "live_map": "0" } },
+        { "label": "In the corner", "set": { "live_map": "1" } },
+        { "label": "See-through, hold", "set": { "live_map": "2" } },
+        { "label": "Both", "set": { "live_map": "3" } }
+      ],
+      "defaults": { "live_map": "2" }
+    },
+    {
+      "id": "goal_help", "label": "Next goal", "group": "Game",
+      "help": "On the maps. The way is drawn as dots up to a star. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "goal_help": "0" } },
+        { "label": "The game's own hint", "set": { "goal_help": "1" } },
+        { "label": "Name of the place", "set": { "goal_help": "2" } },
+        { "label": "Name and the way", "set": { "goal_help": "3" } }
+      ],
+      "defaults": { "goal_help": "2" }
+    },
+    {
+      "id": "map_look", "label": "Corner map drawn as", "group": "Game",
+      "help": "Lines, or the place itself made small",
+      "choices": [
+        { "label": "Lines", "set": { "map_look": "0" } },
+        { "label": "The place itself", "set": { "map_look": "1" } }
+      ],
+      "defaults": { "map_look": "0" }
+    },
+    {
+      "id": "map_chests", "label": "Chests on the map", "group": "Game",
+      "help": "Golden: closed. Grey with an open lid: opened",
+      "choices": [
+        { "label": "Off", "set": { "map_chests": "0" } },
+        { "label": "The ones you saw", "set": { "map_chests": "1" } },
+        { "label": "All", "set": { "map_chests": "2" } }
+      ],
+      "defaults": { "map_chests": "1" }
+    },
+    {
+      "id": "map_notes", "label": "Your own notes", "group": "Game",
+      "help": "Put one with B, or X on a gamepad. The atlas shows them all",
+      "choices": [
+        { "label": "Only in the atlas", "set": { "map_notes": "0" } },
+        { "label": "On every map", "set": { "map_notes": "1" } }
+      ],
+      "defaults": { "map_notes": "1" }
+    },
+    {
+      "id": "guide_map", "label": "Maps show", "group": "Game",
+      "help": "The field guide, too, and what is in the chests",
+      "choices": [
+        { "label": "What you saw", "set": { "guide_map": "0" } },
+        { "label": "Everything", "set": { "guide_map": "1" } }
+      ],
+      "defaults": { "guide_map": "0" }
+    },
+    {
+      "id": "map_corner", "label": "Corner", "group": "Game",
+      "help": "Where the small map stands",
+      "choices": [
+        { "label": "Upper right", "set": { "map_corner": "0" } },
+        { "label": "Upper left", "set": { "map_corner": "1" } },
+        { "label": "Lower right", "set": { "map_corner": "2" } },
+        { "label": "Lower left", "set": { "map_corner": "3" } }
+      ],
+      "defaults": { "map_corner": "0" }
+    },
+    {
+      "id": "map_size", "label": "Size of the small map", "group": "Game",
+      "choices": [
+        { "label": "Small", "set": { "map_size": "0" } },
+        { "label": "Medium", "set": { "map_size": "1" } },
+        { "label": "Large", "set": { "map_size": "2" } }
+      ],
+      "defaults": { "map_size": "1" }
+    },
+    {
+      "id": "resume", "label": "Resume where you quit", "group": "Game",
+      "help": "Skips the title. Separate from saving. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "resume": "0" } },
+        { "label": "On", "set": { "resume": "1" } }
+      ],
+      "defaults": { "resume": "0" }
+    },
+    {
+      "id": "after_ending", "label": "After the ending", "group": "Game",
+      "help": "The last picture stays, or button I leads to the list of saves with New game. The original: Stay there",
+      "choices": [
+        { "label": "Stay there", "set": { "after_ending": "0" } },
+        { "label": "New game or load", "set": { "after_ending": "1" } }
+      ],
+      "defaults": { "after_ending": "0" }
+    },
+    {
+      "id": "rewind", "label": "Rewind", "group": "Game",
+      "help": "Hold Backspace, or Back + left trigger. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "rewind": "0" } },
+        { "label": "On", "set": { "rewind": "1" } }
+      ],
+      "defaults": { "rewind": "1" }
+    },
+    {
+      "id": "battle_speed", "label": "Battle speed", "group": "Battle",
+      "help": "The music and your own decisions keep their pace. The original: Original",
+      "choices": [
+        { "label": "Original", "set": { "battle_speed": "1" } },
+        { "label": "2x", "set": { "battle_speed": "2" } },
+        { "label": "3x", "set": { "battle_speed": "3" } },
+        { "label": "4x", "set": { "battle_speed": "4" } }
+      ],
+      "defaults": { "battle_speed": "1" }
+    },
+    {
+      "id": "control_allies", "label": "Move your allies yourself", "group": "Battle",
+      "help": "One by one: Control, on the Party menu or in battle. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "control_allies": "0" } },
+        { "label": "On", "set": { "control_allies": "1" } }
+      ],
+      "defaults": { "control_allies": "0" }
+    },
+    {
+      "id": "dragon_attacks", "label": "Dragon attacks", "group": "Battle",
+      "help": "As on the SNES: Atrushan's \"Dragon\" in battle, with the dragons' keepsakes. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "dragon_attacks": "0" } },
+        { "label": "The ones you own", "set": { "dragon_attacks": "1" } },
+        { "label": "All, to try them", "set": { "dragon_attacks": "2" } }
+      ],
+      "defaults": { "dragon_attacks": "0" }
+    },
+    {
+      "id": "enemy_hp", "label": "Show enemy HP", "group": "Battle",
+      "help": "Under every enemy. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "enemy_hp": "0" } },
+        { "label": "Bars", "set": { "enemy_hp": "1" } },
+        { "label": "Numbers", "set": { "enemy_hp": "2" } },
+        { "label": "Both", "set": { "enemy_hp": "3" } }
+      ],
+      "defaults": { "enemy_hp": "0" }
+    },
+    {
+      "id": "party_initiative_bonus", "label": "You always go first", "group": "Battle",
+      "help": "The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "party_initiative_bonus": "0" } },
+        { "label": "On", "set": { "party_initiative_bonus": "255" } }
+      ],
+      "defaults": { "party_initiative_bonus": "0" }
+    },
+    {
+      "id": "hit_bonus", "label": "Attacks hit", "group": "Battle",
+      "help": "Yours and theirs. The original: Original",
+      "choices": [
+        { "label": "Less", "set": { "hit_bonus": "120" } },
+        { "label": "Original", "set": { "hit_bonus": "160" } },
+        { "label": "More", "set": { "hit_bonus": "200" } },
+        { "label": "Always", "set": { "hit_bonus": "1000" } }
+      ],
+      "defaults": { "hit_bonus": "160" }
+    },
+    {
+      "id": "escape_bonus", "label": "Running away", "group": "Battle",
+      "help": "The original: Original",
+      "choices": [
+        { "label": "Original", "set": { "escape_bonus": "0" } },
+        { "label": "Easier", "set": { "escape_bonus": "8" } },
+        { "label": "Always works", "set": { "escape_bonus": "25" } }
+      ],
+      "defaults": { "escape_bonus": "0" }
+    },
+    {
+      "id": "party_damage_percent", "label": "Your damage", "group": "Battle",
+      "help": "The original: 100%",
+      "choices": [
+        { "label": "0%", "set": { "party_damage_percent": "0" } },
+        { "label": "25%", "set": { "party_damage_percent": "25" } },
+        { "label": "50%", "set": { "party_damage_percent": "50" } },
+        { "label": "75%", "set": { "party_damage_percent": "75" } },
+        { "label": "100%", "set": { "party_damage_percent": "100" } },
+        { "label": "125%", "set": { "party_damage_percent": "125" } },
+        { "label": "150%", "set": { "party_damage_percent": "150" } },
+        { "label": "200%", "set": { "party_damage_percent": "200" } },
+        { "label": "300%", "set": { "party_damage_percent": "300" } },
+        { "label": "500%", "set": { "party_damage_percent": "500" } }
+      ],
+      "defaults": { "party_damage_percent": "100" }
+    },
+    {
+      "id": "party_magic_damage_percent", "label": "Your magic", "group": "Battle",
+      "help": "Also techniques and items. The original: 100%",
+      "choices": [
+        { "label": "0%", "set": { "party_magic_damage_percent": "0" } },
+        { "label": "25%", "set": { "party_magic_damage_percent": "25" } },
+        { "label": "50%", "set": { "party_magic_damage_percent": "50" } },
+        { "label": "75%", "set": { "party_magic_damage_percent": "75" } },
+        { "label": "100%", "set": { "party_magic_damage_percent": "100" } },
+        { "label": "125%", "set": { "party_magic_damage_percent": "125" } },
+        { "label": "150%", "set": { "party_magic_damage_percent": "150" } },
+        { "label": "200%", "set": { "party_magic_damage_percent": "200" } },
+        { "label": "300%", "set": { "party_magic_damage_percent": "300" } },
+        { "label": "500%", "set": { "party_magic_damage_percent": "500" } }
+      ],
+      "defaults": { "party_magic_damage_percent": "100" }
+    },
+    {
+      "id": "party_action_points_percent", "label": "Your action points", "group": "Battle",
+      "help": "Steps and attacks each turn. The original: 100%",
+      "choices": [
+        { "label": "50%", "set": { "party_action_points_percent": "50" } },
+        { "label": "75%", "set": { "party_action_points_percent": "75" } },
+        { "label": "100%", "set": { "party_action_points_percent": "100" } },
+        { "label": "150%", "set": { "party_action_points_percent": "150" } },
+        { "label": "200%", "set": { "party_action_points_percent": "200" } },
+        { "label": "300%", "set": { "party_action_points_percent": "300" } }
+      ],
+      "defaults": { "party_action_points_percent": "100" }
+    },
+    {
+      "id": "enemy_damage_percent", "label": "Enemy damage", "group": "Battle",
+      "help": "The original: 100%",
+      "choices": [
+        { "label": "0%", "set": { "enemy_damage_percent": "0" } },
+        { "label": "25%", "set": { "enemy_damage_percent": "25" } },
+        { "label": "50%", "set": { "enemy_damage_percent": "50" } },
+        { "label": "75%", "set": { "enemy_damage_percent": "75" } },
+        { "label": "100%", "set": { "enemy_damage_percent": "100" } },
+        { "label": "125%", "set": { "enemy_damage_percent": "125" } },
+        { "label": "150%", "set": { "enemy_damage_percent": "150" } },
+        { "label": "200%", "set": { "enemy_damage_percent": "200" } },
+        { "label": "300%", "set": { "enemy_damage_percent": "300" } },
+        { "label": "500%", "set": { "enemy_damage_percent": "500" } }
+      ],
+      "defaults": { "enemy_damage_percent": "100" }
+    },
+    {
+      "id": "enemy_magic_damage_percent", "label": "Enemy magic", "group": "Battle",
+      "help": "The original: 100%",
+      "choices": [
+        { "label": "0%", "set": { "enemy_magic_damage_percent": "0" } },
+        { "label": "25%", "set": { "enemy_magic_damage_percent": "25" } },
+        { "label": "50%", "set": { "enemy_magic_damage_percent": "50" } },
+        { "label": "75%", "set": { "enemy_magic_damage_percent": "75" } },
+        { "label": "100%", "set": { "enemy_magic_damage_percent": "100" } },
+        { "label": "125%", "set": { "enemy_magic_damage_percent": "125" } },
+        { "label": "150%", "set": { "enemy_magic_damage_percent": "150" } },
+        { "label": "200%", "set": { "enemy_magic_damage_percent": "200" } },
+        { "label": "300%", "set": { "enemy_magic_damage_percent": "300" } },
+        { "label": "500%", "set": { "enemy_magic_damage_percent": "500" } }
+      ],
+      "defaults": { "enemy_magic_damage_percent": "100" }
+    },
+    {
+      "id": "enemy_action_points_percent", "label": "Enemy action points", "group": "Battle",
+      "help": "The original: 100%",
+      "choices": [
+        { "label": "50%", "set": { "enemy_action_points_percent": "50" } },
+        { "label": "75%", "set": { "enemy_action_points_percent": "75" } },
+        { "label": "100%", "set": { "enemy_action_points_percent": "100" } },
+        { "label": "150%", "set": { "enemy_action_points_percent": "150" } },
+        { "label": "200%", "set": { "enemy_action_points_percent": "200" } }
+      ],
+      "defaults": { "enemy_action_points_percent": "100" }
+    },
+    {
+      "id": "enemy_hp_percent", "label": "Enemy HP", "group": "Battle",
+      "help": "From the next battle on. The original: 100%",
+      "choices": [
+        { "label": "25%", "set": { "enemy_hp_percent": "25" } },
+        { "label": "50%", "set": { "enemy_hp_percent": "50" } },
+        { "label": "75%", "set": { "enemy_hp_percent": "75" } },
+        { "label": "100%", "set": { "enemy_hp_percent": "100" } },
+        { "label": "125%", "set": { "enemy_hp_percent": "125" } },
+        { "label": "150%", "set": { "enemy_hp_percent": "150" } },
+        { "label": "200%", "set": { "enemy_hp_percent": "200" } },
+        { "label": "300%", "set": { "enemy_hp_percent": "300" } }
+      ],
+      "defaults": { "enemy_hp_percent": "100" }
+    },
+    {
+      "id": "enemy_attack_percent", "label": "Enemy attack", "group": "Battle",
+      "help": "From the next battle on. The original: 100%",
+      "choices": [
+        { "label": "25%", "set": { "enemy_attack_percent": "25" } },
+        { "label": "50%", "set": { "enemy_attack_percent": "50" } },
+        { "label": "75%", "set": { "enemy_attack_percent": "75" } },
+        { "label": "100%", "set": { "enemy_attack_percent": "100" } },
+        { "label": "125%", "set": { "enemy_attack_percent": "125" } },
+        { "label": "150%", "set": { "enemy_attack_percent": "150" } },
+        { "label": "200%", "set": { "enemy_attack_percent": "200" } },
+        { "label": "300%", "set": { "enemy_attack_percent": "300" } }
+      ],
+      "defaults": { "enemy_attack_percent": "100" }
+    },
+    {
+      "id": "enemy_defense_percent", "label": "Enemy defense", "group": "Battle",
+      "help": "From the next battle on. The original: 100%",
+      "choices": [
+        { "label": "25%", "set": { "enemy_defense_percent": "25" } },
+        { "label": "50%", "set": { "enemy_defense_percent": "50" } },
+        { "label": "75%", "set": { "enemy_defense_percent": "75" } },
+        { "label": "100%", "set": { "enemy_defense_percent": "100" } },
+        { "label": "125%", "set": { "enemy_defense_percent": "125" } },
+        { "label": "150%", "set": { "enemy_defense_percent": "150" } },
+        { "label": "200%", "set": { "enemy_defense_percent": "200" } },
+        { "label": "300%", "set": { "enemy_defense_percent": "300" } }
+      ],
+      "defaults": { "enemy_defense_percent": "100" }
+    },
+    {
+      "id": "most_enemies", "label": "Most enemies", "group": "Battle",
+      "help": "In a random battle. The original: 8",
+      "choices": [
+        { "label": "1", "set": { "most_enemies": "1" } },
+        { "label": "2", "set": { "most_enemies": "2" } },
+        { "label": "3", "set": { "most_enemies": "3" } },
+        { "label": "4", "set": { "most_enemies": "4" } },
+        { "label": "5", "set": { "most_enemies": "5" } },
+        { "label": "6", "set": { "most_enemies": "6" } },
+        { "label": "7", "set": { "most_enemies": "7" } },
+        { "label": "8", "set": { "most_enemies": "8" } }
+      ],
+      "defaults": { "most_enemies": "8" }
+    },
+    {
+      "id": "exp_percent", "label": "EXP", "group": "Battle",
+      "help": "The original: 100%",
+      "choices": [
+        { "label": "0%", "set": { "exp_percent": "0" } },
+        { "label": "50%", "set": { "exp_percent": "50" } },
+        { "label": "100%", "set": { "exp_percent": "100" } },
+        { "label": "150%", "set": { "exp_percent": "150" } },
+        { "label": "200%", "set": { "exp_percent": "200" } },
+        { "label": "300%", "set": { "exp_percent": "300" } },
+        { "label": "500%", "set": { "exp_percent": "500" } },
+        { "label": "1000%", "set": { "exp_percent": "1000" } }
+      ],
+      "defaults": { "exp_percent": "100" }
+    },
+    {
+      "id": "allies_grow", "label": "Allies get stronger too", "group": "Battle",
+      "help": "Once Atrushan has passed their level. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "allies_grow": "0" } },
+        { "label": "On", "set": { "allies_grow": "1" } }
+      ],
+      "defaults": { "allies_grow": "0" }
+    },
+    {
+      "id": "gold_percent", "label": "Pulse", "group": "Battle",
+      "help": "The game's money. The original: 100%",
+      "choices": [
+        { "label": "0%", "set": { "gold_percent": "0" } },
+        { "label": "50%", "set": { "gold_percent": "50" } },
+        { "label": "100%", "set": { "gold_percent": "100" } },
+        { "label": "150%", "set": { "gold_percent": "150" } },
+        { "label": "200%", "set": { "gold_percent": "200" } },
+        { "label": "300%", "set": { "gold_percent": "300" } },
+        { "label": "500%", "set": { "gold_percent": "500" } },
+        { "label": "1000%", "set": { "gold_percent": "1000" } }
+      ],
+      "defaults": { "gold_percent": "100" }
+    },
+    {
+      "id": "level_gain_bonus", "label": "Extra gain per level", "group": "Battle",
+      "help": "Added to every stat. The original: None",
+      "choices": [
+        { "label": "None", "set": { "level_gain_bonus": "0" } },
+        { "label": "+1", "set": { "level_gain_bonus": "1" } },
+        { "label": "+2", "set": { "level_gain_bonus": "2" } },
+        { "label": "+3", "set": { "level_gain_bonus": "3" } },
+        { "label": "+5", "set": { "level_gain_bonus": "5" } }
+      ],
+      "defaults": { "level_gain_bonus": "0" }
+    },
+    {
+      "id": "fix_confuse_spell", "label": "Fix confusion spell", "group": "Extras",
+      "help": "It works when it should fail. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "fix_confuse_spell": "0" } },
+        { "label": "On", "set": { "fix_confuse_spell": "1" } }
+      ],
+      "defaults": { "fix_confuse_spell": "0" }
+    },
+    {
+      "id": "fix_bow_beam", "label": "Fix piercing arrow", "group": "Extras",
+      "help": "It was meant to widen as it flies. The original: Off",
+      "choices": [
+        { "label": "Off", "set": { "fix_bow_beam": "0" } },
+        { "label": "On", "set": { "fix_bow_beam": "1" } }
+      ],
+      "defaults": { "fix_bow_beam": "0" }
+    }
+  ]
+}
