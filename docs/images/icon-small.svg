@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The same with fewer details, for 16 to 32 dots. -->
+  <rect width="512" height="512" rx="96" fill="#0a2b35"/>
+  <path d="M44 190C40 380 160 500 306 470C430 440 486 280 474 60C430 220 390 316 306 328C232 336 206 280 206 180Z" fill="#f0d6a0"/>
+  <path d="M474 60C486 280 430 440 330 464L322 326C390 316 430 220 474 60Z" fill="#8a5a2c"/>
+  <path d="M34 160H216V222H34Z" fill="#e0a636"/>
+  <path d="M252 40H348L400 100V210L348 268H252L226 236V100Z" fill="#21dd84"/><path d="M252 40H348L236 170L226 100Z" fill="#c4ffdc"/><path d="M400 130V210L348 268H262Z" fill="#067a4a"/>
+</svg>
