@@ -186,9 +186,16 @@ ED_ROUTINE(find_item, with_slot) {
     c.out.carry = where == nowhere; c.out.a = c.in.a;
     if (where != nowhere) c.put(memory::position, *(c.out.y = std::uint8_t(c.slot() * bag_size + where)));
 }
-inline bool gift_ok(const PartyCall& c) { return c.order_ok() && c.rules.slot_of_type(c.ram[memory::whose]) != nowhere && wearable(c, c.ram[memory::gift]); }
+inline bool gift_ok(const PartyCall& c) { return c.order_ok() && wearable(c, c.ram[memory::gift]); }
 ED_ROUTINE(give_and_equip, gift_ok) {
     const int slot = c.rules.slot_of_type(c.ram[memory::whose]);
+    if (slot == nowhere) {                                       // whoever it is meant for was left out on the "Party..." page. The original has no such party: it would
+        const int last = c.slot_at(party_slots - 1), gift = c.ram[memory::gift];     // give it to the last in line as well, and then put on whatever stray memory says
+        bool given = c.party.members[std::size_t(last)].type && c.rules.give(last, gift);
+        for (int place = 0; place < party_slots && !given; ++place) given = c.party.members[std::size_t(c.slot_at(place))].type && c.rules.give(c.slot_at(place), gift);
+        if (!given) c.rules.store(gift);
+        return;
+    }
     c.put(memory::current_place, unsigned(std::find(c.party.order.begin(), c.party.order.end(), slot) - c.party.order.begin()));
     c.rules.give_and_equip(slot, c.ram[memory::gift]);
 }
