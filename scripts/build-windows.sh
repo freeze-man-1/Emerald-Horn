@@ -38,7 +38,7 @@ set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
 EOF
 cmake -S pcenginerecomp -B game -G Ninja -DCMAKE_TOOLCHAIN_FILE="$PWD/mingw.cmake" -DCMAKE_BUILD_TYPE=Release \
     -DPCE_BUILD_TESTS=OFF -DPCE_BUILD_DESKTOP=ON -DSDL3_DIR="$PWD/sdl3/x86_64-w64-mingw32/lib/cmake/SDL3" -DED_PORT_DIR="$here" > cmake.log
-cmake --build game --target pce-desktop || [ -f game/pce-desktop.exe ]   # its last step runs the program, which needs Windows
+cmake --build game --target pce-desktop
 
 bin=$PWD/mingw/bin/x86_64-w64-mingw32
 out=$PWD/EmeraldHorn; rm -rf "$out" EmeraldHorn.zip; mkdir -p "$out"

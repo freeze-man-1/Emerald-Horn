@@ -24,7 +24,7 @@ commit=$(sed -n 's/^checkout pcenginerecomp .* //p' "$here/scripts/build-windows
 git -C pcenginerecomp checkout -qf "$commit"; git -C pcenginerecomp clean -qfd; git -C pcenginerecomp apply "$here/toolkit/pcenginerecomp.patch"
 
 # Each program looks for SDL in lib/ beside it, and needs nothing of the compiler's.
-cmake -S pcenginerecomp -B game -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON -DCMAKE_INSTALL_RPATH='$ORIGIN/lib' -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc" \
+cmake -S pcenginerecomp -B game -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-Wno-misleading-indentation -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON -DCMAKE_INSTALL_RPATH='$ORIGIN/lib' -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc" \
     -DPCE_BUILD_TESTS=OFF -DPCE_BUILD_DESKTOP=ON -DSDL3_DIR="$PWD/sdl/lib/cmake/SDL3" -DED_PORT_DIR="$here" > cmake.log
 cmake --build game --target pce-desktop
 out=$PWD/EmeraldHorn; rm -rf "$out"; mkdir -p "$out/lib"

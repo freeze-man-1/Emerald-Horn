@@ -12,7 +12,7 @@ jobs:
   checks:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: No game data in the repository
         run: python3 tools/check_no_game_data.py
       - name: Rules that can be tested without the game
@@ -28,16 +28,16 @@ jobs:
     needs: checks
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: sudo apt-get update && sudo apt-get install -y ninja-build
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: |
             build/llvm-mingw.tar.xz
             build/sdl3.zip
           key: tools-${{ hashFiles('scripts/build-windows.sh') }}
       - run: scripts/build-windows.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: EmeraldHorn-windows
           path: build/EmeraldHorn/
@@ -46,32 +46,32 @@ jobs:
     needs: checks
     runs-on: ubuntu-22.04        # the oldest one there is: what is built here runs on newer ones too
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: |
           sudo apt-get update
           sudo apt-get install -y git curl cmake ninja-build python3 pkg-config squashfs-tools g++-12 libx11-dev libxext-dev libxrandr-dev \
             libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev libdecor-0-dev \
             libpipewire-0.3-dev libpulse-dev libasound2-dev libudev-dev libdbus-1-dev libegl-dev libgles-dev libdrm-dev libgbm-dev
       - run: scripts/build-linux.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: EmeraldHorn-linux
           path: build/EmeraldHorn-x86_64.AppImage
 
-  # A tag such as v0.46.0 makes a release with the finished download.
+  # A tag such as v1.0.0 makes a release with the finished download.
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/')
     needs: [windows, linux]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
         with:
           name: EmeraldHorn-windows
           path: EmeraldHorn
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: EmeraldHorn-linux
       - run: python3 tools/check_no_game_data.py EmeraldHorn

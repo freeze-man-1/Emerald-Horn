@@ -15,7 +15,7 @@ index e4f164d..c07d09f 100644
    if(NOT EXISTS "${PCE_MODULE_SOURCE}")
      message(FATAL_ERROR "PCE_MODULE_SOURCE does not exist")
 diff --git a/cmake/PCEConsumer.cmake b/cmake/PCEConsumer.cmake
-index 1eebce0..67f2de2 100644
+index 1eebce0..01a9033 100644
 --- a/cmake/PCEConsumer.cmake
 +++ b/cmake/PCEConsumer.cmake
 @@ -261,6 +261,17 @@ function(pce_add_consumer target)
@@ -54,6 +54,17 @@ index 1eebce0..67f2de2 100644
      if(PCE_PORT_RENDERER)
        target_sources(${target} PRIVATE "${PCE_PORT_RENDERER}")
        target_compile_definitions(${target} PRIVATE PCE_PORT_RENDERER=1)
+@@ -329,6 +351,10 @@ function(pce_add_consumer target)
+     endif()
+     # The script consumes the linked PE import table recursively. Only actual
+     # dependencies are copied; OS DLLs and unlinked optional backends are not.
++    # Built on another system there is no Windows to look in: the packager brings the DLLs.
++    if(NOT CMAKE_HOST_WIN32)
++      return()
++    endif()
+     set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_PCE_CONSUMER_ROOT}/cmake/PCERuntimeDependencies.cmake")
+     add_custom_command(TARGET ${target} POST_BUILD COMMAND "${CMAKE_COMMAND}"
+       "-DPCE_EXECUTABLE=$<TARGET_FILE:${target}>"
 diff --git a/docs/DESKTOP_INPUT.md b/docs/DESKTOP_INPUT.md
 index 40a0d16..1d27fa4 100644
 --- a/docs/DESKTOP_INPUT.md
@@ -4484,7 +4495,7 @@ index 0000000..9d271e2
 +
 +} // namespace pce
 diff --git a/runtime/include/pce/runtime.hpp b/runtime/include/pce/runtime.hpp
-index bdd8fee..90c4c8f 100644
+index bdd8fee..6936e98 100644
 --- a/runtime/include/pce/runtime.hpp
 +++ b/runtime/include/pce/runtime.hpp
 @@ -140,6 +140,8 @@ struct CdControl {
@@ -4530,7 +4541,7 @@ index bdd8fee..90c4c8f 100644
 +        DeviceAccess(const DeviceAccess&)=delete;
 +    };
 +    // Memory that no device shares: ROM, console RAM and System Card RAM.
-+    bool plain_memory(std::uint32_t bank) const { 
++    bool plain_memory(std::uint32_t bank) const {
 +        return (kind[bank]==BankKind::rom && !hucard) || (kind[bank]==BankKind::ram && !arcade_card && !(work_ram_mirrors && bank>=0xF9 && bank<=0xFB)); }
      void begin_instruction(Cpu& cpu);
      void enable_interrupts();

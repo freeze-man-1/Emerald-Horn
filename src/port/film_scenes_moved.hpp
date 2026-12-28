@@ -602,7 +602,7 @@ inline bool credits_empty_rows(Core& m) { m.cpu.x = m.get(credits::map + 1); m.r
 // @11c4cfe-11c4d09 credits: a row without letters
 inline bool credits_row(Core& m) { const int size = code(m, 7); for (int i = 0; i < size; ++i) { m.video(1, code(m, 2)); m.video(2, code(m, 4)); } m.cpu.x = std::uint8_t(size); return m.done(unsigned(size) * 20); }
 // @11c4d09-11c4d2a credits: the next two tiles
-inline bool credits_tiles(Core& m) { const int tile = m.word(credits::tile); m.video_word(tile); m.video_word(tile + 1); m.word(credits::tile, tile + 2); m.cpu.a = std::uint8_t(tile + 1 >> 8); return m.done(75); }
+inline bool credits_tiles(Core& m) { const int tile = m.word(credits::tile); m.video_word(tile); m.video_word(tile + 1); m.word(credits::tile, tile + 2); m.cpu.a = std::uint8_t((tile + 1) >> 8); return m.done(75); }
 // @11c4d2a-11c4d33 credits: where the letters go
 inline bool credits_letters_to(Core& m) { m.cpu.x = m.get(credits::row); m.result(0); return m.jump(m.cpu.pc + 3, 6); }
 // @11c4d38-11c4d4d credits: any more letters?

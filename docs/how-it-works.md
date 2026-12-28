@@ -89,7 +89,7 @@ begins and only reads the game's memory; what a line is and how the file looks i
 code: what has not been rewritten yet runs from the player's own disc. Run
 `git config core.hooksPath .githooks` once, and git refuses commits with game data in them.
 
-Pushing a tag such as `v0.46.0` makes GitHub build the package and put it on a release
+Pushing a tag such as `v1.0.0` makes GitHub build the package and put it on a release
 (`.github/workflows/build.yml`).
 
 [RecompLauncher](https://recomplauncher.com) reads `recomplauncher.json`. It is made from the list of settings

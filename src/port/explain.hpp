@@ -28,7 +28,8 @@ inline std::vector<std::string> lines(std::span<const std::uint8_t> ram, const T
     std::vector<std::string> out;
     const auto spell_line = [&](int action, const std::string& what) { return story::listed_name(ram, 0x7090, action + 0x6C) + " (" + std::to_string(action_cost(action, tuning.data)) + "): " + language::say(what); };
     if (note.what == spell) { if (note.number == 1) out.push_back(language::say("Shoots or strikes, as far as the weapon reaches")); else if (const auto what = describe_action(note.number, tuning.data); !what.empty()) out.push_back(spell_line(note.number, note.number == 0x11 ? what + "; needs room in front" : what)); return out; }
-    if (note.what == magic && note.number < party_slots) for (const auto action : memory::read_party(ram).members[std::size_t(note.number)].actions)
+    const auto party = memory::read_party(ram);
+    if (note.what == magic && note.number < party_slots) for (const auto action : party.members[std::size_t(note.number)].actions)
         if (const auto what = describe_action(action, tuning.data); !what.empty()) {
             const auto line = spell_line(action, what);
             if (std::find(out.begin(), out.end(), line) == out.end()) out.push_back(line);

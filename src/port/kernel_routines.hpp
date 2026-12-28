@@ -522,7 +522,7 @@ inline bool show_buffer(Core& m) { m.word(0x207C, text_buffer); return show_text
 // Where a menu's hand is, in tiles from the window's corner.
 inline void find_choice(Core& m) {
     const int entry = m.cpu.a * 2 + 1 + m.get(0x3251); m.cpu.y = std::uint8_t(entry); m.put(0x2073, m.get(0xEC54 + (entry & 0xFF))); m.result(m.get(0xEC55 + (entry & 0xFF))); m.put(0x2074, m.cpu.a);
-    m.flag(pce::C, (m.cpu.a, ((entry - m.get(0x3251) - 1) & 0xFF) + 1 + m.get(0x3251) > 0xFF));
+    m.flag(pce::C, ((entry - m.get(0x3251) - 1) & 0xFF) + 1 + m.get(0x3251) > 0xFF);
 }
 inline bool find_choice_place(Core& m) { find_choice(m); return m.done(45); }
 inline bool put_figure_at_choice(Core& m) {
